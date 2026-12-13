@@ -1,0 +1,523 @@
+"use strict"
+const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
+const { Schema } = require("effect")
+const { key, localPaths } = require("./core.cjs")
+const { messages, language } = require("./i18n.cjs")
+const { createPreferences } = require("./preferences.cjs")
+
+function locale(ctx) {
+  return language(ctx.locale?.locale())
+}
+function copy(ctx) {
+  return messages[locale(ctx)]
+}
+
+async function projects(ctx, observed, manage) {
+  const lists = await Promise.allSettled(ctx.servers.list().map(async server => {
+    const ref = ctx.servers.get(server)
+    if (!ref) return []
+    const sources = await Promise.allSettled([
+      Promise.resolve().then(() => ref.client.project.list(manage ? { archived: true } : undefined)),
+      Promise.resolve().then(() => ref.data?.project?.list() || [])
+    ])
+    return sources.flatMap(source => source.status === "fulfilled" ? source.value : [])
+      .filter(p => p.canonical)
+      .map(p => ({ server, directory: p.canonical, name: p.name, origin: ref.name, global: p.id === "global",
+        active: p.time?.active || 0, archived: !!p.time?.archived }))
+  }))
+  const rows = new Map()
+  for (const result of lists) {
+    if (result.status !== "fulfilled") continue
+    for (const row of result.value) {
+      const id = key(row.server, row.directory)
+      const old = rows.get(id)
+      if (!old || (old.archived !== row.archived ? old.archived : old.active < row.active)) rows.set(id, row)
+    }
+  }
+  if (manage) {
+    for (const [id, entry] of observed) {
+      const row = rows.get(id)
+      if (!row) rows.set(id, entry)
+      else if (entry.name) row.name = entry.name
+    }
+  }
+  return [...rows].filter(([, row]) => manage || !row.archived)
+    .map(([id, row]) => {
+      const { directory, active = 0, archived = false } = row
+      const date = active ? new Date(active).toLocaleDateString(locale(ctx)) : ""
+      return {
+        ...row, key: id, active, archived,
+        title: row.global ? `${copy(ctx).global} (/)` : row.name || directory.split(/[\\/]/).filter(Boolean).pop() || directory,
+        description: [directory, row.origin, date, archived && copy(ctx).archived].filter(Boolean).join(" · ")
+      }
+    }).sort((a, b) => Number(a.archived) - Number(b.archived) || b.active - a.active)
+}
+
+function hidden(ctx) {
+  try {
+    const value = ctx.stores.hidden.value
+    if (Array.isArray(value)) return new Set(value)
+  } catch {}
+  return new Set()
+}
+
+// Only normalized local paths cross the main-process boundary. A server URL or
+// a remote path must never become part of the shared terminal preferences.
+const paths = Schema.Array(Schema.String)
+const preferences = Ipc.define({
+  id: "gk-project-manager.preferences",
+  methods: {
+    initialize: { input: paths, output: paths },
+    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: paths },
+  },
+  events: { changed: paths },
+})
+
+function syncPreferences(ctx, filter) {
+  const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
+  let stopped = false
+  let pending = Promise.resolve()
+  function update(local, remove = [], restore = []) {
+    if (stopped) return
+    const saved = hidden(ctx)
+    if (local) {
+      for (const id of saved) if (localPaths([id]).length) saved.delete(id)
+      for (const path of local) saved.add(key("sidecar", path))
+    }
+    for (const id of remove) saved.add(id)
+    for (const id of restore) saved.delete(id)
+    const before = hidden(ctx)
+    if (saved.size !== before.size || [...saved].some(id => !before.has(id))) {
+      ctx.stores.hidden.set([...saved])
+    }
+    queueMicrotask(() => {
+      if (stopped) return
+      filter.refresh()
+      filter.renderManager?.()
+    })
+  }
+  function error() {
+    if (!stopped) ctx.toast?.show({ title: copy(ctx).saveError, variant: "error" })
+  }
+  let ready = false
+  const unsubscribe = bridge && bridge.on("changed", local => {
+    if (ready) update(local)
+  })
+  if (bridge) {
+    const initial = localPaths(hidden(ctx))
+    pending = (async () => {
+      const current = await bridge.initialize(initial)
+      ready = true
+      update(current)
+    })().catch(error)
+  }
+  filter.save = (remove, restore) => {
+    if (!bridge) return update(null, remove, restore)
+    const delta = { remove: localPaths(remove), restore: localPaths(restore) }
+    pending = pending.then(async () => {
+      const local = delta.remove.length || delta.restore.length ? await bridge.change(delta) : null
+      update(local, remove, restore)
+    }).catch(error)
+    return pending
+  }
+  return () => {
+    stopped = true
+    if (typeof unsubscribe === "function") unsubscribe()
+  }
+}
+
+// In Desktop 2.5.1 projects.add resolves the chosen directories together via
+// location.get. Observe just that batch, leaving the native picker in charge.
+function watchAdd(ctx, filter) {
+  let release = () => {}
+  let stopped = false
+  function arm() {
+    release()
+    if (!hidden(ctx).size) return
+    const cleanup = []
+    const finish = () => {
+      for (const undo of cleanup.splice(0)) undo()
+    }
+    release = finish
+    for (const server of ctx.servers.list()) {
+      const location = ctx.servers.get(server)?.client.location
+      if (!location || typeof location.get !== "function" || Object.isFrozen(location)) continue
+      const original = location.get
+      function resolve(...args) {
+        const result = original.apply(this, args)
+        const directory = args[0]?.location?.directory
+        if (!directory || args[0].location.workspaceID) return result
+        result.then(info => {
+          if (stopped) return
+          const removed = hidden(ctx)
+          const restore = [directory, info?.project?.canonical].filter(Boolean)
+            .map(path => key(server, path)).filter(id => removed.has(id))
+          if (!restore.length) return
+          finish()
+          filter.save([], restore)
+        }, () => {})
+        return result
+      }
+      if (!Reflect.set(location, "get", resolve)) continue
+      cleanup.push(() => {
+        if (location.get === resolve) Reflect.set(location, "get", original)
+      })
+    }
+    // Windows returns focus just before the native picker delivers its result.
+    // Cancellation has no location request, so release the observer on focus too.
+    let timeout = setTimeout(finish, 300000)
+    const onFocus = () => {
+      clearTimeout(timeout)
+      timeout = setTimeout(finish, 200)
+    }
+    document.defaultView.addEventListener("focus", onFocus, { once: true })
+    cleanup.push(() => {
+      clearTimeout(timeout)
+      document.defaultView.removeEventListener("focus", onFocus)
+    })
+  }
+  function intent(event) {
+    if (event.isComposing) return
+    const target = event.target
+    const keyboard = event.type === "keydown"
+    if (keyboard && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") return arm()
+    if (keyboard && event.key !== "Enter") return release()
+    const active = keyboard && document.getElementById(target.getAttribute?.("aria-activedescendant") || "")
+    const button = active || target.closest?.("button")
+    const settings = button?.closest(".settings-tab-header-actions,.settings-project-empty-card")
+    const projectsPage = settings?.closest(".settings-tab-header")?.nextElementSibling
+      ?.querySelector(".settings-project-list,.settings-project-empty-card")
+    if (button?.matches('[data-action="home-add-project"],[data-action="home-add-project-row"],.new-session-location-option[id$="-add"]') ||
+      (settings && (settings.matches(".settings-project-empty-card") ||
+        (projectsPage && settings.querySelector("button") === button) ||
+        /^(añadir|agregar|abrir|add|open) (proyecto|project)$/i.test(button.textContent.trim())))) {
+      arm()
+    } else release()
+  }
+  document.addEventListener("click", intent, true)
+  document.addEventListener("keydown", intent, true)
+  return () => {
+    stopped = true
+    release()
+    document.removeEventListener("click", intent, true)
+    document.removeEventListener("keydown", intent, true)
+  }
+}
+
+// Desktop 2.5.1 exposes no filter hook. Limit changes to known project rows.
+function nativeFilter(ctx) {
+  const card = '.settings-project-row-shell'
+  const option = 'button.palette-menu-row[role="option"]'
+  const home = '[data-component="home-project-row"]'
+  const settingsGroup = ".project-settings-shared-trigger"
+  const selector = `${card},${option},${home},${settingsGroup}`
+  const homeLists = new Map()
+  const masked = new Map()
+  const observed = new Map()
+  const counts = new Map()
+  function remember(server, directory, name) {
+    const id = key(server, directory)
+    observed.set(id, { server, directory, name: name || observed.get(id)?.name, origin: ctx.servers.get(server)?.name })
+    return id
+  }
+  function show(el) {
+    const old = masked.get(el)
+    if (!old) return
+    el.style.setProperty("display", old.display, old.priority)
+    masked.delete(el)
+  }
+  function mask(el, hide) {
+    if (!hide) return show(el)
+    if (masked.has(el)) return
+    masked.set(el, { display: el.style.display, priority: el.style.getPropertyPriority("display") })
+    el.style.setProperty("display", "none", "important")
+  }
+  function filterHome(button, saved) {
+    const viewport = button.closest('[data-slot="home-projects-viewport"]')
+    const row = button.closest("[data-home-row]")
+    if (!viewport || !row) return
+    // Home exposes only the displayed name, not the directory or server.
+    if (!homeLists.has(viewport)) {
+      homeLists.set(viewport, [])
+      projects(ctx, observed, false).then(rows => {
+        if (!homeLists.has(viewport) || !viewport.isConnected) return
+        homeLists.set(viewport, rows)
+        refresh()
+      })
+    }
+    const name = button.querySelector('[data-slot="home-row-label"]')?.textContent.trim()
+    const matches = homeLists.get(viewport).filter(project =>
+      project.title === name || observed.get(project.key)?.name === name)
+    // If two folders share a label, never hide one that should stay visible.
+    mask(row, matches.length > 0 && matches.every(project => saved.has(project.key)))
+  }
+  function activate(el) {
+    // Let OpenCode update its own active item and aria-activedescendant.
+    const event = new MouseEvent("mousemove", { bubbles: true, movementX: 1 })
+    if (!event.movementX) Object.defineProperty(event, "movementX", { value: 1 })
+    el.dispatchEvent(event)
+    el.scrollIntoView?.({ block: "nearest" })
+  }
+  function countOthers(badge, main, saved, server) {
+    const trigger = badge.closest(settingsGroup)
+    let state = counts.get(badge)
+    if (!state) {
+      state = { original: badge.textContent, active: null }
+      counts.set(badge, state)
+      projects(ctx, observed, false).then(rows => {
+        if (counts.get(badge) !== state || !badge.isConnected) return
+        state.active = server ? rows.filter(row => row.server === server) : rows
+        refresh()
+      })
+    }
+    // Settings mounts the second list only when expanded. Prefer its actual paths.
+    const expanded = trigger?.nextElementSibling
+    let others
+    if (expanded?.matches(".settings-project-list")) {
+      others = settingsKeys(expanded, server)
+    } else {
+      if (!state.active) return
+      others = state.active.map(row => row.key).filter(id => !main.has(id))
+    }
+    const complete = others.length === Number(state.original)
+    const remaining = others.filter(id => !saved.has(id)).length
+    const text = complete ? String(remaining) : ""
+    if (badge.textContent !== text) badge.textContent = text
+    mask(trigger || badge.closest(option), complete && remaining === 0)
+  }
+  function settingsKeys(list, server) {
+    if (!list?.matches(".settings-project-list")) return []
+    return Array.from(list.querySelectorAll('[data-component="settings-project-card"] button[title]'),
+      button => key(server, button.title))
+  }
+  function refresh() {
+    for (const viewport of homeLists.keys()) if (!viewport.isConnected) homeLists.delete(viewport)
+    for (const el of masked.keys()) if (!el.isConnected) show(el)
+    for (const badge of counts.keys()) if (!badge.isConnected) counts.delete(badge)
+    const saved = hidden(ctx)
+    const local = ctx.servers.list().length === 1 ? ctx.servers.list()[0] : "sidecar"
+    const lists = new Map()
+    for (const el of document.querySelectorAll(selector)) {
+      if (el.matches(settingsGroup)) {
+        const badge = el.querySelector(".project-settings-shared-count")
+        if (badge) countOthers(badge, new Set(settingsKeys(el.previousElementSibling, local)), saved, local)
+        continue
+      }
+      if (el.matches(home)) {
+        filterHome(el, saved)
+        continue
+      }
+      if (el.matches(card)) {
+        const button = el.querySelector('[data-component="settings-project-card"] button[title]')
+        const path = button?.title
+        mask(el, path && saved.has(remember(local, path, button.getAttribute("aria-label"))))
+        continue
+      }
+      const list = el.closest('[role="listbox"]')
+      if (!list) continue
+      const badge = el.querySelector(".new-session-location-count")
+      if (badge) {
+        if (!lists.has(list)) lists.set(list, new Set())
+        continue
+      }
+      const path = el.querySelector(".command-palette-description")?.textContent.trim()
+      if (!path || !el.querySelector(".new-session-location-name")) {
+        show(el)
+        continue
+      }
+      // The encoded option ID includes the server key, which can itself contain colons.
+      const server = ctx.servers.list().find(id => el.id.endsWith(encodeURIComponent(`project:${id}:${path}`)))
+      const id = remember(server || local, path, el.querySelector(".palette-menu-title")?.textContent.trim())
+      mask(el, saved.has(id))
+      if (!lists.has(list)) lists.set(list, new Set())
+      lists.get(list).add(id)
+    }
+    for (const [list, main] of lists) {
+      const badge = list.querySelector(".new-session-location-count")
+      if (badge) countOthers(badge, main, saved)
+      if (!masked.has(list.querySelector("[data-active]"))) continue
+      const first = Array.from(list.querySelectorAll(option)).find(el => !masked.has(el))
+      if (first) activate(first)
+    }
+  }
+  function keyboard(event) {
+    if (!masked.size || event.isComposing || event.target.tagName !== "INPUT") return
+    const list = document.getElementById(event.target.getAttribute("aria-controls") || "")
+    if (!list || !list.querySelector(".new-session-location-name,.new-session-location-count")) return
+    const all = Array.from(list.querySelectorAll(option))
+    const visible = all.filter(el => !masked.has(el))
+    if (all.length === visible.length) return
+    const active = list.querySelector("[data-active]")
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0
+    if (!step && !(masked.has(active) && ["Enter","ArrowRight","ArrowLeft"].includes(event.key))) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (step && visible.length) {
+      const i = visible.indexOf(active)
+      const next = i < 0 ? (step > 0 ? 0 : visible.length - 1) : (i + step + visible.length) % visible.length
+      activate(visible[next])
+    }
+  }
+  const observer = new MutationObserver(records => {
+    if (records.some(r => r.target.closest?.(selector) ||
+      Array.from(r.addedNodes).some(n => n.matches?.(selector) || n.querySelector?.(selector)) ||
+      (masked.size && r.removedNodes.length))) refresh()
+  })
+  observer.observe(document.documentElement, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["data-active", "title"]
+  })
+  document.addEventListener("keydown", keyboard, true)
+  refresh()
+  return {
+    observed,
+    refresh,
+    stop() {
+      observer.disconnect()
+      homeLists.clear()
+      for (const [badge, state] of counts) badge.textContent = state.original
+      counts.clear()
+      document.removeEventListener("keydown", keyboard, true)
+      for (const el of masked.keys()) show(el)
+    }
+  }
+}
+
+function manager(ctx, rows, filter) {
+  const text = copy(ctx)
+  function node(tag, text = "", style = "") {
+    const el = document.createElement(tag)
+    el.textContent = text
+    el.style.cssText = style
+    return el
+  }
+  const form = node("form", "", "display:grid;gap:12px;min-width:0;font-size:13px")
+  const bar = "display:flex;align-items:center;gap:8px;flex-wrap:wrap"
+  const footer = node("div", "", bar + ";justify-content:flex-end")
+  const search = node("input", "", "width:100%;padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;background:transparent;color:inherit")
+  search.type = "search"
+  search.placeholder = text.search
+  search.setAttribute("aria-label", search.placeholder)
+  const list = node("div", "", "max-height:clamp(160px,48vh,540px);overflow:auto")
+  const button = (text, action) => {
+    const b = node("button", text, "padding:6px 10px;border-radius:6px;cursor:pointer;font-weight:500")
+    b.type = "button"
+    b.onclick = action
+    return b
+  }
+  const apply = button("")
+  apply.type = "submit"
+  apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
+  const clear = button(text.clear, () => {
+    selected.clear()
+    render()
+  })
+  footer.append(clear, apply)
+  form.append(search, list, footer)
+  const selected = new Set()
+  function count() {
+    apply.textContent = `${text.remove} (${selected.size})`
+    apply.disabled = selected.size === 0
+    clear.hidden = apply.disabled
+    apply.style.opacity = apply.disabled ? "0.55" : "1"
+  }
+  function render() {
+    const saved = hidden(ctx)
+    for (const id of selected) if (saved.has(id)) selected.delete(id)
+    const q = search.value.trim().toLowerCase()
+    list.replaceChildren()
+    for (const row of rows) {
+      if (saved.has(row.key) || !`${row.title} ${row.description}`.toLowerCase().includes(q)) continue
+      const label = node("label", "", "display:flex;align-items:center;gap:12px;padding:8px 4px;cursor:pointer")
+      const box = node("input", "", "appearance:auto;width:16px;height:16px;flex:none")
+      box.type = "checkbox"
+      box.checked = selected.has(row.key)
+      box.onchange = () => {
+        if (box.checked) selected.add(row.key)
+        else selected.delete(row.key)
+        count()
+      }
+      const name = node("span", row.title, "overflow-wrap:anywhere;min-width:0")
+      name.append(node("small", row.description, "display:block;font-size:12px;opacity:.8"))
+      label.append(box, name)
+      list.append(label)
+    }
+    if (!list.childElementCount) list.append(node("p", q ? text.noMatch : text.empty))
+    count()
+  }
+  search.oninput = render
+  search.onkeydown = e => {
+    if (e.key === "Enter" || e.key === "ArrowDown") {
+      e.preventDefault()
+      list.querySelector("input")?.focus()
+    }
+  }
+  list.onkeydown = e => {
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return
+    e.preventDefault()
+    const label = e.target.closest("label")
+    const next = e.key === "ArrowDown" ? label?.nextElementSibling : label?.previousElementSibling
+    if (next) next.querySelector("input")?.focus()
+    else if (e.key === "ArrowUp") search.focus()
+  }
+  form.onsubmit = e => {
+    e.preventDefault()
+    if (!selected.size) return
+    filter.save([...selected], [])
+    render()
+  }
+  filter.renderManager = () => {
+    if (form.isConnected) render()
+    else filter.renderManager = undefined
+  }
+  render()
+  return form
+}
+
+exports.default = Plugin.define({
+  icons: {
+    manage: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+      <path d="M1.5 4H4m3 0h7.5M1.5 8h7.5m3 0h2.5M1.5 12H5m3 0h6.5"/>
+      <circle cx="5.5" cy="4" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/><circle cx="6.5" cy="12" r="1.5"/>
+    </svg>`
+  },
+  stores: { hidden: Store.global(paths, []) },
+  main(ctx) {
+    const prefs = createPreferences()
+    const provider = ctx.provide(preferences, { initialize: prefs.initialize, change: prefs.change })
+    return prefs.watch(() => {
+      try { provider.emit("changed", prefs.read()) }
+      catch { ctx.log.write("warn", "OpenCode Tidy: unreadable preferences") }
+    })
+  },
+  setup(ctx) {
+    const filter = nativeFilter(ctx)
+    const stopSync = syncPreferences(ctx, filter)
+    const stopWatching = watchAdd(ctx, filter)
+    ctx.add(SettingsPage, {
+      id: "gk-project-manager",
+      get title() { return copy(ctx).title },
+      icon: ctx.icons.manage,
+      render() {
+        const content = document.createElement("div")
+        const text = copy(ctx)
+        content.textContent = text.loading
+        projects(ctx, filter.observed, true).then(rows => {
+          if (rows.length) content.replaceChildren(manager(ctx, rows, filter))
+          else content.textContent = text.empty
+        }).catch(() => {
+          content.textContent = text.error
+        })
+        return ctx.ui.SettingsLayout({
+          title: text.title,
+          description: text.hint,
+          children: content
+        })
+      }
+    })
+    return () => {
+      stopWatching()
+      stopSync()
+      filter.stop()
+    }
+  }
+})
