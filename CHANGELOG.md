@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0](https://github.com/FinidiDevSp/opencode-tidy/releases/tag/v0.1.0) — First release
+## [0.1.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.1.0) — First release
 
 - Manage project visibility from Desktop Settings, with search and batch selection.
 - Share local choices with the optional terminal plugin.

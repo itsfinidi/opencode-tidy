@@ -17,7 +17,7 @@ Users install the checkout directly. The reviewed source, generated entrypoints,
 
 ## From change to pull request
 
-1. Check `git status -sb`, `git remote -v`, `git diff` and `git diff --cached`. Confirm the intended remote (a fork may differ from `FinidiDevSp/opencode-tidy`). Preserve unrelated edits and the contributor's identity.
+1. Check `git status -sb`, `git remote -v`, `git diff` and `git diff --cached`. Confirm the intended remote (a fork may differ from `itsfinidi/opencode-tidy`). Preserve unrelated edits and the contributor's identity.
 2. Use a short-lived branch. Edit `src/`, add a regression test for fixes and run `npm ci --ignore-scripts` then `npm test` on Node 24. Review **both** `gui-experimental.cjs` and `tui.mjs`. Stage changed outputs with their source, not a separate build commit.
 3. Check `git diff --cached --check` and read the staged patch. Exclude real project paths, preferences, tokens, logs and unrelated files. Review screenshots too. After committing, rebuild and require `git diff --exit-code -- gui-experimental.cjs tui.mjs` to pass.
 4. With push authorization, open a PR against `main` using `.github/pull_request_template.md`. Link the issue if there is one. Report the client, OS, locale, checks and limitations. Use the scoped title for a squash merge. Wait for review and passing CI.
@@ -35,6 +35,6 @@ git push origin refs/tags/v0.1.1
 git ls-remote origin 'refs/tags/v0.1.1^{}'
 ```
 
-Compare the returned commit with `git rev-parse HEAD`. Only if identical, run `gh release create v0.1.1 --repo FinidiDevSp/opencode-tidy --verify-tag --title "OpenCode Tidy 0.1.1" --notes-file ../release-notes.md`. Check the release ZIP includes `package.json` and both entrypoints. Verify badges and links; report the URL and SHA.
+Compare the returned commit with `git rev-parse HEAD`. Only if identical, run `gh release create v0.1.1 --repo itsfinidi/opencode-tidy --verify-tag --title "OpenCode Tidy 0.1.1" --notes-file ../release-notes.md`. Check the release ZIP includes `package.json` and both entrypoints. Verify badges and links; report the URL and SHA.
 
 **Common mistakes:** An annotated tag object is not the commit it points to. Local tests do not establish remote CI success. Distribute via GitHub Releases, never `npm publish`.

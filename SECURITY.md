@@ -1,6 +1,6 @@
 # Security
 
-Report a suspected vulnerability through [GitHub private vulnerability reporting](https://github.com/FinidiDevSp/opencode-tidy/security/advisories/new).
+Report a suspected vulnerability through [GitHub private vulnerability reporting](https://github.com/itsfinidi/opencode-tidy/security/advisories/new).
 Do not post exploit details, credentials or sensitive paths in public issues.
 If the form is unavailable, ask the maintainer to enable private reporting in
 Discussions without disclosing details.

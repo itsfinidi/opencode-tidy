@@ -1,7 +1,7 @@
 # Contributing
 
-Questions belong in [Discussions](https://github.com/FinidiDevSp/opencode-tidy/discussions).
-For a reproducible problem or a proposal, [open an issue](https://github.com/FinidiDevSp/opencode-tidy/issues/new/choose).
+Questions belong in [Discussions](https://github.com/itsfinidi/opencode-tidy/discussions).
+For a reproducible problem or a proposal, [open an issue](https://github.com/itsfinidi/opencode-tidy/issues/new/choose).
 Report vulnerabilities [privately](SECURITY.md). Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Development
