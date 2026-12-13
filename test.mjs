@@ -25,7 +25,7 @@ function windowFor(value = [], locale = "es-ES", bridge) {
   const app = {
     locale: { locale: () => locale },
     ...(bridge ? { main: () => bridge, app: { platform: "desktop" } } : {}),
-    buttons: [], bindings: [], icons: { manage: "gk-project-manager:manage" },
+    buttons: [], bindings: [], icons: { manage: "opencode-tidy:manage" },
     stores: { hidden: state },
     add(registry, item) {
       if (registry === gui.TitlebarItem) app.buttons.push(item.label)

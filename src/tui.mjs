@@ -90,7 +90,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
 }
 
 export default {
-  id: "gk-project-manager",
+  id: "opencode-tidy",
   setup(ctx) {
     // Never mix an attached remote's paths with the local Desktop profile.
     if (process.argv.includes("attach") || process.argv.includes("--server") || ctx.options?.terminal === false) return

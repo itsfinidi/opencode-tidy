@@ -65,7 +65,7 @@ function hidden(ctx) {
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
 const preferences = Ipc.define({
-  id: "gk-project-manager.preferences",
+  id: "opencode-tidy.preferences",
   methods: {
     initialize: { input: paths, output: paths },
     change: { input: Schema.Struct({ remove: paths, restore: paths }), output: paths },
@@ -494,7 +494,7 @@ exports.default = Plugin.define({
     const stopSync = syncPreferences(ctx, filter)
     const stopWatching = watchAdd(ctx, filter)
     ctx.add(SettingsPage, {
-      id: "gk-project-manager",
+      id: "opencode-tidy",
       get title() { return copy(ctx).title },
       icon: ctx.icons.manage,
       render() {
