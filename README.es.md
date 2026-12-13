@@ -1,50 +1,95 @@
-# OpenCode Tidy
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img alt="OpenCode Tidy" width="510" src=".github/assets/logo-light.svg">
+  </picture>
+</h1>
 
-[English](README.md) · Versión experimental 0.1.0 · [MIT](LICENSE)
+<p align="center"><strong>Quita proyectos de la lista. Conserva los archivos y las conversaciones.</strong></p>
 
-Quita proyectos de las listas de OpenCode y conserva las carpetas, las sesiones y el historial. Las conversaciones siguen siendo accesibles.
+<p align="center">
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/FinidiDevSp/opencode-tidy/ci.yml?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-008768?style=flat-square"></a>
+  <a href="https://opencode.ai"><img alt="OpenCode" src="https://img.shields.io/badge/OpenCode-2.5.1-46576b?style=flat-square"></a>
+  <a href="CONTRIBUTING.md"><img alt="Node.js" src="https://img.shields.io/badge/dev-Node.js_24-46576b?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/actions"><img alt="CI platforms" src="https://img.shields.io/badge/CI-Linux_·_macOS_·_Windows-46576b?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/commits/main/"><img alt="Last commit" src="https://img.shields.io/github/last-commit/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/graphs/commit-activity"><img alt="Activity" src="https://img.shields.io/github/commit-activity/m/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/issues"><img alt="Issues" src="https://img.shields.io/github/issues/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+</p>
 
-![Gestor con un proyecto de ejemplo seleccionado](docs/screenshots/es.png)
+[English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (PT)](README.pt.md) · [Português (BR)](README.br.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-*Formulario del plugin con datos de ejemplo. El aspecto depende del tema.*
+---
 
-## Instalación
+¿Terminaste un proyecto pero quieres conservar su historial? Este plugin no oficial de OpenCode filtra Inicio, el selector de proyectos de las sesiones nuevas, Ajustes → Proyectos y la terminal local. Puedes seguir buscando las sesiones. Ocultar un proyecto **no restringe el acceso**.
 
-Clona o descomprime el repositorio en una carpeta permanente. Incluye los archivos compilados; no hace falta instalar dependencias. Añade la ruta absoluta a `plugins` en cada cliente que utilices, conservando las demás entradas:
+![Gestor con una carpeta de ejemplo seleccionada](docs/screenshots/es.png)
 
-| Cliente | Archivo | Prueba manual en Windows |
-| --- | --- | --- |
-| Desktop | `~/.config/opencode/opencode.json` u `opencode.jsonc` | 2.5.1 |
-| Terminal interactiva local | `~/.config/opencode/cli.json` | 2.4.2 y 2.5.1 |
+*Gestor con una carpeta de ejemplo seleccionada*
 
-```json
-{
-  "plugins": ["C:/tools/opencode-tidy"]
-}
-```
+## Instalación · v0.1.0
 
-Sustituye la ruta de ejemplo por la tuya. Guarda el archivo y, si hace falta, usa `/reload`. El identificador interno es `gk-project-manager`. Si ya tenías una versión anterior, sustituye la ruta y abre Desktop primero para importar tus preferencias.
+1. Descomprime el [ZIP](https://github.com/FinidiDevSp/opencode-tidy/archive/refs/tags/v0.1.0.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
 
-## Uso
+   ```sh
+   git clone --branch v0.1.0 https://github.com/FinidiDevSp/opencode-tidy.git
+   ```
 
-- **Desktop:** en Ajustes → Gestionar proyectos, busca por nombre, ruta o servidor, marca los proyectos y pulsa **Quitar de la lista**. El filtro afecta a Inicio, el selector de nueva sesión, Ajustes → Proyectos y el propio gestor. Para recuperar un proyecto, usa **Añadir proyecto** y selecciona su carpeta original.
-- **Terminal local:** `/manage-projects` retira un proyecto tras confirmarlo. `/restore-project` lo recupera mediante su ruta absoluta. Vuelve a abrir **Ctrl+O** para ver el cambio. Las sesiones siguen apareciendo en búsquedas. El filtro no afecta a comandos no interactivos ni a la API del servidor.
-- Desktop usa el idioma de la interfaz. La terminal consulta `LC_ALL`, `LC_MESSAGES`, `LANG` y después la configuración regional del sistema. Incluye inglés por defecto, español, francés, alemán, italiano, portugués europeo y brasileño, chino simplificado, japonés y coreano.
+2. En cada cliente que uses, añade a `plugins` la ruta absoluta de la carpeta que contiene `package.json`. Conserva las demás entradas. Sustituye la ruta de ejemplo por la tuya (`~` representa tu carpeta personal en las rutas de configuración).
+
+   - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
+   - **Terminal** → `~/.config/opencode/cli.json`
+
+   ```json
+   {
+     "plugins": ["/home/alex/tools/opencode-tidy"]
+   }
+   ```
+
+   | Linux | macOS | Windows |
+   | --- | --- | --- |
+   | `/home/alex/tools/opencode-tidy` | `/Users/alex/tools/opencode-tidy` | `C:/tools/opencode-tidy` |
+
+3. Guarda y, si hace falta, ejecuta `/reload`. Para actualizar, sustituye la ruta anterior en vez de cargar dos copias. El ID del plugin es `opencode-tidy`.
+
+## Cómo quitar y recuperar proyectos
+
+### Desktop
+
+Abre **Ajustes → Gestionar proyectos**. Busca por nombre, ruta o servidor. Marca uno o varios proyectos y pulsa **Quitar de la lista**. Para recuperarlos, usa **Añadir proyecto** y elige de nuevo cada carpeta original.
+
+### Terminal
+
+- `/manage-projects` — Elige un proyecto y confirma. Vuelve a abrir **Ctrl+O** después de cada comando para comprobar el resultado.
+- `/restore-project` — El campo ya contiene la carpeta actual. Sustitúyela por la **ruta absoluta** del proyecto oculto, por ejemplo `/work/sandbox`. Para Global, usa `/`.
 
 ## Preferencias y recuperación
 
-Los clientes locales de la misma cuenta comparten rutas absolutas normalizadas en `~/.opencode-tidy/projects.json`, en texto plano. Desktop guarda además preferencias del plugin, incluidas las de servidores remotos. El archivo compartido tiene prioridad si ya existe. No lo publiques.
+Los clientes locales de la misma cuenta comparten `~/.opencode-tidy/projects.json`. Contiene rutas en texto plano; no lo publiques. Desktop guarda por separado las preferencias remotas. Al actualizar, abre primero Desktop para inicializar el archivo con sus preferencias guardadas si aún no existe. Si ya existe, tiene prioridad.
 
-Si el selector no permite recuperar una carpeta local, usa `/restore-project` con la ruta original (`/` para Global). Para restablecer las listas locales, cierra ambos clientes, haz una copia del archivo y sustituye su contenido por `[]`. Si queda un `projects.json.lock` tras un cierre inesperado, aparta ese archivo solo con todos los clientes cerrados.
+Para restablecer la lista local, cierra ambos clientes, haz una copia del archivo y sustituye su contenido por `[]`. Si tras un cierre inesperado queda `projects.json.lock`, muévelo solo con ambos clientes cerrados.
 
-Para desinstalar, quita la ruta de ambas configuraciones. Las preferencias pueden quedar guardadas, pero los filtros dejan de aplicarse.
+Para desinstalar, elimina la ruta del plugin de ambas configuraciones. Las preferencias pueden permanecer, pero el filtro deja de aplicarse.
 
-## Límites
+## Compatibilidad y límites
 
-Es un plugin no oficial. Desktop depende de la estructura de la interfaz e intercepta temporalmente la consulta de ubicación tras pulsar **Añadir proyecto**. Las actualizaciones, cancelaciones y consultas simultáneas pueden afectar a la recuperación. Comprueba el selector de carpetas en tu equipo.
+Pruebas manuales: Linux (Desktop y terminal 2.5.1) y Windows (Desktop 2.5.1, terminal 2.4.2 y 2.5.1). En macOS solo se han configurado pruebas automáticas. Estas simulan los clientes y no cubren la interfaz completa.
 
-En Inicio, si dos proyectos comparten nombre y uno debe seguir visible, pueden aparecer ambos. Los contadores dependen de la información disponible. La terminal filtra la lista en memoria que también pueden consultar otros plugins. Úsala solo con servidores locales.
+Desktop depende de selectores de la interfaz e intercepta temporalmente la búsqueda de carpetas. Una actualización o cancelación puede afectar a la recuperación; vuelve a intentarlo o usa el comando local. Los nombres ambiguos pueden seguir visibles. La terminal filtra una lista compartida en memoria; usa un servidor local. Las conexiones remotas y los worktrees no se han verificado por completo.
 
-Falta validar de extremo a extremo Linux, macOS, servidores remotos, varios servidores y worktrees. No todas las traducciones tienen revisión nativa. Las pruebas automáticas simulan los clientes.
+[Desktop API](https://opencode.ai/docs/build/plugins/gui/) · [Terminal API](https://opencode.ai/docs/build/plugins/cli/)
 
-[Contribuir](CONTRIBUTING.md) · [Cambios](CHANGELOG.md)
+## Actividad del proyecto
+
+[Historial de cambios](CHANGELOG.md) · [Releases](https://github.com/FinidiDevSp/opencode-tidy/releases) · [Commits](https://github.com/FinidiDevSp/opencode-tidy/commits/main/) · [Pulse](https://github.com/FinidiDevSp/opencode-tidy/pulse) · [★](https://github.com/FinidiDevSp/opencode-tidy/stargazers)
+
+[![Star History](https://api.star-history.com/svg?repos=FinidiDevSp/opencode-tidy&type=Date)](https://star-history.com/#FinidiDevSp/opencode-tidy&Date)
+
+## Colaboradores
+
+[![Colaboradores](https://contrib.rocks/image?repo=FinidiDevSp/opencode-tidy)](https://github.com/FinidiDevSp/opencode-tidy/graphs/contributors)
+
+[CONTRIBUTING](CONTRIBUTING.md) · [Issues](https://github.com/FinidiDevSp/opencode-tidy/issues/new/choose) · [Discussions](https://github.com/FinidiDevSp/opencode-tidy/discussions) · [Security](SECURITY.md) · [MIT](LICENSE)

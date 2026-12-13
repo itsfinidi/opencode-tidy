@@ -1,51 +1,95 @@
-# OpenCode Tidy
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img alt="OpenCode Tidy" width="510" src=".github/assets/logo-light.svg">
+  </picture>
+</h1>
 
-[Español](README.es.md) · Experimental 0.1.0 · [MIT](LICENSE)
+<p align="center"><strong>Hide projects from your list. Keep your files and conversations.</strong></p>
 
-Remove projects from OpenCode lists without deleting folders, sessions or history.
-Tidy changes visibility only. Anyone with access can still open the folder or find its conversations.
+<p align="center">
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/FinidiDevSp/opencode-tidy/ci.yml?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-008768?style=flat-square"></a>
+  <a href="https://opencode.ai"><img alt="OpenCode" src="https://img.shields.io/badge/OpenCode-2.5.1-46576b?style=flat-square"></a>
+  <a href="CONTRIBUTING.md"><img alt="Node.js" src="https://img.shields.io/badge/dev-Node.js_24-46576b?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/actions"><img alt="CI platforms" src="https://img.shields.io/badge/CI-Linux_·_macOS_·_Windows-46576b?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/commits/main/"><img alt="Last commit" src="https://img.shields.io/github/last-commit/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/graphs/commit-activity"><img alt="Activity" src="https://img.shields.io/github/commit-activity/m/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+  <a href="https://github.com/FinidiDevSp/opencode-tidy/issues"><img alt="Issues" src="https://img.shields.io/github/issues/FinidiDevSp/opencode-tidy?style=flat-square"></a>
+</p>
 
-![Manage projects with a sample folder selected](docs/screenshots/en.png)
+[English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português (PT)](README.pt.md) · [Português (BR)](README.br.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-*Plugin form rendered with sample data. The surrounding layout depends on your theme.*
+---
 
-## Install from a checkout
+Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. Sessions stay searchable. Hiding a project does **not** restrict access.
 
-1. Clone or extract this repository to a permanent directory. The two built entrypoints are included; no npm install is needed.
-2. Add the absolute directory path to `plugins` in the configuration for each client you use. Keep existing entries. Use forward slashes on Windows, e.g. `C:/tools/opencode-tidy`.
+![Manage projects with one sample folder selected](docs/screenshots/en.png)
 
-   | Client | Configuration | Windows smoke test |
-   | --- | --- | --- |
-   | Desktop | `~/.config/opencode/opencode.json` or `opencode.jsonc` | 2.5.1 |
-   | Local interactive terminal | `~/.config/opencode/cli.json` | 2.4.2 and 2.5.1 |
+*Manage projects with one sample folder selected*
+
+## Install · v0.1.0
+
+1. Extract the [ZIP](https://github.com/FinidiDevSp/opencode-tidy/archive/refs/tags/v0.1.0.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
+
+   ```sh
+   git clone --branch v0.1.0 https://github.com/FinidiDevSp/opencode-tidy.git
+   ```
+
+2. For each client, add the absolute path of the folder containing `package.json` to `plugins`. Keep existing entries. Replace the sample path with yours (`~` denotes your home directory in the config paths).
+
+   - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
+   - **Terminal** → `~/.config/opencode/cli.json`
 
    ```json
    {
-     "plugins": ["C:/tools/opencode-tidy"]
+     "plugins": ["/home/alex/tools/opencode-tidy"]
    }
    ```
 
-3. Save the file. If necessary, use `/reload`. The plugin ID is `gk-project-manager` for compatibility with earlier local builds. Replace any previous path for that ID.
+   | Linux | macOS | Windows |
+   | --- | --- | --- |
+   | `/home/alex/tools/opencode-tidy` | `/Users/alex/tools/opencode-tidy` | `C:/tools/opencode-tidy` |
 
-## Use
+3. Save and run `/reload` if needed. To upgrade, replace the old path instead of loading two copies. The plugin ID is `opencode-tidy`.
 
-- **Desktop:** Settings → Manage projects. Search by name, path or server, check one or more rows and choose **Remove from list**. Filtering covers Home, the new-session project picker, Settings → Projects and the manager itself. Use **Add project** and select the original folder to bring it back.
-- **Local terminal:** `/manage-projects` removes one project after confirmation. `/restore-project` takes its absolute path. Reopen **Ctrl+O** to see changes. Session results remain searchable. Non-interactive commands and server APIs are unaffected.
-- Desktop follows the interface language. The terminal checks `LC_ALL`, `LC_MESSAGES`, `LANG`, then the system locale. Included: English (fallback), Spanish, French, German, Italian, Portuguese (Portugal and Brazil), Simplified Chinese, Japanese and Korean.
+## Hide and restore
 
-## Storage and recovery
+### Desktop
 
-Local clients on the same account share normalized absolute paths in `~/.opencode-tidy/projects.json` (plain JSON). Desktop also keeps a plugin preference in OpenCode, including remote choices. No project or session records are deleted. Do not publish your preferences.
+Open **Settings → Manage projects**. Search by name, path or server. Select one or more rows and click **Remove from list**. To undo, choose **Add project** and select the original folder.
 
-For upgrades, load Desktop first to seed the file from earlier Desktop choices. An existing file takes precedence. If the folder picker cannot restore a local entry, use `/restore-project` with the original absolute path (`/` for Global). To reset all local choices, close both clients, back up the file and replace its contents with `[]`. If a crash leaves `projects.json.lock`, move it aside only after closing all clients.
+### Terminal
 
-To uninstall, remove the path from both configurations. Preferences may remain, but the filters stop applying.
+- `/manage-projects` — Choose a project and confirm. Reopen **Ctrl+O** to check the list after either command.
+- `/restore-project` — Replace the prefilled current folder with the hidden project's **absolute path**, e.g. `/work/sandbox`. Use `/` for Global.
 
-## Compatibility limits
+## Preferences and recovery
 
-- This unofficial plugin depends on Desktop DOM selectors and temporarily wraps location lookup after **Add project**. A UI update, cancellation or concurrent lookup can affect restoration. Test the native folder picker on your installation.
-- The terminal wraps the shared in-memory project list, which other plugins may also read. Use it with local servers only. Remote attachment, multi-server Settings, worktrees, Linux and macOS have not been verified end to end.
-- Home can expose only a name. Ambiguous rows stay visible when a matching project should remain visible. Missing server data may leave counts unavailable.
-- Translations are included; not all have been reviewed by native speakers. Automated tests use simulated hosts. CI tests on three operating systems are not full client tests.
+Local clients on the same account share `~/.opencode-tidy/projects.json`. It contains plain-text paths; keep it private. Desktop stores remote choices separately. On upgrade, open Desktop first to seed a missing file from its saved preferences. An existing file takes priority.
 
-[Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [Desktop API](https://opencode.ai/docs/build/plugins/gui/) · [Terminal API](https://opencode.ai/docs/build/plugins/cli/)
+To reset local choices, close both clients, back up the file and replace its contents with `[]`. Move a stale `projects.json.lock` aside only when both clients are closed.
+
+To uninstall, remove the plugin path from both configurations. Preferences may remain but filtering stops.
+
+## Compatibility and limits
+
+Manual checks: Linux (Desktop and terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 and 2.5.1). macOS: automated CI configuration only. Tests simulate clients; they don't exercise the full UI.
+
+Desktop relies on UI selectors and temporarily intercepts folder lookup. Updates or cancellation can affect restoration; retry or use the local command. Ambiguous names may stay visible. The terminal filters a shared in-memory list; use a local server. Remote connections and worktrees are not fully verified.
+
+[Desktop API](https://opencode.ai/docs/build/plugins/gui/) · [Terminal API](https://opencode.ai/docs/build/plugins/cli/)
+
+## Project activity
+
+[Changelog](CHANGELOG.md) · [Releases](https://github.com/FinidiDevSp/opencode-tidy/releases) · [Commits](https://github.com/FinidiDevSp/opencode-tidy/commits/main/) · [Pulse](https://github.com/FinidiDevSp/opencode-tidy/pulse) · [★](https://github.com/FinidiDevSp/opencode-tidy/stargazers)
+
+[![Star History](https://api.star-history.com/svg?repos=FinidiDevSp/opencode-tidy&type=Date)](https://star-history.com/#FinidiDevSp/opencode-tidy&Date)
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=FinidiDevSp/opencode-tidy)](https://github.com/FinidiDevSp/opencode-tidy/graphs/contributors)
+
+[CONTRIBUTING](CONTRIBUTING.md) · [Issues](https://github.com/FinidiDevSp/opencode-tidy/issues/new/choose) · [Discussions](https://github.com/FinidiDevSp/opencode-tidy/discussions) · [Security](SECURITY.md) · [MIT](LICENSE)
