@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190" height="36" viewBox="0 0 190 36">
+  <title>OpenCode Tidy</title>
+  <g fill="#5af2c1">
+    <path d="M4 6H14L18 10H25V13H6V27H3V7H4Z" opacity=".55"/>
+    <path fill-rule="evenodd" d="M6 14H35L31 31H2ZM11 18H26V20H11ZM10 22H21V24H10ZM9 26H16V28H9Z"/>
+    <path d="M29 1H31V5H33V6H36V8H33V9H31V12H29V9H27V8H24V6H27V5H29Z"/>
+  </g>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(42 11)" d="M0 2 2 0H9L11 2V12L9 14H2L0 12ZM3 3V11H8V3Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(55 11)" d="M0 4H8L10 6V12L8 14H3V18H0ZM3 7V11H7V7Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(67 11)" d="M0 6 2 4H8L10 6V10H3V11.5H10V14H2L0 12ZM3 6.5V8H7V6.5Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(79 11)" d="M0 4H8L10 6V14H7V7H3V14H0Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(91 11)" d="M0 2 2 0H9L11 2V5H8V3H3V11H8V9H11V12L9 14H2L0 12Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(104 11)" d="M0 6 2 4H8L10 6V12L8 14H2L0 12ZM3 7V11H7V7Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(116 11)" d="M7 0H10V14H2L0 12V6L2 4H7ZM3 7V11H7V7Z"/>
+  <path fill="#f0f6ff" fill-rule="evenodd" transform="translate(128 11)" d="M0 6 2 4H8L10 6V10H3V11.5H10V14H2L0 12ZM3 6.5V8H7V6.5Z"/>
+  <path fill="#5af2c1" fill-rule="evenodd" transform="translate(146 11)" d="M0 0H11V3H7V14H4V3H0Z"/>
+  <path fill="#5af2c1" fill-rule="evenodd" transform="translate(159 11)" d="M0 0H3V3H0ZM0 4H3V14H0Z"/>
+  <path fill="#5af2c1" fill-rule="evenodd" transform="translate(164 11)" d="M7 0H10V14H2L0 12V6L2 4H7ZM3 7V11H7V7Z"/>
+  <path fill="#5af2c1" fill-rule="evenodd" transform="translate(176 11)" d="M0 4H3V11H7V4H10V16L8 18H1V15.5H7V14H2L0 12Z"/>
+</svg>
