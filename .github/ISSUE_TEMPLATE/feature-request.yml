@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to project visibility or recovery.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Mention Desktop or terminal. Use fictional paths and remove private information.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+      description: Describe the desired result, how to undo it and any alternatives you tried.
+    validations:
+      required: true

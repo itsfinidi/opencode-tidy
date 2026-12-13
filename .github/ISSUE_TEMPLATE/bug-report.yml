@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a reproducible problem with OpenCode Tidy.
+body:
+  - type: markdown
+    attributes:
+      value: Use fictional paths. Redact screenshots. Never attach logs, databases, conversations or preference files.
+  - type: dropdown
+    id: client
+    attributes:
+      label: Affected client
+      options: [Desktop, Local terminal, Both]
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, OpenCode version, Tidy version and locale
+      placeholder: Linux, OpenCode 2.5.1, Tidy 0.1.0, es-ES
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the affected screen or command and whether the server is local or remote.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
