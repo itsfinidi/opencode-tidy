@@ -5,6 +5,8 @@ node_modules/
 *.tgz
 .DS_Store
 coverage/
+.opencode/
+!/.opencode/
 /.opencode/*
 !/.opencode/skills/
 /.opencode/skills/*
