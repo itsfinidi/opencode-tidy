@@ -499,9 +499,13 @@ test("terminal explains unavailable or empty cleanup and still offers a normal h
   failed.stop()
 })
 
+// On Windows the installer writes "C:/…" paths, as the guides recommend, so
+// `plugin` is the exact entry expected in the configuration on every system.
 function installFixture(t, name = "opencode-tidy") {
   const root = state(t)
-  const config = join(root, "config"), plugin = join(root, name)
+  const windows = process.platform === "win32"
+  const config = join(root, "config")
+  const plugin = windows ? join(root, name).replaceAll("\\", "/") : join(root, name)
   mkdirSync(config)
   mkdirSync(plugin)
   writeFileSync(join(plugin, "package.json"), JSON.stringify({name: "opencode-tidy"}))
@@ -510,7 +514,8 @@ function installFixture(t, name = "opencode-tidy") {
 const parseJsonc = text => JSON.parse(text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").replace(/,(\s*[\]}])/g, "$1"))
 
 test("installer adds one entry per selected client, keeps comments and is idempotent", t => {
-  const {config, plugin} = installFixture(t, 'tidy "copy" 1')
+  // Windows forbids quotes in file names; elsewhere they test JSON escaping.
+  const {config, plugin} = installFixture(t, process.platform === "win32" ? "tidy copy ñ 1" : 'tidy "copy" ñ 1')
   const desktop = join(config, "opencode.jsonc"), cli = join(config, "cli.json")
   writeFileSync(desktop, '{\r\n  // models\r\n  "model": "demo/model",\r\n  "plugins": [\r\n    "/other/plugin", // keep\r\n  ],\r\n}\r\n')
   writeFileSync(cli, '{ "theme": "system" }\n')
