@@ -30,12 +30,12 @@ Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non uffic
 
 *Gestione progetti con una cartella di esempio selezionata*
 
-## Installazione · v0.1.0
+## Installazione · v0.2.0
 
-1. Estrai lo [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) in una cartella permanente o clona questa versione. I due file compilati sono inclusi. Non serve installare dipendenze con npm.
+1. Estrai lo [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) in una cartella permanente o clona questa versione. I due file compilati sono inclusi. Non serve installare dipendenze con npm.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. In quella cartella esegui il programma di installazione (Node.js 24 o successivo). Scegli Desktop, il terminale o entrambi, controlla l’anteprima e conferma.

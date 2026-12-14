@@ -30,12 +30,12 @@
 
 *예제 폴더 하나를 선택한 프로젝트 관리 화면*
 
-## 설치 · v0.1.0
+## 설치 · v0.2.0
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일 두 개가 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일 두 개가 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 해당 폴더에서 설치 프로그램을 실행하세요(Node.js 24 이상). Desktop, 터미널 또는 둘 다를 선택하고 미리보기를 확인한 후 확정하세요.

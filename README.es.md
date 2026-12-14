@@ -30,12 +30,12 @@
 
 *Gestor con una carpeta de ejemplo seleccionada*
 
-## Instalación · v0.1.0
+## Instalación · v0.2.0
 
-1. Descomprime el [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
+1. Descomprime el [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. En esa carpeta, ejecuta el instalador (Node.js 24 o posterior). Elige Desktop, la terminal o ambos, revisa la vista previa y confirma.

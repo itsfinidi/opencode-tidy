@@ -30,12 +30,12 @@ Done with a project but still need its history? This unofficial OpenCode plugin 
 
 *Manage projects with one sample folder selected*
 
-## Install · v0.1.0
+## Install · v0.2.0
 
-1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
+1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. In that folder, run the installer (Node.js 24 or newer). Choose Desktop, the terminal or both, review the preview and confirm.

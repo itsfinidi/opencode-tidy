@@ -30,12 +30,12 @@ Projet terminé, historique à garder ? Cette extension non officielle d’OpenC
 
 *Gestionnaire avec un dossier fictif sélectionné*
 
-## Installation · v0.1.0
+## Installation · v0.2.0
 
-1. Décompressez le [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) dans un dossier permanent ou clonez cette version. Les deux fichiers compilés sont inclus. Aucune installation avec npm n’est nécessaire.
+1. Décompressez le [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) dans un dossier permanent ou clonez cette version. Les deux fichiers compilés sont inclus. Aucune installation avec npm n’est nécessaire.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Dans ce dossier, lancez l’installateur (Node.js 24 ou plus récent). Choisissez Desktop, le terminal ou les deux, vérifiez l’aperçu et confirmez.

@@ -30,12 +30,12 @@
 
 *サンプルのフォルダーを一つ選択したプロジェクト管理画面*
 
-## インストール · v0.1.0
+## インストール · v0.2.0
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルが両方とも含まれているため、npm でのインストールは不要です。
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルが両方とも含まれているため、npm でのインストールは不要です。
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. そのフォルダーでインストーラーを実行します（Node.js 24 以降）。Desktop、端末、または両方を選び、プレビューを確認して確定します。

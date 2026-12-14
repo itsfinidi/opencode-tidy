@@ -30,12 +30,12 @@ Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do 
 
 *Gerenciador com uma pasta de exemplo selecionada*
 
-## Instalação · v0.1.0
+## Instalação · v0.2.0
 
-1. Extraia o [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) em uma pasta permanente ou clone esta versão. Os dois arquivos compilados estão incluídos. Não é preciso instalar dependências com npm.
+1. Extraia o [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) em uma pasta permanente ou clone esta versão. Os dois arquivos compilados estão incluídos. Não é preciso instalar dependências com npm.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Nessa pasta, execute o instalador (Node.js 24 ou mais recente). Escolha o Desktop, o terminal ou ambos, revise a prévia e confirme.

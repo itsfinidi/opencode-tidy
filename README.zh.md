@@ -30,12 +30,12 @@
 
 *项目管理器中选中了一个示例文件夹*
 
-## 安装 · v0.1.0
+## 安装 · v0.2.0
 
-1. 将 [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) 解压到长期保留的目录，或克隆此版本。已包含两个编译好的入口文件，无需用 npm 安装依赖。
+1. 将 [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) 解压到长期保留的目录，或克隆此版本。已包含两个编译好的入口文件，无需用 npm 安装依赖。
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 在该文件夹中运行安装程序（需要 Node.js 24 或更高版本）。选择 Desktop、终端或两者，检查预览后确认。
