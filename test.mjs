@@ -60,11 +60,11 @@ test("Desktop migrates local preferences, preserves remote ones and follows TUI 
   let notify
   const bridge = {
     on(name, fn) { notify = fn; return () => { notify = null } },
-    async initialize(seed) { for (const p of seed) paths.add(p); return [...paths] },
+    async initialize(seed) { for (const p of seed) paths.add(p); return {paths:[...paths],error:""} },
     async change({remove, restore}) {
       for (const p of remove) paths.add(p)
       for (const p of restore) paths.delete(p)
-      return [...paths]
+      return {paths:[...paths],error:""}
     },
   }
   const local = JSON.stringify(["sidecar","c:/a/demo"])
@@ -75,7 +75,7 @@ test("Desktop migrates local preferences, preserves remote ones and follows TUI 
   assert.equal(paths.size, 2)
   assert.equal(document.querySelectorAll("label").length, 0)
   paths.delete("c:/a/demo")
-  notify([...paths])
+  notify({paths:[...paths],error:""})
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(document.querySelectorAll("label").length, 1)
   assert.ok(state.value.includes(remote))
@@ -88,18 +88,180 @@ test("Desktop migrates local preferences, preserves remote ones and follows TUI 
   assert.equal(notify, null)
 })
 
+test("Desktop shows lock guidance and offers explicit recovery for damaged preferences", async () => {
+  let recoveries = 0
+  const { app, commands, state, document } = windowFor([], "en", {
+    on() {},
+    async initialize() { return {error:"damaged",paths:[]} },
+    async recover() {
+      return ++recoveries === 1 ? {error:"locked",paths:[]} : {error:"",paths:["c:/a/demo"]}
+    }
+  })
+  await commands.manage()
+  assert.equal(recoveries,0)
+  const recover = [...document.querySelectorAll("button")].find(b => /backup/.test(b.textContent))
+  recover.click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(document.body.textContent,/projects.json.lock/)
+  recover.click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(state.value,[JSON.stringify(["sidecar","c:/a/demo"])])
+  app.stop()
+})
+
+test("Desktop undo restores only the last successful hide and expires on conflicts", async () => {
+  const paths = new Set(["c:/b/demo"])
+  let notify, fail = false
+  const bridge = {
+    on(name, fn) { notify = fn; return () => { notify = null } },
+    async initialize() { return {paths:[...paths],error:""} },
+    async change({remove, restore}) {
+      if (fail) return {paths:[],error:"saveError"}
+      for (const p of remove) paths.add(p)
+      for (const p of restore) paths.delete(p)
+      return {paths:[...paths],error:""}
+    },
+  }
+  const { app, commands, state, document } = windowFor([], "en", bridge)
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  const undoButton = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Undo last hide")
+  const undoAvailable = () => !!undoButton() && !undoButton().hidden
+  const hideAll = async () => {
+    for (const box of document.querySelectorAll("input[type=checkbox]")) box.click()
+    document.querySelector("button[type=submit]").click()
+    await tick()
+  }
+  await commands.manage()
+  assert.equal(undoAvailable(), false)
+  await hideAll()
+  assert.equal(state.value.length, 3)
+  assert.equal(undoAvailable(), true)
+  undoButton().click()
+  await tick()
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar","c:/b/demo"])])
+  assert.deepEqual([...paths], ["c:/b/demo"])
+  assert.equal(undoAvailable(), false)
+  fail = true
+  await hideAll()
+  assert.equal(undoAvailable(), false)
+  fail = false
+  document.querySelector("button[type=submit]").click()
+  await tick()
+  assert.equal(undoAvailable(), true)
+  paths.delete("c:/a/demo")
+  notify({paths:[...paths],error:""})
+  paths.add("c:/a/demo")
+  notify({paths:[...paths],error:""})
+  await tick()
+  assert.equal(undoAvailable(), false)
+  app.stop()
+})
+
+test("Desktop cleanup is opt-in, resets with the selection, confirms separately and deletes once", async () => {
+  const time = {created: 1, updated: 1}
+  let store = [
+    {id: "s1", projectID: "pa", location: {directory: "C:\\a\\demo"}, time},
+    {id: "s2", projectID: "pa", parentID: "s1", location: {directory: "C:/a/demo"}, time: {...time, archived: 2}},
+  ]
+  let removals = 0
+  const deleted = []
+  const session = {
+    async list(input) {
+      return {data: store.filter(s => (input.project === undefined || s.projectID === input.project) &&
+        (input.parentID === undefined || s.parentID === input.parentID)), cursor: {}}
+    },
+    async active() { return {} },
+    async remove({sessionID}) {
+      removals++
+      const gone = store.filter(s => s.id === sessionID || s.parentID === sessionID).map(s => s.id)
+      store = store.filter(s => !gone.includes(s.id))
+      deleted.push(...gone)
+    },
+  }
+  const { app, commands, state, document } = windowFor([], "en")
+  const toasts = []
+  app.toast = {show: t => toasts.push(t)}
+  app.sessions = {list: () => [], current: () => undefined}
+  app.servers.get = id => ({name: id, client: {session, project: {list: async () => [
+    {id: "pa", canonical: "C:\\a\\demo", sandboxes: [], time: {active: 2}},
+    ...(id === "sidecar" ? [{id: "pb", canonical: "C:\\b\\demo", sandboxes: [], time: {active: 1}}] : []),
+  ]}}})
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
+  await commands.manage()
+  const toggle = () => document.querySelector('[role="checkbox"]')
+  const pick = (path, server) => [...document.querySelectorAll("label")]
+    .find(l => l.textContent.includes(path) && l.textContent.includes(server)).querySelector("input")
+  const buttonText = text => [...document.querySelectorAll("button")].find(b => b.textContent === text && !b.closest("[hidden]"))
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  assert.equal(toggle().disabled, true)
+  pick("C:\\a\\demo", "remote").click()
+  assert.equal(toggle().disabled, true)
+  assert.match(document.body.textContent, /one local project at a time/)
+  pick("C:\\a\\demo", "remote").click()
+  pick("C:\\a\\demo", "sidecar").click()
+  assert.equal(toggle().disabled, false)
+  toggle().click()
+  assert.equal(toggle().getAttribute("aria-checked"), "true")
+  pick("C:\\b\\demo", "sidecar").click()
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  assert.equal(toggle().disabled, true)
+  pick("C:\\b\\demo", "sidecar").click()
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  toggle().click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  assert.match(document.body.textContent, /Sessions to delete, including subsessions: 2/)
+  assert.match(document.body.textContent, /C:\\a\\demo/)
+  buttonText("Cancel").click()
+  await settle()
+  assert.deepEqual(state.value, [])
+  assert.deepEqual(deleted, [])
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  toggle().click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  pick("C:\\b\\demo", "sidecar").click()
+  assert.equal(buttonText("Delete permanently (2)"), undefined)
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  pick("C:\\b\\demo", "sidecar").click()
+  assert.deepEqual(deleted, [])
+  toggle().click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  buttonText("Clear selection").click()
+  assert.equal(buttonText("Delete permanently (2)"), undefined)
+  assert.equal(document.querySelector("button[type=submit]").disabled, true)
+  pick("C:\\a\\demo", "sidecar").click()
+  toggle().click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  const confirm = buttonText("Delete permanently (2)")
+  confirm.click()
+  confirm.click()
+  await settle()
+  assert.deepEqual(deleted.sort(), ["s1","s2"])
+  assert.equal(removals, 1)
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar","c:/a/demo"])])
+  assert.ok(toasts.some(t => t.title === "Sessions deleted: 2."))
+  buttonText("Undo last hide").click()
+  await settle()
+  assert.deepEqual(state.value, [])
+  assert.deepEqual(store, [])
+  app.stop()
+})
+
 test("missing shared file cannot clear the Desktop selection before initialization", async () => {
   const local = JSON.stringify(["sidecar","c:/a/demo"])
   let resolve
   const initial = new Promise(done => { resolve = done })
   const events = []
   const { app, state } = windowFor([local], "en", {
-    on(name, fn) { fn([]); return () => {} },
+    on(name, fn) { fn({paths:[],error:""}); return () => {} },
     initialize(seed) { events.push(...seed); return initial },
   })
   assert.deepEqual(events, ["c:/a/demo"])
   assert.deepEqual(state.value, [local])
-  resolve(["c:/a/demo"])
+  resolve({paths:["c:/a/demo"],error:""})
   await new Promise(done => setImmediate(done))
   assert.deepEqual(state.value, [local])
   app.stop()

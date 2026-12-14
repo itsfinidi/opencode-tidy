@@ -7,50 +7,104 @@ function createPreferences(directory) {
   const dir = directory || join(require("node:os").homedir(), ".opencode-tidy")
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
+  const backup = file + ".bak"
+  const { randomUUID } = require("node:crypto")
+  function validate(paths) {
+    if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
+      throw new SyntaxError("Invalid OpenCode Tidy preferences")
+    }
+    return paths
+  }
   function read() {
-    let paths
     try {
-      paths = JSON.parse(fs.readFileSync(file, "utf8"))
+      return validate(JSON.parse(fs.readFileSync(file, "utf8")))
     } catch (error) {
       if (error.code === "ENOENT") return []
       throw error
     }
-    if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
-      throw new Error("Invalid OpenCode Tidy preferences")
-    }
-    return paths
   }
-  function change({ remove, restore }) {
+  async function retry(operation) {
+    for (let delay = 20; ; delay *= 2) {
+      try { return operation() }
+      catch (error) {
+        if (error.code !== "EEXIST" || error.path !== lock || delay > 160) throw error
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
+  }
+  function commit(prepare) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    // Fail on contention instead of overwriting another process's selection.
     const fd = fs.openSync(lock, "wx", 0o600)
+    let owner
+    function ownsLock() {
+      const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
+      return owner && current && owner.dev === current.dev && owner.ino === current.ino
+    }
     let closed = false
     try {
-      const next = new Set(read())
-      for (const path of remove) next.add(path)
-      for (const path of restore) next.delete(path)
-      fs.writeFileSync(fd, JSON.stringify([...next]) + "\n")
+      owner = fs.fstatSync(fd, { bigint: true })
+      const next = prepare(ownsLock)
+      fs.writeFileSync(fd, JSON.stringify(next) + "\n")
       fs.closeSync(fd)
       closed = true
+      if (!ownsLock()) throw new Error("Preference lock replaced")
       fs.renameSync(lock, file)
-      return [...next]
+      return next
     } catch (error) {
       if (!closed) fs.closeSync(fd)
-      fs.unlinkSync(lock)
+      if (ownsLock()) fs.unlinkSync(lock)
       throw error
     }
   }
+  // The backup mirrors the last list Tidy saved, so recovery returns to the
+  // state just before the file was damaged. Written under the lock.
+  function keep(paths) {
+    const temp = backup + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify(paths) + "\n", {flag:"wx",mode:0o600})
+    try { fs.renameSync(temp, backup) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+  }
+  function change({ remove, restore }) {
+    return commit(ownsLock => {
+      const previous = read()
+      const next = new Set(previous)
+      for (const path of remove) next.add(path)
+      for (const path of restore) next.delete(path)
+      const paths = validate([...next])
+      if (!ownsLock()) throw new Error("Preference lock replaced")
+      keep(paths)
+      return paths
+    })
+  }
+  function recover() {
+    return commit(() => {
+      const data = fs.readFileSync(file)
+      try { validate(JSON.parse(data.toString("utf8"))) }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        const previous = validate(JSON.parse(fs.readFileSync(backup, "utf8")))
+        fs.writeFileSync(file + ".damaged." + randomUUID(), data, {flag:"wx",mode:0o600})
+        return previous
+      }
+      throw new Error("Preferences are valid")
+    })
+  }
   function initialize(seed) {
     if (fs.existsSync(file)) return read()
-    return change({remove: seed, restore: []})
+    return commit(() => {
+      if (fs.existsSync(file)) return read()
+      const paths = validate([...new Set(seed)])
+      keep(paths)
+      return paths
+    })
   }
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
-    const changed = stat => { if (stat.nlink > 0) callback() }
+    const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
     fs.watchFile(file, { persistent: false, interval: 800 }, changed)
     return () => fs.unwatchFile(file, changed)
   }
-  return { read, change, watch, initialize }
+  return { read, change, watch, initialize, recover, retry }
 }
 
 module.exports = { createPreferences }

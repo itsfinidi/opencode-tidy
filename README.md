@@ -24,21 +24,29 @@
 
 ---
 
-Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. Sessions stay searchable. Hiding a project does **not** restrict access.
+Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. Sessions stay searchable. Hiding a project does **not** restrict access. Deleting a project's sessions is a separate, optional step, off by default.
 
 ![Manage projects with one sample folder selected](docs/screenshots/en.png)
 
 *Manage projects with one sample folder selected*
 
-## Install · v0.1.0
+## Install · v0.2.0
 
-1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
+1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
-2. For each client, add the absolute path of the folder containing `package.json` to `plugins`. Keep existing entries. Replace the sample path with yours (`~` denotes your home directory in the config paths).
+2. In that folder, run the installer (Node.js 24 or newer). Choose Desktop, the terminal or both, review the preview and confirm.
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   It keeps your other plugins and comments, never adds a second copy, replaces an older Tidy entry and saves a `.tidy-backup-<date>` copy next to each file it changes.
+
+   **By hand, or without Node.js:** For each client, add the absolute path of the folder containing `package.json` to `plugins`. Keep existing entries. Replace the sample path with yours (`~` denotes your home directory in the config paths).
 
    - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
    - **Terminal** → `~/.config/opencode/cli.json`
@@ -59,12 +67,20 @@ Done with a project but still need its history? This unofficial OpenCode plugin 
 
 ### Desktop
 
-Open **Settings → Manage projects**. Search by name, path or server. Select one or more rows and click **Remove from list**. To undo, choose **Add project** and select the original folder.
+Open **Settings → Manage projects**. Search by name, path or server. Select one or more rows and click **Remove from list**. To undo, choose **Add project** and select the original folder. **Undo last hide** brings back the projects from your last removal.
 
 ### Terminal
 
 - `/manage-projects` — Choose a project and confirm. Reopen **Ctrl+O** to check the list after either command.
 - `/restore-project` — Replace the prefilled current folder with the hidden project's **absolute path**, e.g. `/work/sandbox`. Use `/` for Global.
+- `/undo-hide` — Brings back the project from your last `/manage-projects`.
+- `/recover-tidy` — Restores damaged preferences from their backup after asking.
+
+### Delete sessions (optional)
+
+Off by default. When you remove **one local project**, tick **Also delete this project's sessions permanently** in Desktop, or pick that option after choosing the project in `/manage-projects`. Tidy counts every session in that exact folder, including archived ones and subsessions, and asks again with the folder and the total. It deletes them only after the project is hidden. **Deleted sessions cannot be recovered**: undo only restores visibility. Project files are never touched.
+
+Tidy deletes nothing if a session is running or open, if a session belongs to another folder, or if it cannot read the complete list. The option is unavailable for Global, remote servers and projects with worktrees.
 
 ## Preferences and recovery
 
@@ -72,11 +88,13 @@ Local clients on the same account share `~/.opencode-tidy/projects.json`. It con
 
 To reset local choices, close both clients, back up the file and replace its contents with `[]`. Move a stale `projects.json.lock` aside only when both clients are closed.
 
+If the file is damaged, Tidy keeps your last valid list and warns you. Use **Restore Tidy preferences from backup** in **Manage projects** or `/recover-tidy`: it restores the last list Tidy saved (`projects.json.bak`) and keeps the damaged file as `projects.json.damaged.<id>`. Both contain paths too. If `projects.json.lock` remains, Tidy retries briefly and then asks you to close other clients.
+
 To uninstall, remove the plugin path from both configurations. Preferences may remain but filtering stops.
 
 ## Compatibility and limits
 
-Manual checks: Linux (Desktop and terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 and 2.5.1). macOS: automated CI configuration only. Tests simulate clients; they don't exercise the full UI.
+Manual checks: Linux (Desktop and terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 and 2.5.1). macOS: automated CI configuration only. Tests simulate clients; they don't exercise the full UI. Undo, session deletion, recovery and the installer were also checked by hand on Linux (Desktop and terminal 2.5.1) with a disposable profile; on Windows and macOS only by simulated tests so far.
 
 Desktop relies on UI selectors and temporarily intercepts folder lookup. Updates or cancellation can affect restoration; retry or use the local command. Ambiguous names may stay visible. The terminal filters a shared in-memory list; use a local server. Remote connections and worktrees are not fully verified.
 

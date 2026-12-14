@@ -24,21 +24,29 @@
 
 ---
 
-Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non ufficiale per OpenCode filtra la schermata iniziale, la scelta del progetto nelle nuove sessioni, Impostazioni → Progetti e il terminale locale. Le sessioni restano ricercabili. Nascondere un progetto **non limita l’accesso**.
+Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non ufficiale per OpenCode filtra la schermata iniziale, la scelta del progetto nelle nuove sessioni, Impostazioni → Progetti e il terminale locale. Le sessioni restano ricercabili. Nascondere un progetto **non limita l’accesso**. Eliminare le sessioni di un progetto è un passaggio separato, facoltativo e disattivato per impostazione predefinita.
 
 ![Gestione progetti con una cartella di esempio selezionata](docs/screenshots/en.png)
 
 *Gestione progetti con una cartella di esempio selezionata*
 
-## Installazione · v0.1.0
+## Installazione · v0.2.0
 
-1. Estrai lo [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) in una cartella permanente o clona questa versione. I due file compilati sono inclusi. Non serve installare dipendenze con npm.
+1. Estrai lo [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) in una cartella permanente o clona questa versione. I due file compilati sono inclusi. Non serve installare dipendenze con npm.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
-2. Per ogni client aggiungi a `plugins` il percorso assoluto della cartella che contiene `package.json`. Mantieni le altre voci e adatta il percorso di esempio (`~` indica la cartella personale nei percorsi di configurazione).
+2. In quella cartella esegui il programma di installazione (Node.js 24 o successivo). Scegli Desktop, il terminale o entrambi, controlla l’anteprima e conferma.
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   Mantiene gli altri plugin e i commenti, non aggiunge mai una seconda copia, sostituisce una voce precedente di Tidy e salva una copia `.tidy-backup-<data>` accanto a ogni file modificato.
+
+   **A mano, o senza Node.js:** per ogni client aggiungi a `plugins` il percorso assoluto della cartella che contiene `package.json`. Mantieni le altre voci e adatta il percorso di esempio (`~` indica la cartella personale nei percorsi di configurazione).
 
    - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
    - **Terminal** → `~/.config/opencode/cli.json`
@@ -59,12 +67,20 @@ Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non uffic
 
 ### Desktop
 
-Apri **Impostazioni → Gestisci progetti**. Cerca per nome, percorso o server. Seleziona uno o più progetti e premi **Rimuovi dall’elenco**. Per ripristinarli, usa **Aggiungi progetto** e seleziona di nuovo la cartella originale.
+Apri **Impostazioni → Gestisci progetti**. Cerca per nome, percorso o server. Seleziona uno o più progetti e premi **Rimuovi dall’elenco**. Per ripristinarli, usa **Aggiungi progetto** e seleziona di nuovo la cartella originale. **Annulla l’ultimo occultamento** ripristina i progetti rimossi per ultimi.
 
 ### Terminal
 
 - `/manage-projects` — Scegli un progetto e conferma. Riapri l’elenco con **Ctrl+O** dopo ogni comando.
 - `/restore-project` — Sostituisci la cartella corrente già inserita con il **percorso assoluto** del progetto nascosto, ad esempio `/work/sandbox`. Per Global usa `/`.
+- `/undo-hide` — Ripristina il progetto rimosso con l’ultimo `/manage-projects`.
+- `/recover-tidy` — Dopo una conferma, ripristina le preferenze danneggiate dal backup.
+
+### Eliminare le sessioni (facoltativo)
+
+Disattivato per impostazione predefinita. Quando rimuovi **un solo progetto locale**, seleziona **Elimina definitivamente anche le sessioni di questo progetto** in Desktop oppure scegli questa opzione dopo aver selezionato il progetto in `/manage-projects`. Tidy conta tutte le sessioni di quella cartella esatta, comprese quelle archiviate e le sottosessioni, e chiede di nuovo conferma mostrando la cartella e il totale. Le elimina solo dopo aver nascosto il progetto. **Le sessioni eliminate non si possono recuperare**: annullare ripristina solo la visibilità. I file del progetto non vengono mai toccati.
+
+Tidy non elimina nulla se una sessione è in esecuzione o aperta, se una sessione appartiene a un’altra cartella o se non riesce a leggere l’elenco completo. L’opzione non è disponibile per Global, server remoti e progetti con worktree.
 
 ## Preferenze e ripristino
 
@@ -72,11 +88,13 @@ I client locali dello stesso account condividono `~/.opencode-tidy/projects.json
 
 Per azzerare le scelte locali chiudi entrambi i client, fai una copia del file e sostituisci il contenuto con `[]`. Sposta un eventuale `projects.json.lock` rimasto dopo un arresto anomalo solo con entrambi i client chiusi.
 
+Se il file si danneggia, Tidy mantiene l’ultimo elenco valido e ti avvisa. Usa **Ripristina le preferenze di Tidy dal backup** in **Gestisci progetti** oppure `/recover-tidy`: ripristina l’ultimo elenco salvato da Tidy (`projects.json.bak`) e conserva il file danneggiato come `projects.json.damaged.<id>`. Anche questi file contengono percorsi. Se `projects.json.lock` rimane, Tidy riprova per poco e poi ti chiede di chiudere gli altri client.
+
 Per disinstallare, rimuovi il percorso del plugin da entrambe le configurazioni. Le preferenze possono rimanere, ma il filtro si disattiva.
 
 ## Compatibilità e limiti
 
-Verifiche manuali: Linux (Desktop e terminale 2.5.1), Windows (Desktop 2.5.1, terminale 2.4.2 e 2.5.1). Per macOS sono configurati solo test automatici, che simulano i client senza coprire tutta l’interfaccia.
+Verifiche manuali: Linux (Desktop e terminale 2.5.1), Windows (Desktop 2.5.1, terminale 2.4.2 e 2.5.1). Per macOS sono configurati solo test automatici, che simulano i client senza coprire tutta l’interfaccia. Annullamento, eliminazione delle sessioni, ripristino e programma di installazione sono stati verificati anche a mano su Linux (Desktop e terminale 2.5.1) con un profilo usa e getta; su Windows e macOS per ora solo con test simulati.
 
 Desktop usa selettori dell’interfaccia e intercetta brevemente la ricerca delle cartelle. Se il ripristino non riesce dopo un aggiornamento o un annullamento, riprova o usa il comando locale. I nomi ambigui possono restare visibili. Il terminale filtra un elenco condiviso in memoria: usa un server locale. Connessioni remote e worktree non sono stati verificati a fondo.
 

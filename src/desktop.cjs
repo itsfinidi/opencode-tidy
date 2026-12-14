@@ -1,9 +1,11 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths } = require("./core.cjs")
-const { messages, language } = require("./i18n.cjs")
+const { key, localPaths, createUndo, normalize } = require("./core.cjs")
+const { messages, language, format } = require("./i18n.cjs")
 const { createPreferences } = require("./preferences.cjs")
+const { createCleanup, reasonKey } = require("./cleanup.cjs")
+const cleanup = createCleanup(normalize)
 
 function locale(ctx) {
   return language(ctx.locale?.locale())
@@ -23,7 +25,7 @@ async function projects(ctx, observed, manage) {
     return sources.flatMap(source => source.status === "fulfilled" ? source.value : [])
       .filter(p => p.canonical)
       .map(p => ({ server, directory: p.canonical, name: p.name, origin: ref.name, global: p.id === "global",
-        active: p.time?.active || 0, archived: !!p.time?.archived }))
+        id: p.id, sandboxes: p.sandboxes || [], active: p.time?.active || 0, archived: !!p.time?.archived }))
   }))
   const rows = new Map()
   for (const result of lists) {
@@ -31,6 +33,8 @@ async function projects(ctx, observed, manage) {
     for (const row of result.value) {
       const id = key(row.server, row.directory)
       const old = rows.get(id)
+      // Two project IDs for one folder: never guess which sessions belong where.
+      if (old && old.id !== row.id) old.ambiguous = row.ambiguous = true
       if (!old || (old.archived !== row.archived ? old.archived : old.active < row.active)) rows.set(id, row)
     }
   }
@@ -64,21 +68,24 @@ function hidden(ctx) {
 // Only normalized local paths cross the main-process boundary. A server URL or
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
+const result = Schema.Struct({ paths, error: Schema.String })
 const preferences = Ipc.define({
   id: "opencode-tidy.preferences",
   methods: {
-    initialize: { input: paths, output: paths },
-    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: paths },
+    initialize: { input: paths, output: result },
+    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: result },
+    recover: { input: paths, output: result },
   },
-  events: { changed: paths },
+  events: { changed: result },
 })
 
 function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
   let stopped = false
   let pending = Promise.resolve()
+  filter.undo = createUndo()
   function update(local, remove = [], restore = []) {
-    if (stopped) return
+    if (stopped) return false
     const saved = hidden(ctx)
     if (local) {
       for (const id of saved) if (localPaths([id]).length) saved.delete(id)
@@ -90,38 +97,64 @@ function syncPreferences(ctx, filter) {
     if (saved.size !== before.size || [...saved].some(id => !before.has(id))) {
       ctx.stores.hidden.set([...saved])
     }
+    filter.undo.observe(saved)
     queueMicrotask(() => {
       if (stopped) return
       filter.refresh()
       filter.renderManager?.()
     })
+    return true
   }
-  function error() {
-    if (!stopped) ctx.toast?.show({ title: copy(ctx).saveError, variant: "error" })
+  function error(reason) {
+    if (stopped) return
+    const text = copy(ctx)
+    if (reason === "damaged") filter.damaged = true
+    const title = text[reason] || text.saveError
+    if (filter.warning !== title) ctx.toast?.show({ title, variant: "error" })
+    filter.warning = title
+    filter.renderManager?.()
   }
   let ready = false
+  function receive(response, remove, restore) {
+    if (stopped) return
+    ready = true
+    if (response.error) return error(response.error)
+    filter.warning = undefined
+    filter.damaged = false
+    update(response.paths, remove, restore)
+    return true
+  }
   const unsubscribe = bridge && bridge.on("changed", local => {
-    if (ready) update(local)
+    if (ready) receive(local)
   })
   if (bridge) {
     const initial = localPaths(hidden(ctx))
     pending = (async () => {
-      const current = await bridge.initialize(initial)
-      ready = true
-      update(current)
+      receive(await bridge.initialize(initial))
     })().catch(error)
+    filter.recover = () => {
+      pending = pending.then(async () => {
+        if (!stopped && filter.damaged && receive(await bridge.recover([]))) {
+          ctx.toast?.show({title:copy(ctx).recovered,variant:"success"})
+        }
+      }).catch(error)
+      return pending
+    }
   }
+  // Resolves true only when the selection was actually saved.
   filter.save = (remove, restore) => {
-    if (!bridge) return update(null, remove, restore)
+    if (!bridge) return Promise.resolve(update(null, remove, restore))
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
-      const local = delta.remove.length || delta.restore.length ? await bridge.change(delta) : null
-      update(local, remove, restore)
+      if (stopped) return false
+      if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
+      return update(null, remove, restore)
     }).catch(error)
-    return pending
+    return pending.then(saved => saved === true)
   }
   return () => {
     stopped = true
+    filter.undo.invalidate()
     if (typeof unsubscribe === "function") unsubscribe()
   }
 }
@@ -408,19 +441,132 @@ function manager(ctx, rows, filter) {
   apply.type = "submit"
   apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
   const clear = button(text.clear, () => {
+    if (executing) return
     selected.clear()
+    // Like any selection change, clearing drops a pending confirmation.
+    if (busy) {
+      attempt++
+      return dismiss()
+    }
     render()
   })
-  footer.append(clear, apply)
-  form.append(search, list, footer)
+  const undo = button(text.undo, () => {
+    const keys = filter.undo.keys()
+    if (!keys.length) return
+    filter.save([], keys).then(saved => {
+      if (saved) filter.undo.invalidate()
+      render()
+    })
+  })
+  footer.append(undo, clear, apply)
+  const notice = node("div")
+  const recover = button(text.recover, () => filter.recover())
+  // Opt-in session cleanup. A labelled checkbox role keeps it out of the project
+  // checklist; it starts unchecked and resets whenever the selection changes.
+  const toggle = button("", () => setCleanup(toggle.getAttribute("aria-checked") !== "true"))
+  toggle.setAttribute("role", "checkbox")
+  toggle.style.cssText += ";background:transparent;border:0;padding:0;text-align:start"
+  const cleanupNote = node("small", "", "display:block;font-size:12px;opacity:.8")
+  const cleanupRow = node("div", "", "display:grid;gap:2px")
+  cleanupRow.append(toggle, cleanupNote)
+  const panel = node("div", "", "display:grid;gap:8px;padding:10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px")
+  const panelText = node("p", "", "margin:0;white-space:pre-line;overflow-wrap:anywhere")
+  const panelActions = node("div", "", bar + ";justify-content:flex-end")
+  const panelConfirm = button("")
+  panelActions.append(button(text.cancel, () => {
+    if (executing) return
+    attempt++
+    dismiss()
+  }), panelConfirm)
+  panel.append(panelText, panelActions)
+  panel.hidden = true
+  form.append(notice, recover, search, list, cleanupRow, panel, footer)
   const selected = new Set()
+  let busy = false, executing = false, attempt = 0
+  function setCleanup(on) {
+    toggle.setAttribute("aria-checked", String(on))
+    toggle.textContent = `${on ? "☑" : "☐"} ${text.cleanupOption}`
+  }
+  function cleanupTarget() {
+    if (selected.size !== 1) return null
+    const id = [...selected][0]
+    const row = rows.find(r => r.key === id)
+    const client = ctx.servers.get(row?.server)?.client
+    if (!row || row.server !== "sidecar" || row.global || !row.id || row.ambiguous || row.sandboxes?.length ||
+      typeof client?.session?.remove !== "function" || typeof ctx.sessions?.list !== "function") return null
+    return { row, client }
+  }
   function count() {
     apply.textContent = `${text.remove} (${selected.size})`
-    apply.disabled = selected.size === 0
-    clear.hidden = apply.disabled
+    apply.disabled = selected.size === 0 || busy
+    clear.hidden = selected.size === 0
     apply.style.opacity = apply.disabled ? "0.55" : "1"
+    const target = cleanupTarget()
+    toggle.disabled = !target || busy
+    if (!target) setCleanup(false)
+    cleanupNote.textContent = selected.size && !target ? text.cleanupUnavailable : ""
+  }
+  function dismiss() {
+    panel.hidden = true
+    panelConfirm.onclick = null
+    busy = false
+    setCleanup(false)
+    render()
+  }
+  async function hideKeys(requested) {
+    const before = [...hidden(ctx)]
+    const pending = filter.save(requested, [])
+    render()
+    const saved = await pending
+    if (saved) filter.undo.record(before, [...hidden(ctx)], requested)
+    render()
+    return saved
+  }
+  function report(result) {
+    const title = {
+      deleted: () => format(text.cleanupDone, { count: result.deleted }),
+      partial: () => format(text.cleanupPartial, result),
+      unknown: () => text.cleanupUnknown,
+      hiddenOnly: () => text.cleanupHiddenOnly,
+      aborted: () => text[reasonKey(result.reason)],
+    }[result.status]?.()
+    if (title) ctx.toast?.show({ title, variant: result.status === "deleted" ? "success" : "error" })
+  }
+  async function confirmCleanup(target, requested) {
+    busy = true
+    count()
+    const mine = ++attempt
+    const { row, client } = target
+    const scope = {
+      local: true, projectID: row.id, directory: row.directory, sandboxes: row.sandboxes, ambiguous: false,
+      protected: () => [...ctx.sessions.list(), ctx.sessions.current?.()].filter(Boolean).map(s => s.id),
+    }
+    const snapshot = await cleanup.preview(client, scope)
+    if (!form.isConnected || mine !== attempt) return
+    const ready = snapshot.ok && snapshot.total > 0
+    panelText.textContent = ready
+      ? format(text.cleanupConfirm, { count: snapshot.total, path: row.directory })
+      : `${snapshot.ok ? text.cleanupNone : text[reasonKey(snapshot.reason)]}\n${row.directory}`
+    panelConfirm.textContent = ready ? format(text.cleanupButton, { count: snapshot.total }) : text.remove
+    panel.hidden = false
+    panelConfirm.onclick = async () => {
+      // One confirmation runs once, however often it is clicked.
+      panelConfirm.onclick = null
+      executing = true
+      try {
+        if (ready) report(await cleanup.execute(client, scope, snapshot, () => hideKeys(requested)))
+        else await hideKeys(requested)
+      } finally {
+        executing = false
+        dismiss()
+      }
+    }
   }
   function render() {
+    notice.hidden = !filter.warning
+    notice.textContent = filter.warning || ""
+    recover.hidden = !filter.damaged
+    undo.hidden = !filter.undo?.keys().length
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
@@ -434,6 +580,12 @@ function manager(ctx, rows, filter) {
       box.onchange = () => {
         if (box.checked) selected.add(row.key)
         else selected.delete(row.key)
+        setCleanup(false)
+        // A pending confirmation belongs to the previous selection: drop it.
+        if (busy && !executing) {
+          attempt++
+          return dismiss()
+        }
         count()
       }
       const name = node("span", row.title, "overflow-wrap:anywhere;min-width:0")
@@ -461,10 +613,13 @@ function manager(ctx, rows, filter) {
   }
   form.onsubmit = e => {
     e.preventDefault()
-    if (!selected.size) return
-    filter.save([...selected], [])
-    render()
+    if (!selected.size || busy) return
+    const requested = [...selected]
+    const target = toggle.getAttribute("aria-checked") === "true" && cleanupTarget()
+    if (target) confirmCleanup(target, requested)
+    else hideKeys(requested)
   }
+  setCleanup(false)
   filter.renderManager = () => {
     if (form.isConnected) render()
     else filter.renderManager = undefined
@@ -483,11 +638,30 @@ exports.default = Plugin.define({
   stores: { hidden: Store.global(paths, []) },
   main(ctx) {
     const prefs = createPreferences()
-    const provider = ctx.provide(preferences, { initialize: prefs.initialize, change: prefs.change })
-    return prefs.watch(() => {
-      try { provider.emit("changed", prefs.read()) }
-      catch { ctx.log.write("warn", "OpenCode Tidy: unreadable preferences") }
+    let active = true
+    async function run(operation, recovery = false) {
+      try {
+        const paths = await prefs.retry(() => {
+          if (!active) throw new Error("Unloaded")
+          return operation()
+        })
+        return {paths, error:""}
+      } catch (error) {
+        const reason = error.code === "EEXIST" ? "locked" : recovery ? "recoveryError" :
+          error instanceof SyntaxError ? "damaged" : "saveError"
+        return {paths:[], error:reason}
+      }
+    }
+    const provider = ctx.provide(preferences, {
+      initialize: seed => run(() => prefs.initialize(seed)),
+      change: delta => run(() => prefs.change(delta)),
+      recover: () => run(prefs.recover, true),
     })
+    const stop = prefs.watch(async () => {
+      const current = await run(prefs.read)
+      if (active) provider.emit("changed", current)
+    })
+    return () => { active = false; stop() }
   },
   setup(ctx) {
     const filter = nativeFilter(ctx)
@@ -502,7 +676,7 @@ exports.default = Plugin.define({
         const text = copy(ctx)
         content.textContent = text.loading
         projects(ctx, filter.observed, true).then(rows => {
-          if (rows.length) content.replaceChildren(manager(ctx, rows, filter))
+          if (rows.length || filter.recover) content.replaceChildren(manager(ctx, rows, filter))
           else content.textContent = text.empty
         }).catch(() => {
           content.textContent = text.error

@@ -1,16 +1,19 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
-import { setupTerminal } from "./tui.mjs"
+import cleanupModule from "./src/cleanup.cjs"
+import { planInstall, applyInstall } from "./scripts/install.mjs"
+import terminal, { setupTerminal } from "./tui.mjs"
 
 const { key } = core
 const { messages, language } = locales
 const { createPreferences } = preferences
+const createCleanup = (...args) => cleanupModule.createCleanup(...args)
 
 function state(t) {
   const dir = mkdtempSync(join(tmpdir(), "tidy-test-"))
@@ -76,7 +79,7 @@ test("terminal restores the current checkout when launched through a short path"
 })
 
 test("terminal removes and restores a path, keeps native sessions and releases its hook", async t => {
-  const prefs = createPreferences(state(t))
+  const dir = state(t), prefs = createPreferences(dir)
   const rows = [{canonical:"/work/a"}, {canonical:"/work/b"}]
   const list = () => rows
   const project = { list }
@@ -95,8 +98,553 @@ test("terminal removes and restores a path, keeps native sessions and releases i
   assert.deepEqual(prefs.read(), ["/work/b"])
   await commands["restore-project"].run()
   assert.deepEqual(project.list(), rows)
-  prefs.change({remove:["/work/a"],restore:[]})
+  createPreferences(dir).change({remove:["/work/a"],restore:[]})
+  for (let i = 0; i < 30 && project.list().length === 2; i++) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
   assert.deepEqual(project.list(), [rows[1]])
   stop()
   assert.equal(project.list, list)
+})
+
+test("recovery restores the last saved list, requires damage and preserves raw damage", t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  const file = join(dir, "projects.json")
+  prefs.initialize(["/first"])
+  writeFileSync(file, "{broken")
+  assert.deepEqual(prefs.recover(), ["/first"])
+  prefs.change({remove:["/second"],restore:[]})
+  prefs.change({remove:[],restore:["/first"]})
+  assert.throws(() => prefs.recover())
+  writeFileSync(file, "{broken")
+  assert.deepEqual(prefs.recover(), ["/second"])
+  assert.deepEqual(prefs.read(), ["/second"])
+  assert.ok(readdirSync(dir).some(name => readFileSync(join(dir,name),"utf8") === "{broken"))
+  writeFileSync(file, "null")
+  writeFileSync(file + ".bak", '[42]')
+  assert.throws(() => prefs.recover())
+  assert.equal(readFileSync(file,"utf8"), "null")
+})
+
+test("lock retry yields, reads the winner's update and leaves persistent locks alone", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  const lock = join(dir,"projects.json.lock")
+  const save = () => prefs.change({remove:["/mine"],restore:[]})
+  writeFileSync(lock,"busy")
+  const pending = prefs.retry(save)
+  await Promise.resolve()
+  rmSync(lock)
+  prefs.initialize(["/other"])
+  assert.deepEqual(await pending, ["/other","/mine"])
+  writeFileSync(lock,"busy")
+  await assert.rejects(prefs.retry(save), {code:"EEXIST"})
+  assert.equal(readFileSync(lock,"utf8"),"busy")
+})
+
+function simulation(project) {
+  const commands = {}, warnings = []
+  const ctx = {
+    options:{language:"en"}, data:{project}, client:{project:{list:project.list}},
+    keymap:{layer:factory => { for (const cmd of factory().commands) commands[cmd.id] = cmd.run }},
+    ui:{dialog:{select:async ({options})=>options[0].value, confirm:async()=>true},
+      toast:{show:toast=>{ if (toast.variant === "warning") warnings.push(toast.message) }}}
+  }
+  return { ctx, commands, warnings }
+}
+
+test("a displaced writer cannot promote or unlink a replacement lock", t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  prefs.initialize(["/first"])
+  const lock = join(dir,"projects.json.lock")
+  function* displaced() {
+    renameSync(lock,lock + ".moved")
+    writeFileSync(lock,"another writer")
+    yield "/late"
+  }
+  assert.throws(() => prefs.change({remove:displaced(),restore:[]}))
+  assert.deepEqual(prefs.read(),["/first"])
+  assert.equal(readFileSync(lock,"utf8"),"another writer")
+})
+
+test("failed command registration releases the watcher and filter", () => {
+  const list = () => []
+  const project = {list}
+  const {ctx} = simulation(project)
+  ctx.keymap.layer = () => { throw new Error("unsupported") }
+  let disposed = false
+  assert.throws(() => setupTerminal(ctx,{read:()=>[],watch:()=>()=>{disposed=true}}),/unsupported/)
+  assert.equal(project.list,list)
+  assert.ok(disposed)
+})
+
+test("frozen and silently ignored list hooks cannot register removal", async () => {
+  const list = () => [{canonical:"/work"}]
+  for (const project of [Object.freeze({list}), {get list(){return list},set list(_){} }]) {
+    const {ctx,commands} = simulation(project)
+    let writes = 0
+    setupTerminal(ctx, {read:()=>[], change:()=>{writes++}})
+    await commands["tidy.manage"]?.()
+    assert.equal(writes, 0)
+    assert.deepEqual(commands,{})
+  }
+})
+
+test("terminal cache refreshes on watch, warns once per failure and releases owned resources", () => {
+  const rows = ["C:\\Demo", "\\\\Host\\Share\\Demo", "/Demo", "/demo", "/Demo/tree"].map(canonical=>({canonical}))
+  const project = {list:()=>rows}
+  const {ctx,warnings} = simulation(project)
+  let reads = 0, refresh, disposed = 0, broken = false
+  const stop = setupTerminal(ctx, {
+    read(){ reads++; if (broken) throw new SyntaxError(); return ["c:/demo","//host/share/demo","/Demo"] },
+    watch(fn){ refresh = fn; return () => disposed++ }
+  })
+  for (let i=0;i<50;i++) assert.deepEqual(project.list(),rows.slice(3))
+  assert.equal(reads, 1)
+  broken = true
+  refresh()
+  refresh()
+  assert.equal(warnings.length,1)
+  broken = false
+  refresh()
+  broken = true
+  refresh()
+  assert.equal(warnings.length,2)
+  const replacement = () => []
+  project.list = replacement
+  stop()
+  assert.equal(disposed,1)
+  assert.equal(project.list,replacement)
+})
+
+test("terminal explicitly confirms recovery before replacing damaged preferences", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  prefs.initialize(["/demo"])
+  prefs.change({remove:["/other"],restore:[]})
+  writeFileSync(join(dir,"projects.json"),"{")
+  const project = {list:()=>[{canonical:"/demo"}]}
+  const {ctx,commands} = simulation(project)
+  t.after(setupTerminal(ctx,prefs))
+  ctx.ui.dialog.confirm = async () => false
+  await commands["tidy.recover"]()
+  assert.throws(prefs.read)
+  ctx.ui.dialog.confirm = async () => true
+  await commands["tidy.recover"]()
+  assert.deepEqual(project.list(),[])
+})
+
+test("undo keeps only newly hidden keys and external restores invalidate it", () => {
+  const undo = core.createUndo()
+  undo.record(["/a"], ["/a","/b"], ["/a","/b"])
+  assert.deepEqual(undo.keys(), ["/b"])
+  undo.observe(["/a","/b","/c"])
+  assert.deepEqual(undo.keys(), ["/b"])
+  undo.observe(["/a"])
+  assert.deepEqual(undo.keys(), [])
+  undo.observe(["/a","/b"])
+  assert.deepEqual(undo.keys(), [])
+  undo.record([], ["/x"], ["/x","/missing"])
+  assert.deepEqual(undo.keys(), ["/x"])
+  undo.record(["/x"], ["/x"], ["/x"])
+  assert.deepEqual(undo.keys(), [])
+  undo.record([], ["/y"], ["/y"])
+  undo.invalidate()
+  assert.deepEqual(undo.keys(), [])
+})
+
+function memoryPrefs(initial = []) {
+  let paths = [...initial], notify
+  return {
+    fail: false,
+    read: () => [...paths],
+    change({remove, restore}) {
+      if (this.fail) throw new Error("disk")
+      const next = new Set(paths)
+      for (const p of remove) next.add(p)
+      for (const p of restore) next.delete(p)
+      paths = [...next]
+      return [...paths]
+    },
+    retry: async operation => operation(),
+    watch(fn) { notify = fn; return () => { notify = null } },
+    external(next) { paths = [...next]; notify?.() },
+  }
+}
+
+test("terminal undo restores only its own last successful hide", async () => {
+  const rows = ["/work/a","/work/b"].map(canonical => ({canonical}))
+  const project = {list:() => rows}
+  const {ctx, commands, warnings} = simulation(project)
+  const prefs = memoryPrefs(["/work/a"])
+  const stop = setupTerminal(ctx, prefs)
+  await commands["tidy.manage"]()
+  assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a"])
+  assert.deepEqual(project.list(), [rows[1]])
+  await commands["tidy.undo"]()
+  assert.equal(warnings.at(-1), messages.en.nothingToUndo)
+  prefs.fail = true
+  await commands["tidy.manage"]()
+  prefs.fail = false
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a"])
+  await commands["tidy.manage"]()
+  prefs.external(["/work/a"])
+  prefs.external(["/work/a","/work/b"])
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+  prefs.external(["/work/a"])
+  await commands["tidy.manage"]()
+  stop()
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+})
+
+const session = (id, directory, parentID, archived) => ({
+  id, projectID: "p1", ...(parentID ? {parentID} : {}), location: {directory},
+  time: {created: 1, updated: 1, ...(archived ? {archived: 2} : {})},
+})
+const demoSessions = () => [
+  session("a", "/work/demo"), session("a1", "/work/demo", "a", true), session("a2", "/work/demo", "a1"),
+  session("b", "/work/demo/", undefined, true), session("c", "/work/other"),
+  {...session("d", "/work/demo"), projectID: "p2"},
+]
+function fakeClient(sessions = demoSessions(), {active = {}, pageSize = 2, repeat = false, failOn} = {}) {
+  const fake = {store: sessions.map(s => ({...s})), deleted: [], removals: 0}
+  fake.client = {session: {
+    async list(input = {}) {
+      const rows = fake.store.filter(s => (input.project === undefined || s.projectID === input.project) &&
+        (input.parentID === undefined || s.parentID === input.parentID))
+      const start = input.cursor ? Number(input.cursor) : 0
+      const more = start + pageSize < rows.length
+      return {data: rows.slice(start, start + pageSize), cursor: {next: more ? String(repeat ? pageSize : start + pageSize) : undefined}}
+    },
+    async active() { return active },
+    async remove({sessionID}) {
+      fake.removals++
+      if (sessionID === failOn) throw new Error("server")
+      const gone = new Set([sessionID])
+      for (let grew = true; grew;) {
+        grew = false
+        for (const s of fake.store) if (s.parentID && gone.has(s.parentID) && !gone.has(s.id)) { gone.add(s.id); grew = true }
+      }
+      fake.store = fake.store.filter(s => !gone.has(s.id))
+      fake.deleted.push(...gone)
+    },
+  }}
+  return fake
+}
+const demoScope = (extra = {}) => ({local: true, projectID: "p1", directory: "/work/demo", sandboxes: [], protected: () => [], ...extra})
+const cleanup = createCleanup(core.normalize)
+
+test("cleanup previews paginated archived descendants and deletes exactly that cascade after hiding", async () => {
+  const fake = fakeClient()
+  const snapshot = await cleanup.preview(fake.client, demoScope())
+  assert.deepEqual(snapshot.ids, ["a","a1","a2","b"])
+  assert.deepEqual(snapshot.roots, ["a","b"])
+  assert.equal(snapshot.total, 4)
+  const order = []
+  const result = await cleanup.execute(fake.client, demoScope(), snapshot, async () => { order.push("hide"); return true })
+  assert.deepEqual(order, ["hide"])
+  assert.deepEqual(result, {status: "deleted", deleted: 4, remaining: 0})
+  assert.deepEqual(fake.deleted.sort(), ["a","a1","a2","b"])
+  assert.deepEqual(fake.store.map(s => s.id), ["c","d"])
+  assert.deepEqual(await cleanup.preview(fakeClient().client, demoScope({directory: "/work/empty"})),
+    {ok: true, projectID: "p1", directory: "/work/empty", roots: [], ids: [], total: 0})
+})
+
+test("cleanup fails closed and deletes nothing when scope or status cannot be verified", async () => {
+  const valid = await cleanup.preview(fakeClient().client, demoScope())
+  const cases = [
+    ["incomplete", fakeClient(demoSessions(), {repeat: true}), demoScope()],
+    ["crossScope", fakeClient([...demoSessions(), session("x", "/work/other", "a")]), demoScope()],
+    ["crossScope", fakeClient([...demoSessions(), session("y", "/work/demo", "c")]), demoScope()],
+    ["active", fakeClient(demoSessions(), {active: {a2: {type: "running"}}}), demoScope()],
+    ["current", fakeClient(), demoScope({protected: () => ["a1"]})],
+    ["global", fakeClient(), demoScope({projectID: "global"})],
+    ["remote", fakeClient(), demoScope({local: false})],
+    ["worktree", fakeClient(), demoScope({sandboxes: ["/work/demo-tree"]})],
+    ["ambiguous", fakeClient(), demoScope({ambiguous: true})],
+    ["unverifiable", fakeClient(demoSessions(), {active: null}), demoScope()],
+    ["unsupported", {client: {session: {list: async () => ({data: [], cursor: {}})}}, deleted: []}, demoScope()],
+    ["unsupported", fakeClient(), demoScope({protected: undefined})],
+  ]
+  for (const [reason, fake, scope] of cases) {
+    assert.deepEqual(await cleanup.preview(fake.client, scope), {ok: false, reason}, reason)
+    let hides = 0
+    const result = await cleanup.execute(fake.client, scope, valid, async () => ++hides > 0)
+    assert.equal(result.status, "aborted")
+    assert.equal(hides, 0)
+    assert.deepEqual(fake.deleted, [])
+  }
+})
+
+test("cleanup aborts on changes, never deletes after a failed hide and reconciles partial failures", async () => {
+  const changed = fakeClient()
+  const snapshot = await cleanup.preview(changed.client, demoScope())
+  changed.store.push(session("new", "/work/demo"))
+  let hides = 0
+  assert.deepEqual(await cleanup.execute(changed.client, demoScope(), snapshot, async () => ++hides > 0),
+    {status: "aborted", reason: "changed"})
+  assert.equal(hides, 0)
+  assert.deepEqual(changed.deleted, [])
+
+  const late = fakeClient()
+  const result = await cleanup.execute(late.client, demoScope(), snapshot, async () => {
+    late.store.push(session("late", "/work/demo"))
+    return true
+  })
+  assert.deepEqual(result, {status: "hiddenOnly", reason: "changed"})
+  assert.deepEqual(late.deleted, [])
+
+  const failedHide = fakeClient()
+  assert.deepEqual(await cleanup.execute(failedHide.client, demoScope(), snapshot, async () => false), {status: "hideFailed"})
+  assert.deepEqual(failedHide.deleted, [])
+
+  const partial = fakeClient(demoSessions(), {failOn: "b"})
+  assert.deepEqual(await cleanup.execute(partial.client, demoScope(), snapshot, async () => true),
+    {status: "partial", deleted: 3, remaining: 1})
+  assert.equal(partial.removals, 2)
+  assert.deepEqual(partial.deleted.sort(), ["a","a1","a2"])
+})
+
+function cleanupTerminal(prefs, fake, choices = {}) {
+  const rows = [{id: "p1", canonical: "/work/demo", sandboxes: []}, {id: "p3", canonical: "/work/tree", sandboxes: ["/work/tree-2"]}]
+  const project = {list: () => rows}
+  const seen = {confirms: [], selects: [], toasts: []}
+  const commands = {}
+  const ctx = {
+    options: {language: "en"}, data: {project},
+    client: {project: {list: async () => rows}, session: fake.client.session},
+    keymap: {layer: factory => { for (const cmd of factory().commands) commands[cmd.id] = cmd.run }},
+    ui: {
+      router: {current: () => ({type: "home"})},
+      dialog: {
+        async select(input) {
+          seen.selects.push(input)
+          if (input.title === messages.en.title) return choices.project || input.options[0].value
+          return choices.cleanup === undefined ? input.current : choices.cleanup
+        },
+        async confirm(input) { seen.confirms.push(input); return (choices.confirm || [true]).shift() ?? true },
+      },
+      toast: {show: toast => seen.toasts.push(toast)},
+    },
+  }
+  return {stop: setupTerminal(ctx, prefs), commands, seen, project}
+}
+
+test("terminal keeps conversations by default and deletes only after a second confirmation", async () => {
+  const keep = fakeClient(), keepPrefs = memoryPrefs()
+  const kept = cleanupTerminal(keepPrefs, keep)
+  await kept.commands["tidy.manage"]()
+  assert.equal(kept.seen.selects[1].current, "keep")
+  assert.deepEqual(keepPrefs.read(), ["/work/demo"])
+  assert.deepEqual(keep.deleted, [])
+  kept.stop()
+
+  const cancelled = fakeClient(), cancelPrefs = memoryPrefs()
+  let writes = 0
+  const change = cancelPrefs.change
+  cancelPrefs.change = function (delta) { writes++; return change.call(this, delta) }
+  const cancel = cleanupTerminal(cancelPrefs, cancelled, {cleanup: "delete", confirm: [false]})
+  await cancel.commands["tidy.manage"]()
+  assert.equal(writes, 0)
+  assert.deepEqual(cancelled.deleted, [])
+  assert.match(cancel.seen.confirms[0].message, /Sessions to delete, including subsessions: 4/)
+  assert.match(cancel.seen.confirms[0].message, /\/work\/demo/)
+  assert.match(cancel.seen.confirms[0].message, /Undo only restores visibility/)
+  cancel.stop()
+
+  const removed = fakeClient(), prefs = memoryPrefs()
+  const run = cleanupTerminal(prefs, removed, {cleanup: "delete"})
+  await Promise.all([run.commands["tidy.manage"](), run.commands["tidy.manage"]()])
+  assert.deepEqual(prefs.read(), ["/work/demo"])
+  assert.deepEqual(removed.deleted.sort(), ["a","a1","a2","b"])
+  assert.equal(removed.removals, 2)
+  assert.ok(run.seen.toasts.some(t => t.message === "Sessions deleted: 4."))
+  await run.commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), [])
+  assert.deepEqual(removed.store.map(s => s.id), ["c","d"])
+  run.stop()
+})
+
+test("terminal explains unavailable or empty cleanup and still offers a normal hide", async () => {
+  const empty = fakeClient([]), emptyPrefs = memoryPrefs()
+  const none = cleanupTerminal(emptyPrefs, empty, {cleanup: "delete"})
+  await none.commands["tidy.manage"]()
+  assert.match(none.seen.confirms[0].message, new RegExp(messages.en.cleanupNone))
+  assert.deepEqual(emptyPrefs.read(), ["/work/demo"])
+  none.stop()
+
+  const unsupported = {client: {session: {}}, deleted: []}, unsupportedPrefs = memoryPrefs()
+  const blocked = cleanupTerminal(unsupportedPrefs, unsupported, {cleanup: "delete", confirm: [false]})
+  await blocked.commands["tidy.manage"]()
+  assert.match(blocked.seen.confirms[0].message, /one local project at a time/)
+  assert.deepEqual(unsupportedPrefs.read(), [])
+  blocked.stop()
+
+  const tree = fakeClient(), treePrefs = memoryPrefs()
+  const worktree = cleanupTerminal(treePrefs, tree, {project: "/work/tree"})
+  await worktree.commands["tidy.manage"]()
+  const option = worktree.seen.selects[1].options.find(o => o.value === "delete")
+  assert.equal(option.disabled, true)
+  assert.equal(option.description, messages.en.cleanupUnavailable)
+  worktree.stop()
+
+  const failing = fakeClient(), failingPrefs = memoryPrefs()
+  failingPrefs.fail = true
+  const failed = cleanupTerminal(failingPrefs, failing, {cleanup: "delete"})
+  await failed.commands["tidy.manage"]()
+  assert.deepEqual(failing.deleted, [])
+  failed.stop()
+})
+
+// On Windows the installer writes "C:/…" paths, as the guides recommend, so
+// `plugin` is the exact entry expected in the configuration on every system.
+function installFixture(t, name = "opencode-tidy") {
+  const root = state(t)
+  const windows = process.platform === "win32"
+  const config = join(root, "config")
+  const plugin = windows ? join(root, name).replaceAll("\\", "/") : join(root, name)
+  mkdirSync(config)
+  mkdirSync(plugin)
+  writeFileSync(join(plugin, "package.json"), JSON.stringify({name: "opencode-tidy"}))
+  return {root, config, plugin}
+}
+const parseJsonc = text => JSON.parse(text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").replace(/,(\s*[\]}])/g, "$1"))
+
+test("installer adds one entry per selected client, keeps comments and is idempotent", t => {
+  // Windows forbids quotes in file names; elsewhere they test JSON escaping.
+  const {config, plugin} = installFixture(t, process.platform === "win32" ? "tidy copy ñ 1" : 'tidy "copy" ñ 1')
+  const desktop = join(config, "opencode.jsonc"), cli = join(config, "cli.json")
+  writeFileSync(desktop, '{\r\n  // models\r\n  "model": "demo/model",\r\n  "plugins": [\r\n    "/other/plugin", // keep\r\n  ],\r\n}\r\n')
+  writeFileSync(cli, '{ "theme": "system" }\n')
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(plan.errors, [])
+  assert.deepEqual(plan.changes.map(c => [c.client, c.action]), [["desktop","update"],["terminal","update"]])
+  applyInstall(plan)
+  const desktopText = readFileSync(desktop, "utf8")
+  assert.match(desktopText, /\/\/ models/)
+  assert.match(desktopText, /\/\/ keep/)
+  assert.doesNotMatch(desktopText.replaceAll("\r\n", ""), /\n/)
+  assert.deepEqual(parseJsonc(desktopText).plugins, ["/other/plugin", plugin])
+  assert.equal(parseJsonc(desktopText).model, "demo/model")
+  assert.deepEqual(JSON.parse(readFileSync(cli, "utf8")), {theme: "system", plugins: [plugin]})
+  assert.ok(readdirSync(config).some(name => name.startsWith("opencode.jsonc.tidy-backup-")))
+  const before = [readFileSync(desktop), readFileSync(cli)]
+  const again = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(again.changes.map(c => c.action), ["none", "none"])
+  applyInstall(again)
+  assert.deepEqual([readFileSync(desktop), readFileSync(cli)], before)
+  assert.equal(readdirSync(config).filter(name => name.includes("tidy-backup")).length, 2)
+})
+
+test("installer creates a missing config, replaces one older copy and refuses ambiguous edits", t => {
+  const {root, config, plugin} = installFixture(t)
+  const old = join(root, "opencode-tidy-0.1.0")
+  mkdirSync(old)
+  writeFileSync(join(old, "package.json"), JSON.stringify({name: "opencode-tidy"}))
+  writeFileSync(join(config, "cli.json"), JSON.stringify({plugins: ["/keep/me", old]}, null, 2))
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(plan.changes.map(c => c.action), ["create", "replace"])
+  applyInstall(plan)
+  assert.deepEqual(JSON.parse(readFileSync(join(config, "opencode.json"), "utf8")).plugins, [plugin])
+  assert.deepEqual(JSON.parse(readFileSync(join(config, "cli.json"), "utf8")).plugins, ["/keep/me", plugin])
+
+  const cases = {
+    twoCopies: {"cli.json": JSON.stringify({plugins: [old, join(root, "opencode-tidy-0.0.9")]})},
+    notArray: {"cli.json": '{"plugins": "x"}'},
+    broken: {"cli.json": '{"plugins": ['},
+    duplicateKey: {"cli.json": '{"plugins": [], "plugins": []}'},
+    bothDesktopFiles: {"opencode.json": "{}", "opencode.jsonc": "{}"},
+  }
+  for (const [name, files] of Object.entries(cases)) {
+    const dir = join(root, name)
+    mkdirSync(dir)
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text)
+    const clients = files["cli.json"] ? ["terminal"] : ["desktop"]
+    const refused = planInstall(dir, plugin, clients)
+    assert.equal(refused.errors.length, 1, name)
+    assert.throws(() => applyInstall(refused), name)
+    for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(dir, file), "utf8"), text, name)
+  }
+  assert.equal(planInstall(config, join(root, "missing"), ["terminal"]).errors.length, 1)
+  const fresh = join(root, "fresh", "opencode")
+  applyInstall(planInstall(fresh, plugin, ["terminal"]))
+  assert.deepEqual(JSON.parse(readFileSync(join(fresh, "cli.json"), "utf8")).plugins, [plugin])
+})
+
+test("installer keeps other plugins named like Tidy and comments inside an empty list", t => {
+  const {root, config, plugin} = installFixture(t)
+  const other = join(root, "opencode-tidy-extras")
+  mkdirSync(other)
+  writeFileSync(join(other, "package.json"), JSON.stringify({name: "opencode-tidy-extras"}))
+  writeFileSync(join(config, "cli.json"), JSON.stringify({plugins: [other]}))
+  writeFileSync(join(config, "opencode.json"), '{"plugins": [ /* keep me */ ]}')
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(plan.changes.map(c => c.action), ["update", "update"])
+  applyInstall(plan)
+  assert.deepEqual(JSON.parse(readFileSync(join(config, "cli.json"), "utf8")).plugins, [other, plugin])
+  assert.match(readFileSync(join(config, "opencode.json"), "utf8"), /\/\* keep me \*\//)
+  assert.deepEqual(parseJsonc(readFileSync(join(config, "opencode.json"), "utf8")).plugins, [plugin])
+})
+
+test("terminal recovery on healthy preferences says so instead of claiming damage", async () => {
+  const project = {list: () => []}
+  const {ctx, commands, warnings} = simulation(project)
+  const infos = [], confirms = []
+  ctx.ui.toast.show = toast => (toast.variant === "warning" ? warnings : infos).push(toast.message)
+  ctx.ui.dialog.confirm = async input => { confirms.push(input); return true }
+  let recovered = 0
+  const stop = setupTerminal(ctx, {...memoryPrefs(["/work/a"]), recover: () => { recovered++; return [] }})
+  await commands["tidy.recover"]()
+  assert.deepEqual(confirms, [])
+  assert.equal(recovered, 0)
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(infos, [messages.en.notDamaged])
+  stop()
+})
+
+test("installer rolls back the first config when the second write fails and rejects stale previews", t => {
+  const {config, plugin} = installFixture(t)
+  const first = join(config, "opencode.json"), second = join(config, "cli.json")
+  writeFileSync(first, '{"plugins": []}')
+  writeFileSync(second, '{}')
+  const original = readFileSync(first)
+  let renames = 0
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.throws(() => applyInstall(plan, {rename(from, to) {
+    if (++renames === 2) throw new Error("disk full")
+    renameSync(from, to)
+  }}), /disk full/)
+  assert.deepEqual(readFileSync(first), original)
+  assert.equal(readFileSync(second, "utf8"), "{}")
+  assert.deepEqual(readdirSync(config).filter(name => name.endsWith(".tmp")), [])
+  const stale = planInstall(config, plugin, ["desktop", "terminal"])
+  writeFileSync(second, '{"theme": "changed"}')
+  assert.throws(() => applyInstall(stale), /changed/)
+  assert.deepEqual(readFileSync(first), original)
+})
+
+test("all ten guides document installation, undo, recovery and optional cleanup with their UI labels", () => {
+  const guides = {"README.md": "en", "README.es.md": "es", "README.fr.md": "fr", "README.de.md": "de", "README.it.md": "it",
+    "README.pt.md": "pt", "README.br.md": "pt-BR", "README.zh.md": "zh", "README.ja.md": "ja", "README.ko.md": "ko"}
+  assert.deepEqual(readdirSync(".").filter(name => /^README(\.[a-z]{2})?\.md$/.test(name)).sort(), Object.keys(guides).sort())
+  for (const [guide, locale] of Object.entries(guides)) {
+    const text = readFileSync(guide, "utf8")
+    const copy = messages[locale]
+    for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "projects.json.bak", ".tidy-backup-",
+      copy.cleanupOption, copy.undo, copy.recover]) {
+      assert.ok(text.includes(needle), `${guide}: ${needle}`)
+    }
+  }
+})
+
+test("attached or explicitly configured servers never enter local setup", t => {
+  const original = process.argv
+  t.after(()=>{process.argv = original})
+  for (const args of [["attach"],["--server","example"],["--server=example"],["--attach=example"],["--remote"],["--url","example"],[]]) {
+    process.argv = ["node","opencode",...args]
+    assert.equal(terminal.setup({options:args.length ? {} : {server:"example"}}),undefined)
+  }
 })

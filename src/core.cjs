@@ -23,4 +23,22 @@ function localPaths(keys) {
   return paths
 }
 
-module.exports = { key, normalize, localPaths }
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, localPaths, createUndo }

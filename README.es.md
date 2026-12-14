@@ -24,21 +24,29 @@
 
 ---
 
-¿Terminaste un proyecto pero quieres conservar su historial? Este plugin no oficial de OpenCode filtra Inicio, el selector de proyectos de las sesiones nuevas, Ajustes → Proyectos y la terminal local. Puedes seguir buscando las sesiones. Ocultar un proyecto **no restringe el acceso**.
+¿Terminaste un proyecto pero quieres conservar su historial? Este plugin no oficial de OpenCode filtra Inicio, el selector de proyectos de las sesiones nuevas, Ajustes → Proyectos y la terminal local. Puedes seguir buscando las sesiones. Ocultar un proyecto **no restringe el acceso**. Eliminar las sesiones de un proyecto es un paso aparte, opcional y desactivado por defecto.
 
 ![Gestor con una carpeta de ejemplo seleccionada](docs/screenshots/es.png)
 
 *Gestor con una carpeta de ejemplo seleccionada*
 
-## Instalación · v0.1.0
+## Instalación · v0.2.0
 
-1. Descomprime el [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.1.0.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
+1. Descomprime el [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
 
    ```sh
-   git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
-2. En cada cliente que uses, añade a `plugins` la ruta absoluta de la carpeta que contiene `package.json`. Conserva las demás entradas. Sustituye la ruta de ejemplo por la tuya (`~` representa tu carpeta personal en las rutas de configuración).
+2. En esa carpeta, ejecuta el instalador (Node.js 24 o posterior). Elige Desktop, la terminal o ambos, revisa la vista previa y confirma.
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   Conserva tus otros plugins y comentarios, nunca añade una segunda copia, sustituye una entrada anterior de Tidy y guarda una copia `.tidy-backup-<fecha>` junto a cada archivo que modifica.
+
+   **A mano o sin Node.js:** en cada cliente que uses, añade a `plugins` la ruta absoluta de la carpeta que contiene `package.json`. Conserva las demás entradas. Sustituye la ruta de ejemplo por la tuya (`~` representa tu carpeta personal en las rutas de configuración).
 
    - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
    - **Terminal** → `~/.config/opencode/cli.json`
@@ -59,12 +67,20 @@
 
 ### Desktop
 
-Abre **Ajustes → Gestionar proyectos**. Busca por nombre, ruta o servidor. Marca uno o varios proyectos y pulsa **Quitar de la lista**. Para recuperarlos, usa **Añadir proyecto** y elige de nuevo cada carpeta original.
+Abre **Ajustes → Gestionar proyectos**. Busca por nombre, ruta o servidor. Marca uno o varios proyectos y pulsa **Quitar de la lista**. Para recuperarlos, usa **Añadir proyecto** y elige de nuevo cada carpeta original. **Deshacer última ocultación** recupera los proyectos que quitaste la última vez.
 
 ### Terminal
 
 - `/manage-projects` — Elige un proyecto y confirma. Vuelve a abrir **Ctrl+O** después de cada comando para comprobar el resultado.
 - `/restore-project` — El campo ya contiene la carpeta actual. Sustitúyela por la **ruta absoluta** del proyecto oculto, por ejemplo `/work/sandbox`. Para Global, usa `/`.
+- `/undo-hide` — Recupera el proyecto que quitaste con el último `/manage-projects`.
+- `/recover-tidy` — Tras pedir confirmación, restaura las preferencias dañadas desde su copia.
+
+### Eliminar sesiones (opcional)
+
+Desactivado por defecto. Al quitar **un único proyecto local**, marca **Eliminar también las sesiones de este proyecto de forma permanente** en Desktop o elige esa opción tras seleccionar el proyecto en `/manage-projects`. Tidy cuenta todas las sesiones de esa carpeta exacta, incluidas las archivadas y las subsesiones, y vuelve a preguntar mostrando la carpeta y el total. Solo las elimina después de ocultar el proyecto. **Las sesiones eliminadas no se pueden recuperar**: deshacer solo devuelve la visibilidad. Los archivos del proyecto nunca se tocan.
+
+Tidy no elimina nada si hay una sesión en ejecución o abierta, si alguna pertenece a otra carpeta o si no puede leer la lista completa. La opción no está disponible para Global, servidores remotos ni proyectos con worktrees.
 
 ## Preferencias y recuperación
 
@@ -72,11 +88,13 @@ Los clientes locales de la misma cuenta comparten `~/.opencode-tidy/projects.jso
 
 Para restablecer la lista local, cierra ambos clientes, haz una copia del archivo y sustituye su contenido por `[]`. Si tras un cierre inesperado queda `projects.json.lock`, muévelo solo con ambos clientes cerrados.
 
+Si el archivo se daña, Tidy conserva la última lista válida y te avisa. Usa **Restaurar preferencias de Tidy desde la copia** en **Gestionar proyectos** o `/recover-tidy`: restaura la última lista que guardó Tidy (`projects.json.bak`) y guarda el archivo dañado como `projects.json.damaged.<id>`. Ambos contienen también rutas. Si queda `projects.json.lock`, Tidy reintenta brevemente y después te pide cerrar los demás clientes.
+
 Para desinstalar, elimina la ruta del plugin de ambas configuraciones. Las preferencias pueden permanecer, pero el filtro deja de aplicarse.
 
 ## Compatibilidad y límites
 
-Pruebas manuales: Linux (Desktop y terminal 2.5.1) y Windows (Desktop 2.5.1, terminal 2.4.2 y 2.5.1). En macOS solo se han configurado pruebas automáticas. Estas simulan los clientes y no cubren la interfaz completa.
+Pruebas manuales: Linux (Desktop y terminal 2.5.1) y Windows (Desktop 2.5.1, terminal 2.4.2 y 2.5.1). En macOS solo se han configurado pruebas automáticas. Estas simulan los clientes y no cubren la interfaz completa. Deshacer, la eliminación de sesiones, la recuperación y el instalador también se han comprobado a mano en Linux (Desktop y terminal 2.5.1) con un perfil desechable; en Windows y macOS, por ahora solo con pruebas simuladas.
 
 Desktop depende de selectores de la interfaz e intercepta temporalmente la búsqueda de carpetas. Una actualización o cancelación puede afectar a la recuperación; vuelve a intentarlo o usa el comando local. Los nombres ambiguos pueden seguir visibles. La terminal filtra una lista compartida en memoria; usa un servidor local. Las conexiones remotas y los worktrees no se han verificado por completo.
 

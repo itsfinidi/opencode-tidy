@@ -2,7 +2,7 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths } = (() => {
+const { key, localPaths, createUndo, normalize } = (() => {
 const module = { exports: {} }
 "use strict"
 
@@ -29,15 +29,55 @@ function localPaths(keys) {
   return paths
 }
 
-module.exports = { key, normalize, localPaths }
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, localPaths, createUndo }
 
 return module.exports
 })()
-const { messages, language } = (() => {
+const { messages, language, format } = (() => {
 const module = { exports: {} }
 "use strict"
 
 const en = {
+  filterError: "Cannot filter this project list. Tidy is disabled.",
+  locked: "Close other clients and retry. If projects.json.lock persists, check for active writers before removing it.",
+  damaged: "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
+  recover: "Restore Tidy preferences from backup", recovered: "Tidy preferences restored.",
+  recoveryError: "Recovery failed. Check projects.json and its .bak backup.",
+  notDamaged: "Tidy preferences are fine. Nothing to recover.",
+  undo: "Undo last hide", undone: "Last hide undone. The project is visible again.", nothingToUndo: "Nothing to undo.",
+  cancel: "Cancel",
+  cleanupOption: "Also delete this project's sessions permanently",
+  keepSessions: "Keep conversations",
+  cleanupTitle: "Delete sessions permanently?",
+  cleanupConfirm: "Sessions to delete, including subsessions: {count}\nFolder: {path}\nThis cannot be undone. Project files are kept. Undo only restores visibility.",
+  cleanupButton: "Delete permanently ({count})",
+  cleanupDone: "Sessions deleted: {count}.",
+  cleanupPartial: "Deletion stopped after an error. Deleted: {deleted}. Remaining: {remaining}.",
+  cleanupUnknown: "Deletion stopped. Tidy could not verify which sessions remain.",
+  cleanupHiddenOnly: "The project was hidden, but its sessions changed before deletion. Nothing was deleted.",
+  cleanupUnavailable: "Session cleanup works for one local project at a time, excluding Global, remote servers and projects with worktrees.",
+  cleanupActive: "A session of this project is running or open. Close it and try again.",
+  cleanupUnverified: "Tidy could not verify exactly which sessions belong to this folder, so it will not delete any.",
+  cleanupChanged: "This project's sessions changed during confirmation. Nothing was changed.",
+  cleanupNone: "This folder has no sessions to delete. You can still hide the project.",
   title: "Manage projects", search: "Search by name, path or server", clear: "Clear selection",
   remove: "Remove from list", restore: "Restore project by path", archived: "Archived",
   loading: "Loading projects…", empty: "No projects to show.", noMatch: "No matches",
@@ -48,6 +88,28 @@ const en = {
 }
 
 const es = {
+  filterError: "No se puede filtrar esta lista de proyectos. Tidy está desactivado.",
+  locked: "Cierra los demás clientes y reintenta. Si persiste projects.json.lock, comprueba que nadie esté escribiendo antes de quitarlo.",
+  damaged: "Preferencias de Tidy dañadas. Usa Gestionar proyectos o /recover-tidy para restaurar la copia anterior y conservar el archivo dañado.",
+  recover: "Restaurar preferencias de Tidy desde la copia", recovered: "Preferencias de Tidy restauradas.",
+  recoveryError: "Error de recuperación. Revisa projects.json y su copia .bak.",
+  notDamaged: "Las preferencias de Tidy están bien. No hay nada que recuperar.",
+  undo: "Deshacer última ocultación", undone: "Ocultación deshecha. El proyecto vuelve a estar visible.", nothingToUndo: "No hay nada que deshacer.",
+  cancel: "Cancelar",
+  cleanupOption: "Eliminar también las sesiones de este proyecto de forma permanente",
+  keepSessions: "Conservar las conversaciones",
+  cleanupTitle: "¿Eliminar las sesiones de forma permanente?",
+  cleanupConfirm: "Sesiones que se eliminarán, incluidas las subsesiones: {count}\nCarpeta: {path}\nNo se puede deshacer. Los archivos del proyecto se conservan. Deshacer solo recupera la visibilidad.",
+  cleanupButton: "Eliminar definitivamente ({count})",
+  cleanupDone: "Sesiones eliminadas: {count}.",
+  cleanupPartial: "El borrado se detuvo por un error. Eliminadas: {deleted}. Restantes: {remaining}.",
+  cleanupUnknown: "El borrado se detuvo. Tidy no pudo comprobar qué sesiones quedan.",
+  cleanupHiddenOnly: "El proyecto se ha ocultado, pero sus sesiones cambiaron antes del borrado. No se ha eliminado nada.",
+  cleanupUnavailable: "La limpieza de sesiones funciona con un proyecto local cada vez, excepto Global, servidores remotos y proyectos con worktrees.",
+  cleanupActive: "Hay una sesión de este proyecto en ejecución o abierta. Ciérrala y vuelve a intentarlo.",
+  cleanupUnverified: "Tidy no ha podido comprobar con exactitud qué sesiones pertenecen a esta carpeta, así que no eliminará ninguna.",
+  cleanupChanged: "Las sesiones del proyecto cambiaron durante la confirmación. No se ha modificado nada.",
+  cleanupNone: "Esta carpeta no tiene sesiones que eliminar. Puedes ocultar el proyecto igualmente.",
   title: "Gestionar proyectos", search: "Buscar por nombre, ruta o servidor", clear: "Limpiar selección",
   remove: "Quitar de la lista", restore: "Recuperar proyecto por ruta", archived: "Archivado",
   loading: "Cargando proyectos…", empty: "No hay proyectos que mostrar.", noMatch: "Sin coincidencias",
@@ -58,6 +120,28 @@ const es = {
 }
 
 const fr = {
+  filterError: "Impossible de filtrer cette liste de projets. Tidy est désactivé.",
+  locked: "Fermez les autres clients et réessayez. Si projects.json.lock persiste, vérifiez qu’aucune écriture n’est en cours avant de le supprimer.",
+  damaged: "Préférences Tidy endommagées. Utilisez Gérer les projets ou /recover-tidy pour restaurer la sauvegarde précédente et conserver le fichier endommagé.",
+  recover: "Restaurer les préférences Tidy depuis la sauvegarde", recovered: "Préférences Tidy restaurées.",
+  recoveryError: "Échec de la restauration. Vérifiez projects.json et sa sauvegarde .bak.",
+  notDamaged: "Les préférences Tidy sont intactes. Rien à restaurer.",
+  undo: "Annuler le dernier masquage", undone: "Masquage annulé. Le projet est de nouveau visible.", nothingToUndo: "Rien à annuler.",
+  cancel: "Annuler",
+  cleanupOption: "Supprimer aussi définitivement les sessions de ce projet",
+  keepSessions: "Conserver les conversations",
+  cleanupTitle: "Supprimer définitivement les sessions ?",
+  cleanupConfirm: "Sessions à supprimer, sous-sessions comprises : {count}\nDossier : {path}\nAction irréversible. Les fichiers du projet sont conservés. Annuler ne rétablit que la visibilité.",
+  cleanupButton: "Supprimer définitivement ({count})",
+  cleanupDone: "Sessions supprimées : {count}.",
+  cleanupPartial: "Suppression interrompue par une erreur. Supprimées : {deleted}. Restantes : {remaining}.",
+  cleanupUnknown: "Suppression interrompue. Tidy n’a pas pu vérifier les sessions restantes.",
+  cleanupHiddenOnly: "Le projet a été masqué, mais ses sessions ont changé avant la suppression. Rien n’a été supprimé.",
+  cleanupUnavailable: "Le nettoyage des sessions fonctionne pour un seul projet local à la fois, hors Global, serveurs distants et projets avec worktrees.",
+  cleanupActive: "Une session de ce projet est en cours ou ouverte. Fermez-la et réessayez.",
+  cleanupUnverified: "Tidy n’a pas pu vérifier exactement quelles sessions appartiennent à ce dossier et n’en supprimera aucune.",
+  cleanupChanged: "Les sessions du projet ont changé pendant la confirmation. Rien n’a été modifié.",
+  cleanupNone: "Ce dossier n’a aucune session à supprimer. Vous pouvez quand même masquer le projet.",
   title: "Gérer les projets", search: "Rechercher par nom, chemin ou serveur", clear: "Effacer la sélection",
   remove: "Retirer de la liste", restore: "Rétablir un projet par son chemin", archived: "Archivé",
   loading: "Chargement des projets…", empty: "Aucun projet à afficher.", noMatch: "Aucun résultat",
@@ -68,6 +152,28 @@ const fr = {
 }
 
 const de = {
+  filterError: "Diese Projektliste lässt sich nicht filtern. Tidy ist deaktiviert.",
+  locked: "Andere Clients schließen und erneut versuchen. Falls projects.json.lock bleibt, vor dem Entfernen prüfen, ob noch geschrieben wird.",
+  damaged: "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
+  recover: "Tidy-Einstellungen aus Sicherung wiederherstellen", recovered: "Tidy-Einstellungen wiederhergestellt.",
+  recoveryError: "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
+  notDamaged: "Die Tidy-Einstellungen sind in Ordnung. Nichts wiederherzustellen.",
+  undo: "Letztes Ausblenden rückgängig machen", undone: "Ausblenden rückgängig gemacht. Das Projekt ist wieder sichtbar.", nothingToUndo: "Nichts rückgängig zu machen.",
+  cancel: "Abbrechen",
+  cleanupOption: "Auch die Sitzungen dieses Projekts endgültig löschen",
+  keepSessions: "Unterhaltungen behalten",
+  cleanupTitle: "Sitzungen endgültig löschen?",
+  cleanupConfirm: "Zu löschende Sitzungen, einschließlich Untersitzungen: {count}\nOrdner: {path}\nDas lässt sich nicht rückgängig machen. Projektdateien bleiben erhalten. Rückgängig stellt nur die Sichtbarkeit wieder her.",
+  cleanupButton: "Endgültig löschen ({count})",
+  cleanupDone: "Gelöschte Sitzungen: {count}.",
+  cleanupPartial: "Löschen nach einem Fehler abgebrochen. Gelöscht: {deleted}. Verbleibend: {remaining}.",
+  cleanupUnknown: "Löschen abgebrochen. Tidy konnte nicht prüfen, welche Sitzungen übrig sind.",
+  cleanupHiddenOnly: "Das Projekt wurde ausgeblendet, aber seine Sitzungen haben sich vor dem Löschen geändert. Nichts wurde gelöscht.",
+  cleanupUnavailable: "Sitzungen lassen sich jeweils nur für ein lokales Projekt löschen, nicht für Global, Remote-Server oder Projekte mit Worktrees.",
+  cleanupActive: "Eine Sitzung dieses Projekts läuft oder ist geöffnet. Schließe sie und versuche es erneut.",
+  cleanupUnverified: "Tidy konnte nicht genau prüfen, welche Sitzungen zu diesem Ordner gehören, und löscht daher keine.",
+  cleanupChanged: "Die Sitzungen des Projekts haben sich während der Bestätigung geändert. Nichts wurde geändert.",
+  cleanupNone: "Dieser Ordner hat keine Sitzungen zum Löschen. Das Projekt kann trotzdem ausgeblendet werden.",
   title: "Projekte verwalten", search: "Nach Name, Pfad oder Server suchen", clear: "Auswahl aufheben",
   remove: "Aus Liste entfernen", restore: "Projekt über Pfad wiederherstellen", archived: "Archiviert",
   loading: "Projekte werden geladen…", empty: "Keine Projekte vorhanden.", noMatch: "Keine Treffer",
@@ -78,6 +184,28 @@ const de = {
 }
 
 const it = {
+  filterError: "Impossibile filtrare questo elenco di progetti. Tidy è disattivato.",
+  locked: "Chiudi gli altri client e riprova. Se projects.json.lock persiste, verifica che non ci siano scritture in corso prima di rimuoverlo.",
+  damaged: "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
+  recover: "Ripristina le preferenze di Tidy dal backup", recovered: "Preferenze di Tidy ripristinate.",
+  recoveryError: "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
+  notDamaged: "Le preferenze di Tidy sono integre. Niente da ripristinare.",
+  undo: "Annulla l’ultimo occultamento", undone: "Occultamento annullato. Il progetto è di nuovo visibile.", nothingToUndo: "Niente da annullare.",
+  cancel: "Annulla",
+  cleanupOption: "Elimina definitivamente anche le sessioni di questo progetto",
+  keepSessions: "Mantieni le conversazioni",
+  cleanupTitle: "Eliminare definitivamente le sessioni?",
+  cleanupConfirm: "Sessioni da eliminare, comprese le sottosessioni: {count}\nCartella: {path}\nL’operazione è irreversibile. I file del progetto vengono mantenuti. Annulla ripristina solo la visibilità.",
+  cleanupButton: "Elimina definitivamente ({count})",
+  cleanupDone: "Sessioni eliminate: {count}.",
+  cleanupPartial: "Eliminazione interrotta da un errore. Eliminate: {deleted}. Rimanenti: {remaining}.",
+  cleanupUnknown: "Eliminazione interrotta. Tidy non ha potuto verificare quali sessioni restano.",
+  cleanupHiddenOnly: "Il progetto è stato nascosto, ma le sue sessioni sono cambiate prima dell’eliminazione. Non è stato eliminato nulla.",
+  cleanupUnavailable: "La pulizia delle sessioni funziona con un solo progetto locale alla volta, esclusi Global, server remoti e progetti con worktree.",
+  cleanupActive: "Una sessione di questo progetto è in esecuzione o aperta. Chiudila e riprova.",
+  cleanupUnverified: "Tidy non ha potuto verificare con esattezza quali sessioni appartengono a questa cartella, quindi non ne eliminerà nessuna.",
+  cleanupChanged: "Le sessioni del progetto sono cambiate durante la conferma. Non è stato modificato nulla.",
+  cleanupNone: "Questa cartella non ha sessioni da eliminare. Puoi comunque nascondere il progetto.",
   title: "Gestisci progetti", search: "Cerca per nome, percorso o server", clear: "Annulla selezione",
   remove: "Rimuovi dall’elenco", restore: "Ripristina progetto dal percorso", archived: "Archiviato",
   loading: "Caricamento progetti…", empty: "Nessun progetto da mostrare.", noMatch: "Nessun risultato",
@@ -88,6 +216,28 @@ const it = {
 }
 
 const pt = {
+  filterError: "Não é possível filtrar esta lista de projetos. O Tidy está desativado.",
+  locked: "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há escritas em curso antes de o remover.",
+  damaged: "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
+  recover: "Restaurar preferências do Tidy a partir da cópia", recovered: "Preferências do Tidy restauradas.",
+  recoveryError: "Falha na recuperação. Verifique projects.json e a cópia .bak.",
+  notDamaged: "As preferências do Tidy estão em ordem. Não há nada a recuperar.",
+  undo: "Desfazer a última ocultação", undone: "Ocultação desfeita. O projeto voltou a estar visível.", nothingToUndo: "Não há nada para desfazer.",
+  cancel: "Cancelar",
+  cleanupOption: "Eliminar também, de forma permanente, as sessões deste projeto",
+  keepSessions: "Manter as conversas",
+  cleanupTitle: "Eliminar as sessões de forma permanente?",
+  cleanupConfirm: "Sessões a eliminar, incluindo subsessões: {count}\nPasta: {path}\nNão é possível desfazer. Os ficheiros do projeto são mantidos. Desfazer só repõe a visibilidade.",
+  cleanupButton: "Eliminar definitivamente ({count})",
+  cleanupDone: "Sessões eliminadas: {count}.",
+  cleanupPartial: "A eliminação parou devido a um erro. Eliminadas: {deleted}. Restantes: {remaining}.",
+  cleanupUnknown: "A eliminação parou. O Tidy não conseguiu verificar que sessões restam.",
+  cleanupHiddenOnly: "O projeto foi ocultado, mas as sessões mudaram antes da eliminação. Nada foi eliminado.",
+  cleanupUnavailable: "A limpeza de sessões funciona com um projeto local de cada vez, exceto Global, servidores remotos e projetos com worktrees.",
+  cleanupActive: "Há uma sessão deste projeto em execução ou aberta. Feche-a e tente novamente.",
+  cleanupUnverified: "O Tidy não conseguiu verificar com exatidão que sessões pertencem a esta pasta e não eliminará nenhuma.",
+  cleanupChanged: "As sessões do projeto mudaram durante a confirmação. Nada foi alterado.",
+  cleanupNone: "Esta pasta não tem sessões para eliminar. Pode ocultar o projeto na mesma.",
   title: "Gerir projetos", search: "Pesquisar por nome, caminho ou servidor", clear: "Limpar seleção",
   remove: "Remover da lista", restore: "Restaurar projeto pelo caminho", archived: "Arquivado",
   loading: "A carregar projetos…", empty: "Não há projetos a apresentar.", noMatch: "Sem resultados",
@@ -98,13 +248,42 @@ const pt = {
 }
 
 const br = {
-  ...pt, title: "Gerenciar projetos", search: "Buscar por nome, caminho ou servidor",
+  ...pt,
+  cleanupConfirm: "Sessões a excluir, incluindo subsessões: {count}\nPasta: {path}\nNão é possível desfazer. Os arquivos do projeto são mantidos. Desfazer só restaura a visibilidade.",
+  cleanupOption: "Excluir também, de forma permanente, as sessões deste projeto", cleanupTitle: "Excluir as sessões de forma permanente?",
+  cleanupButton: "Excluir permanentemente ({count})", cleanupDone: "Sessões excluídas: {count}.",
+  title: "Gerenciar projetos", search: "Buscar por nome, caminho ou servidor",
+  locked: "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há gravações em andamento antes de removê-lo.",
+  damaged: "Preferências do Tidy danificadas. Use Gerenciar projetos ou /recover-tidy para restaurar o backup anterior e manter o arquivo danificado.",
+  recover: "Restaurar preferências do Tidy a partir do backup",
   loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
   saveError: "Não foi possível salvar as alterações. Tente novamente.",
   hint: "Os arquivos e as conversas são mantidos. Para restaurar o projeto, selecione a pasta em “Adicionar projeto”.",
 }
 
 const zh = {
+  filterError: "无法筛选此项目列表。Tidy 已停用。",
+  locked: "请关闭其他客户端后重试。若 projects.json.lock 仍存在，移除前请确认没有程序正在写入。",
+  damaged: "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
+  recover: "从备份恢复 Tidy 偏好设置", recovered: "已恢复 Tidy 偏好设置。",
+  recoveryError: "恢复失败。请检查 projects.json 及其 .bak 备份。",
+  notDamaged: "Tidy 偏好设置正常，无需恢复。",
+  undo: "撤销上次隐藏", undone: "已撤销隐藏，项目重新可见。", nothingToUndo: "没有可撤销的操作。",
+  cancel: "取消",
+  cleanupOption: "同时永久删除此项目的会话",
+  keepSessions: "保留对话",
+  cleanupTitle: "永久删除会话？",
+  cleanupConfirm: "将删除的会话（含子会话）：{count}\n文件夹：{path}\n此操作无法撤销。项目文件会保留。撤销仅恢复可见性。",
+  cleanupButton: "永久删除（{count}）",
+  cleanupDone: "已删除会话：{count}。",
+  cleanupPartial: "删除因错误而中止。已删除：{deleted}。剩余：{remaining}。",
+  cleanupUnknown: "删除已中止。Tidy 无法确认剩余的会话。",
+  cleanupHiddenOnly: "项目已隐藏，但其会话在删除前发生了变化。未删除任何内容。",
+  cleanupUnavailable: "会话清理每次仅适用于一个本地项目，不包括 Global、远程服务器和带有工作树的项目。",
+  cleanupActive: "此项目有会话正在运行或已打开。请关闭后重试。",
+  cleanupUnverified: "Tidy 无法准确确认哪些会话属于此文件夹，因此不会删除任何会话。",
+  cleanupChanged: "确认期间项目的会话发生了变化。未做任何更改。",
+  cleanupNone: "此文件夹没有可删除的会话。你仍可隐藏该项目。",
   title: "管理项目", search: "按名称、路径或服务器搜索", clear: "清除选择",
   remove: "从列表中移除", restore: "按路径恢复项目", archived: "已归档",
   loading: "正在加载项目…", empty: "暂无项目。", noMatch: "未找到匹配项",
@@ -115,6 +294,28 @@ const zh = {
 }
 
 const ja = {
+  filterError: "このプロジェクト一覧は絞り込めません。Tidy は無効です。",
+  locked: "他のクライアントを閉じて再試行してください。projects.json.lock が残る場合、削除前に書き込み中でないことを確認してください。",
+  damaged: "Tidy の設定が破損しています。「プロジェクトを管理」または /recover-tidy で破損ファイルを保持し、前回のバックアップを復元できます。",
+  recover: "バックアップから Tidy の設定を復元", recovered: "Tidy の設定を復元しました。",
+  recoveryError: "復元できません。projects.json と .bak バックアップを確認してください。",
+  notDamaged: "Tidy の設定は正常です。復元の必要はありません。",
+  undo: "直前の非表示を取り消す", undone: "非表示を取り消しました。プロジェクトが再び表示されます。", nothingToUndo: "取り消す操作はありません。",
+  cancel: "キャンセル",
+  cleanupOption: "このプロジェクトのセッションも完全に削除する",
+  keepSessions: "会話を残す",
+  cleanupTitle: "セッションを完全に削除しますか？",
+  cleanupConfirm: "削除するセッション（サブセッションを含む）：{count}\nフォルダー：{path}\n元に戻せません。プロジェクトのファイルは残ります。取り消しで戻るのは表示だけです。",
+  cleanupButton: "完全に削除（{count}）",
+  cleanupDone: "削除したセッション：{count}。",
+  cleanupPartial: "エラーで削除を中止しました。削除：{deleted}。残り：{remaining}。",
+  cleanupUnknown: "削除を中止しました。残っているセッションを Tidy で確認できません。",
+  cleanupHiddenOnly: "プロジェクトは非表示にしましたが、削除前にセッションが変わりました。何も削除していません。",
+  cleanupUnavailable: "セッションの削除は一度に 1 つのローカルプロジェクトでのみ使えます。Global、リモートサーバー、ワークツリーのあるプロジェクトは対象外です。",
+  cleanupActive: "このプロジェクトのセッションが実行中か開いています。閉じてから再試行してください。",
+  cleanupUnverified: "このフォルダーに属するセッションを正確に確認できないため、Tidy は何も削除しません。",
+  cleanupChanged: "確認中にプロジェクトのセッションが変わりました。何も変更していません。",
+  cleanupNone: "このフォルダーに削除するセッションはありません。プロジェクトは非表示にできます。",
   title: "プロジェクトの管理", search: "名前、パス、サーバーで検索", clear: "選択を解除",
   remove: "一覧から削除", restore: "パスでプロジェクトを復元", archived: "アーカイブ済み",
   loading: "プロジェクトを読み込み中…", empty: "表示するプロジェクトはありません。", noMatch: "該当なし",
@@ -125,6 +326,28 @@ const ja = {
 }
 
 const ko = {
+  filterError: "이 프로젝트 목록을 필터링할 수 없어 Tidy를 비활성화했습니다.",
+  locked: "다른 클라이언트를 닫고 다시 시도하세요. projects.json.lock이 남아 있다면 쓰기 작업이 없는지 확인한 후 삭제하세요.",
+  damaged: "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
+  recover: "백업에서 Tidy 설정 복원", recovered: "Tidy 설정을 복원했습니다.",
+  recoveryError: "복원 실패. projects.json과 .bak 백업을 확인하세요.",
+  notDamaged: "Tidy 설정에 문제가 없습니다. 복원할 내용이 없습니다.",
+  undo: "마지막 숨기기 실행 취소", undone: "숨기기를 취소했습니다. 프로젝트가 다시 표시됩니다.", nothingToUndo: "실행 취소할 작업이 없습니다.",
+  cancel: "취소",
+  cleanupOption: "이 프로젝트의 세션도 영구 삭제",
+  keepSessions: "대화 유지",
+  cleanupTitle: "세션을 영구 삭제할까요?",
+  cleanupConfirm: "삭제할 세션(하위 세션 포함): {count}\n폴더: {path}\n되돌릴 수 없습니다. 프로젝트 파일은 유지됩니다. 실행 취소는 표시 상태만 복원합니다.",
+  cleanupButton: "영구 삭제({count})",
+  cleanupDone: "삭제한 세션: {count}.",
+  cleanupPartial: "오류로 삭제를 중단했습니다. 삭제: {deleted}. 남음: {remaining}.",
+  cleanupUnknown: "삭제를 중단했습니다. Tidy가 남은 세션을 확인할 수 없습니다.",
+  cleanupHiddenOnly: "프로젝트는 숨겼지만 삭제 전에 세션이 변경되었습니다. 아무것도 삭제하지 않았습니다.",
+  cleanupUnavailable: "세션 정리는 한 번에 로컬 프로젝트 하나에만 사용할 수 있으며 Global, 원격 서버, 워크트리가 있는 프로젝트는 제외됩니다.",
+  cleanupActive: "이 프로젝트의 세션이 실행 중이거나 열려 있습니다. 닫은 후 다시 시도하세요.",
+  cleanupUnverified: "이 폴더에 속한 세션을 정확히 확인할 수 없어 Tidy는 아무것도 삭제하지 않습니다.",
+  cleanupChanged: "확인하는 동안 프로젝트 세션이 변경되었습니다. 아무것도 변경하지 않았습니다.",
+  cleanupNone: "이 폴더에는 삭제할 세션이 없습니다. 프로젝트는 숨길 수 있습니다.",
   title: "프로젝트 관리", search: "이름, 경로 또는 서버로 검색", clear: "선택 해제",
   remove: "목록에서 제거", restore: "경로로 프로젝트 복원", archived: "보관됨",
   loading: "프로젝트 불러오는 중…", empty: "표시할 프로젝트가 없습니다.", noMatch: "검색 결과 없음",
@@ -134,6 +357,11 @@ const ko = {
   unknown: "이 경로에 해당하는 제거된 프로젝트가 없습니다.", global: "전역",
 }
 
+// Replace {name} placeholders. Unknown names stay visible instead of vanishing.
+function format(template, values) {
+  return template.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match)
+}
+
 const messages = { en, es, fr, de, it, pt, "pt-BR": br, zh, ja, ko }
 function language(locale) {
   const tag = String(locale || "en").split(/[.@]/)[0].replaceAll("_", "-").toLowerCase()
@@ -141,7 +369,7 @@ function language(locale) {
   const base = tag.split("-")[0]
   return Object.hasOwn(messages, base) ? base : "en"
 }
-module.exports = { messages, language }
+module.exports = { messages, language, format }
 
 return module.exports
 })()
@@ -156,56 +384,243 @@ function createPreferences(directory) {
   const dir = directory || join(require("node:os").homedir(), ".opencode-tidy")
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
+  const backup = file + ".bak"
+  const { randomUUID } = require("node:crypto")
+  function validate(paths) {
+    if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
+      throw new SyntaxError("Invalid OpenCode Tidy preferences")
+    }
+    return paths
+  }
   function read() {
-    let paths
     try {
-      paths = JSON.parse(fs.readFileSync(file, "utf8"))
+      return validate(JSON.parse(fs.readFileSync(file, "utf8")))
     } catch (error) {
       if (error.code === "ENOENT") return []
       throw error
     }
-    if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
-      throw new Error("Invalid OpenCode Tidy preferences")
-    }
-    return paths
   }
-  function change({ remove, restore }) {
+  async function retry(operation) {
+    for (let delay = 20; ; delay *= 2) {
+      try { return operation() }
+      catch (error) {
+        if (error.code !== "EEXIST" || error.path !== lock || delay > 160) throw error
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
+  }
+  function commit(prepare) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    // Fail on contention instead of overwriting another process's selection.
     const fd = fs.openSync(lock, "wx", 0o600)
+    let owner
+    function ownsLock() {
+      const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
+      return owner && current && owner.dev === current.dev && owner.ino === current.ino
+    }
     let closed = false
     try {
-      const next = new Set(read())
-      for (const path of remove) next.add(path)
-      for (const path of restore) next.delete(path)
-      fs.writeFileSync(fd, JSON.stringify([...next]) + "\n")
+      owner = fs.fstatSync(fd, { bigint: true })
+      const next = prepare(ownsLock)
+      fs.writeFileSync(fd, JSON.stringify(next) + "\n")
       fs.closeSync(fd)
       closed = true
+      if (!ownsLock()) throw new Error("Preference lock replaced")
       fs.renameSync(lock, file)
-      return [...next]
+      return next
     } catch (error) {
       if (!closed) fs.closeSync(fd)
-      fs.unlinkSync(lock)
+      if (ownsLock()) fs.unlinkSync(lock)
       throw error
     }
   }
+  // The backup mirrors the last list Tidy saved, so recovery returns to the
+  // state just before the file was damaged. Written under the lock.
+  function keep(paths) {
+    const temp = backup + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify(paths) + "\n", {flag:"wx",mode:0o600})
+    try { fs.renameSync(temp, backup) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+  }
+  function change({ remove, restore }) {
+    return commit(ownsLock => {
+      const previous = read()
+      const next = new Set(previous)
+      for (const path of remove) next.add(path)
+      for (const path of restore) next.delete(path)
+      const paths = validate([...next])
+      if (!ownsLock()) throw new Error("Preference lock replaced")
+      keep(paths)
+      return paths
+    })
+  }
+  function recover() {
+    return commit(() => {
+      const data = fs.readFileSync(file)
+      try { validate(JSON.parse(data.toString("utf8"))) }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        const previous = validate(JSON.parse(fs.readFileSync(backup, "utf8")))
+        fs.writeFileSync(file + ".damaged." + randomUUID(), data, {flag:"wx",mode:0o600})
+        return previous
+      }
+      throw new Error("Preferences are valid")
+    })
+  }
   function initialize(seed) {
     if (fs.existsSync(file)) return read()
-    return change({remove: seed, restore: []})
+    return commit(() => {
+      if (fs.existsSync(file)) return read()
+      const paths = validate([...new Set(seed)])
+      keep(paths)
+      return paths
+    })
   }
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
-    const changed = stat => { if (stat.nlink > 0) callback() }
+    const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
     fs.watchFile(file, { persistent: false, interval: 800 }, changed)
     return () => fs.unwatchFile(file, changed)
   }
-  return { read, change, watch, initialize }
+  return { read, change, watch, initialize, recover, retry }
 }
 
 module.exports = { createPreferences }
 
 return module.exports
 })()
+const { createCleanup, reasonKey } = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Session deletion is separate from visibility. OpenCode 2.5.1 session.remove
+// interrupts a running session and recursively deletes its children, so only
+// offer a cascade whose every member is verified to belong to one exact folder.
+// Bundled as a leaf module: receive helpers instead of requiring siblings.
+function createCleanup(normalize) {
+  const pageSize = 200
+  const maxPages = 500
+  class Blocked extends Error {
+    constructor(reason) {
+      super(reason)
+      this.reason = reason
+    }
+  }
+  const valid = s => typeof s?.id === "string" && s.id && typeof s.projectID === "string" &&
+    typeof s.location?.directory === "string"
+  function supported(client) {
+    const api = client?.session
+    return !!api && ["list", "active", "remove"].every(name => typeof api[name] === "function")
+  }
+  async function all(client, input) {
+    const rows = [], cursors = new Set()
+    let cursor
+    for (let page = 0; page < maxPages; page++) {
+      const response = await client.session.list({ ...input, limit: pageSize, ...(cursor ? { cursor } : {}) })
+      if (!response || !Array.isArray(response.data)) throw new Blocked("unverifiable")
+      rows.push(...response.data)
+      const next = response.cursor?.next
+      if (!next) return rows
+      if (cursors.has(next)) throw new Blocked("incomplete")
+      cursors.add(next)
+      cursor = next
+    }
+    throw new Blocked("incomplete")
+  }
+  async function inspect(client, scope) {
+    if (!scope?.local) throw new Blocked("remote")
+    const directory = normalize(String(scope.directory || ""))
+    if (!scope.projectID || scope.projectID === "global" || !directory || directory === "/") throw new Blocked("global")
+    if (scope.sandboxes?.length) throw new Blocked("worktree")
+    if (scope.ambiguous) throw new Blocked("ambiguous")
+    if (!supported(client) || typeof scope.protected !== "function") throw new Blocked("unsupported")
+    const project = await all(client, { project: scope.projectID })
+    for (const s of project) if (!valid(s) || s.projectID !== scope.projectID) throw new Blocked("unverifiable")
+    const inside = project.filter(s => normalize(s.location.directory) === directory)
+    const ids = new Set(inside.map(s => s.id))
+    if (ids.size !== inside.length) throw new Blocked("unverifiable")
+    // A session in this folder under a parent elsewhere, or a child elsewhere
+    // under a session here, would make the cascade cross the folder boundary.
+    if (inside.some(s => s.parentID && !ids.has(s.parentID))) throw new Blocked("crossScope")
+    if (project.some(s => s.parentID && ids.has(s.parentID) && !ids.has(s.id))) throw new Blocked("crossScope")
+    const roots = inside.filter(s => !s.parentID).map(s => s.id).sort()
+    // Walk children the way the server will when it removes each root.
+    const cascade = new Set()
+    const queue = [...roots]
+    while (queue.length) {
+      const id = queue.shift()
+      if (cascade.has(id)) throw new Blocked("unverifiable")
+      cascade.add(id)
+      for (const child of await all(client, { parentID: id })) {
+        if (!valid(child) || child.parentID !== id) throw new Blocked("unverifiable")
+        if (child.projectID !== scope.projectID || normalize(child.location.directory) !== directory) {
+          throw new Blocked("crossScope")
+        }
+        if (!ids.has(child.id)) throw new Blocked("incomplete")
+        queue.push(child.id)
+      }
+    }
+    if (cascade.size !== ids.size) throw new Blocked("incomplete")
+    const active = await client.session.active()
+    if (!active || typeof active !== "object") throw new Blocked("unverifiable")
+    for (const id of cascade) if (Object.hasOwn(active, id)) throw new Blocked("active")
+    const open = new Set(scope.protected())
+    for (const id of cascade) if (open.has(id)) throw new Blocked("current")
+    const sorted = [...cascade].sort()
+    return { ok: true, projectID: scope.projectID, directory, roots, ids: sorted, total: sorted.length }
+  }
+  async function preview(client, scope) {
+    try {
+      return await inspect(client, scope)
+    } catch (error) {
+      return { ok: false, reason: error instanceof Blocked ? error.reason : "unverifiable" }
+    }
+  }
+  const same = (a, b) => a.ok && b?.ok && a.projectID === b.projectID && a.directory === b.directory &&
+    a.ids.join("\n") === b.ids.join("\n") && a.roots.join("\n") === b.roots.join("\n")
+  // saveHide() must resolve true only once visibility is saved.
+  async function execute(client, scope, snapshot, saveHide) {
+    let check = await preview(client, scope)
+    if (!check.ok) return { status: "aborted", reason: check.reason }
+    if (!snapshot?.ok || !snapshot.total || !same(check, snapshot)) return { status: "aborted", reason: "changed" }
+    if (await saveHide() !== true) return { status: "hideFailed" }
+    check = await preview(client, scope)
+    if (!same(check, snapshot)) return { status: "hiddenOnly", reason: check.ok ? "changed" : check.reason }
+    let failed = false
+    for (const sessionID of snapshot.roots) {
+      try {
+        await client.session.remove({ sessionID })
+      } catch {
+        failed = true
+        break
+      }
+    }
+    let remaining
+    try {
+      const present = new Set((await all(client, { project: snapshot.projectID })).map(s => s?.id))
+      remaining = snapshot.ids.filter(id => present.has(id)).length
+    } catch {
+      return { status: "unknown" }
+    }
+    const deleted = snapshot.total - remaining
+    return { status: failed || remaining ? "partial" : "deleted", deleted, remaining }
+  }
+  return { preview, execute }
+}
+
+const reasons = {
+  remote: "cleanupUnavailable", global: "cleanupUnavailable", worktree: "cleanupUnavailable",
+  ambiguous: "cleanupUnavailable", unsupported: "cleanupUnavailable",
+  active: "cleanupActive", current: "cleanupActive", changed: "cleanupChanged",
+}
+function reasonKey(reason) {
+  return reasons[reason] || "cleanupUnverified"
+}
+
+module.exports = { createCleanup, reasonKey }
+
+return module.exports
+})()
+const cleanup = createCleanup(normalize)
 
 function locale(ctx) {
   return language(ctx.locale?.locale())
@@ -225,7 +640,7 @@ async function projects(ctx, observed, manage) {
     return sources.flatMap(source => source.status === "fulfilled" ? source.value : [])
       .filter(p => p.canonical)
       .map(p => ({ server, directory: p.canonical, name: p.name, origin: ref.name, global: p.id === "global",
-        active: p.time?.active || 0, archived: !!p.time?.archived }))
+        id: p.id, sandboxes: p.sandboxes || [], active: p.time?.active || 0, archived: !!p.time?.archived }))
   }))
   const rows = new Map()
   for (const result of lists) {
@@ -233,6 +648,8 @@ async function projects(ctx, observed, manage) {
     for (const row of result.value) {
       const id = key(row.server, row.directory)
       const old = rows.get(id)
+      // Two project IDs for one folder: never guess which sessions belong where.
+      if (old && old.id !== row.id) old.ambiguous = row.ambiguous = true
       if (!old || (old.archived !== row.archived ? old.archived : old.active < row.active)) rows.set(id, row)
     }
   }
@@ -266,21 +683,24 @@ function hidden(ctx) {
 // Only normalized local paths cross the main-process boundary. A server URL or
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
+const result = Schema.Struct({ paths, error: Schema.String })
 const preferences = Ipc.define({
   id: "opencode-tidy.preferences",
   methods: {
-    initialize: { input: paths, output: paths },
-    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: paths },
+    initialize: { input: paths, output: result },
+    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: result },
+    recover: { input: paths, output: result },
   },
-  events: { changed: paths },
+  events: { changed: result },
 })
 
 function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
   let stopped = false
   let pending = Promise.resolve()
+  filter.undo = createUndo()
   function update(local, remove = [], restore = []) {
-    if (stopped) return
+    if (stopped) return false
     const saved = hidden(ctx)
     if (local) {
       for (const id of saved) if (localPaths([id]).length) saved.delete(id)
@@ -292,38 +712,64 @@ function syncPreferences(ctx, filter) {
     if (saved.size !== before.size || [...saved].some(id => !before.has(id))) {
       ctx.stores.hidden.set([...saved])
     }
+    filter.undo.observe(saved)
     queueMicrotask(() => {
       if (stopped) return
       filter.refresh()
       filter.renderManager?.()
     })
+    return true
   }
-  function error() {
-    if (!stopped) ctx.toast?.show({ title: copy(ctx).saveError, variant: "error" })
+  function error(reason) {
+    if (stopped) return
+    const text = copy(ctx)
+    if (reason === "damaged") filter.damaged = true
+    const title = text[reason] || text.saveError
+    if (filter.warning !== title) ctx.toast?.show({ title, variant: "error" })
+    filter.warning = title
+    filter.renderManager?.()
   }
   let ready = false
+  function receive(response, remove, restore) {
+    if (stopped) return
+    ready = true
+    if (response.error) return error(response.error)
+    filter.warning = undefined
+    filter.damaged = false
+    update(response.paths, remove, restore)
+    return true
+  }
   const unsubscribe = bridge && bridge.on("changed", local => {
-    if (ready) update(local)
+    if (ready) receive(local)
   })
   if (bridge) {
     const initial = localPaths(hidden(ctx))
     pending = (async () => {
-      const current = await bridge.initialize(initial)
-      ready = true
-      update(current)
+      receive(await bridge.initialize(initial))
     })().catch(error)
+    filter.recover = () => {
+      pending = pending.then(async () => {
+        if (!stopped && filter.damaged && receive(await bridge.recover([]))) {
+          ctx.toast?.show({title:copy(ctx).recovered,variant:"success"})
+        }
+      }).catch(error)
+      return pending
+    }
   }
+  // Resolves true only when the selection was actually saved.
   filter.save = (remove, restore) => {
-    if (!bridge) return update(null, remove, restore)
+    if (!bridge) return Promise.resolve(update(null, remove, restore))
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
-      const local = delta.remove.length || delta.restore.length ? await bridge.change(delta) : null
-      update(local, remove, restore)
+      if (stopped) return false
+      if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
+      return update(null, remove, restore)
     }).catch(error)
-    return pending
+    return pending.then(saved => saved === true)
   }
   return () => {
     stopped = true
+    filter.undo.invalidate()
     if (typeof unsubscribe === "function") unsubscribe()
   }
 }
@@ -610,19 +1056,132 @@ function manager(ctx, rows, filter) {
   apply.type = "submit"
   apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
   const clear = button(text.clear, () => {
+    if (executing) return
     selected.clear()
+    // Like any selection change, clearing drops a pending confirmation.
+    if (busy) {
+      attempt++
+      return dismiss()
+    }
     render()
   })
-  footer.append(clear, apply)
-  form.append(search, list, footer)
+  const undo = button(text.undo, () => {
+    const keys = filter.undo.keys()
+    if (!keys.length) return
+    filter.save([], keys).then(saved => {
+      if (saved) filter.undo.invalidate()
+      render()
+    })
+  })
+  footer.append(undo, clear, apply)
+  const notice = node("div")
+  const recover = button(text.recover, () => filter.recover())
+  // Opt-in session cleanup. A labelled checkbox role keeps it out of the project
+  // checklist; it starts unchecked and resets whenever the selection changes.
+  const toggle = button("", () => setCleanup(toggle.getAttribute("aria-checked") !== "true"))
+  toggle.setAttribute("role", "checkbox")
+  toggle.style.cssText += ";background:transparent;border:0;padding:0;text-align:start"
+  const cleanupNote = node("small", "", "display:block;font-size:12px;opacity:.8")
+  const cleanupRow = node("div", "", "display:grid;gap:2px")
+  cleanupRow.append(toggle, cleanupNote)
+  const panel = node("div", "", "display:grid;gap:8px;padding:10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px")
+  const panelText = node("p", "", "margin:0;white-space:pre-line;overflow-wrap:anywhere")
+  const panelActions = node("div", "", bar + ";justify-content:flex-end")
+  const panelConfirm = button("")
+  panelActions.append(button(text.cancel, () => {
+    if (executing) return
+    attempt++
+    dismiss()
+  }), panelConfirm)
+  panel.append(panelText, panelActions)
+  panel.hidden = true
+  form.append(notice, recover, search, list, cleanupRow, panel, footer)
   const selected = new Set()
+  let busy = false, executing = false, attempt = 0
+  function setCleanup(on) {
+    toggle.setAttribute("aria-checked", String(on))
+    toggle.textContent = `${on ? "☑" : "☐"} ${text.cleanupOption}`
+  }
+  function cleanupTarget() {
+    if (selected.size !== 1) return null
+    const id = [...selected][0]
+    const row = rows.find(r => r.key === id)
+    const client = ctx.servers.get(row?.server)?.client
+    if (!row || row.server !== "sidecar" || row.global || !row.id || row.ambiguous || row.sandboxes?.length ||
+      typeof client?.session?.remove !== "function" || typeof ctx.sessions?.list !== "function") return null
+    return { row, client }
+  }
   function count() {
     apply.textContent = `${text.remove} (${selected.size})`
-    apply.disabled = selected.size === 0
-    clear.hidden = apply.disabled
+    apply.disabled = selected.size === 0 || busy
+    clear.hidden = selected.size === 0
     apply.style.opacity = apply.disabled ? "0.55" : "1"
+    const target = cleanupTarget()
+    toggle.disabled = !target || busy
+    if (!target) setCleanup(false)
+    cleanupNote.textContent = selected.size && !target ? text.cleanupUnavailable : ""
+  }
+  function dismiss() {
+    panel.hidden = true
+    panelConfirm.onclick = null
+    busy = false
+    setCleanup(false)
+    render()
+  }
+  async function hideKeys(requested) {
+    const before = [...hidden(ctx)]
+    const pending = filter.save(requested, [])
+    render()
+    const saved = await pending
+    if (saved) filter.undo.record(before, [...hidden(ctx)], requested)
+    render()
+    return saved
+  }
+  function report(result) {
+    const title = {
+      deleted: () => format(text.cleanupDone, { count: result.deleted }),
+      partial: () => format(text.cleanupPartial, result),
+      unknown: () => text.cleanupUnknown,
+      hiddenOnly: () => text.cleanupHiddenOnly,
+      aborted: () => text[reasonKey(result.reason)],
+    }[result.status]?.()
+    if (title) ctx.toast?.show({ title, variant: result.status === "deleted" ? "success" : "error" })
+  }
+  async function confirmCleanup(target, requested) {
+    busy = true
+    count()
+    const mine = ++attempt
+    const { row, client } = target
+    const scope = {
+      local: true, projectID: row.id, directory: row.directory, sandboxes: row.sandboxes, ambiguous: false,
+      protected: () => [...ctx.sessions.list(), ctx.sessions.current?.()].filter(Boolean).map(s => s.id),
+    }
+    const snapshot = await cleanup.preview(client, scope)
+    if (!form.isConnected || mine !== attempt) return
+    const ready = snapshot.ok && snapshot.total > 0
+    panelText.textContent = ready
+      ? format(text.cleanupConfirm, { count: snapshot.total, path: row.directory })
+      : `${snapshot.ok ? text.cleanupNone : text[reasonKey(snapshot.reason)]}\n${row.directory}`
+    panelConfirm.textContent = ready ? format(text.cleanupButton, { count: snapshot.total }) : text.remove
+    panel.hidden = false
+    panelConfirm.onclick = async () => {
+      // One confirmation runs once, however often it is clicked.
+      panelConfirm.onclick = null
+      executing = true
+      try {
+        if (ready) report(await cleanup.execute(client, scope, snapshot, () => hideKeys(requested)))
+        else await hideKeys(requested)
+      } finally {
+        executing = false
+        dismiss()
+      }
+    }
   }
   function render() {
+    notice.hidden = !filter.warning
+    notice.textContent = filter.warning || ""
+    recover.hidden = !filter.damaged
+    undo.hidden = !filter.undo?.keys().length
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
@@ -636,6 +1195,12 @@ function manager(ctx, rows, filter) {
       box.onchange = () => {
         if (box.checked) selected.add(row.key)
         else selected.delete(row.key)
+        setCleanup(false)
+        // A pending confirmation belongs to the previous selection: drop it.
+        if (busy && !executing) {
+          attempt++
+          return dismiss()
+        }
         count()
       }
       const name = node("span", row.title, "overflow-wrap:anywhere;min-width:0")
@@ -663,10 +1228,13 @@ function manager(ctx, rows, filter) {
   }
   form.onsubmit = e => {
     e.preventDefault()
-    if (!selected.size) return
-    filter.save([...selected], [])
-    render()
+    if (!selected.size || busy) return
+    const requested = [...selected]
+    const target = toggle.getAttribute("aria-checked") === "true" && cleanupTarget()
+    if (target) confirmCleanup(target, requested)
+    else hideKeys(requested)
   }
+  setCleanup(false)
   filter.renderManager = () => {
     if (form.isConnected) render()
     else filter.renderManager = undefined
@@ -685,11 +1253,30 @@ exports.default = Plugin.define({
   stores: { hidden: Store.global(paths, []) },
   main(ctx) {
     const prefs = createPreferences()
-    const provider = ctx.provide(preferences, { initialize: prefs.initialize, change: prefs.change })
-    return prefs.watch(() => {
-      try { provider.emit("changed", prefs.read()) }
-      catch { ctx.log.write("warn", "OpenCode Tidy: unreadable preferences") }
+    let active = true
+    async function run(operation, recovery = false) {
+      try {
+        const paths = await prefs.retry(() => {
+          if (!active) throw new Error("Unloaded")
+          return operation()
+        })
+        return {paths, error:""}
+      } catch (error) {
+        const reason = error.code === "EEXIST" ? "locked" : recovery ? "recoveryError" :
+          error instanceof SyntaxError ? "damaged" : "saveError"
+        return {paths:[], error:reason}
+      }
+    }
+    const provider = ctx.provide(preferences, {
+      initialize: seed => run(() => prefs.initialize(seed)),
+      change: delta => run(() => prefs.change(delta)),
+      recover: () => run(prefs.recover, true),
     })
+    const stop = prefs.watch(async () => {
+      const current = await run(prefs.read)
+      if (active) provider.emit("changed", current)
+    })
+    return () => { active = false; stop() }
   },
   setup(ctx) {
     const filter = nativeFilter(ctx)
@@ -704,7 +1291,7 @@ exports.default = Plugin.define({
         const text = copy(ctx)
         content.textContent = text.loading
         projects(ctx, filter.observed, true).then(rows => {
-          if (rows.length) content.replaceChildren(manager(ctx, rows, filter))
+          if (rows.length || filter.recover) content.replaceChildren(manager(ctx, rows, filter))
           else content.textContent = text.empty
         }).catch(() => {
           content.textContent = text.error
