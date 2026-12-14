@@ -2,9 +2,12 @@ import { realpathSync } from "node:fs"
 import core from "./core.cjs"
 import locales from "./i18n.cjs"
 import preferences from "./preferences.cjs"
+import sessions from "./cleanup.cjs"
 
 const { normalize, createUndo } = core
-const { messages, language } = locales
+const { messages, language, format } = locales
+const { reasonKey } = sessions
+const cleanup = sessions.createCleanup(normalize)
 
 export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
   const env = process.env
@@ -67,6 +70,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
       update(saved)
       if (remove) undo.record(before, saved, [path])
       toast.show({ variant: "success", message: remove ? `${copy.removed} · /undo-hide` : copy.restored })
+      return true
     } catch (error) {
       failure(error)
     }
@@ -97,14 +101,37 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
       toast.show({variant:"success",message:copy.recovered})
     } catch (error) { failure(error, copy.recoveryError) }
   }
+  // Sessions a deletion would interrupt or leave open on screen.
+  function openSessions() {
+    const ids = []
+    const route = ctx.ui.router.current()
+    if (route?.type === "session") ids.push(route.sessionID)
+    const panel = ctx.ui.panel?.current?.()
+    if (panel?.sessionID) ids.push(panel.sessionID)
+    if (ctx.ui.tabs?.enabled?.()) for (const tab of ctx.ui.tabs.list()) ids.push(tab.sessionID)
+    return ids
+  }
+  let busy = false
   async function manage() {
+    if (busy) return
+    busy = true
+    try {
+      return await chooseAndHide()
+    } finally {
+      busy = false
+    }
+  }
+  async function chooseAndHide() {
     let rows
+    const projects = new Map(), ambiguous = new Set()
     try {
       const unique = new Map()
       for (const row of await ctx.client.project.list()) {
         if (!row.canonical || row.id === "global") continue
         const path = normalize(row.canonical)
+        if (projects.has(path) && projects.get(path).id !== row.id) ambiguous.add(path)
         if (removed.has(path) || unique.has(path)) continue
+        projects.set(path, row)
         unique.set(path, {
           title: row.name || row.canonical.split(/[\\/]/).filter(Boolean).pop() || row.canonical,
           description: row.canonical,
@@ -121,7 +148,51 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
       search: (query, items) => items.filter(item =>
         `${item.title} ${item.value}`.toLowerCase().includes(query.trim().toLowerCase())),
     })
-    if (directory && await dialog.confirm({ title: copy.remove, message: directory })) return change(directory, true)
+    if (!directory) return
+    const row = projects.get(normalize(directory))
+    const scope = {
+      local: true, projectID: row?.id, directory, sandboxes: row?.sandboxes || [],
+      ambiguous: !row || ambiguous.has(normalize(directory)),
+      protected: typeof ctx.ui.router?.current === "function" ? openSessions : undefined,
+    }
+    const staticBlock = !scope.projectID || scope.sandboxes.length || scope.ambiguous
+    // Keeping conversations is the default; deletion is never remembered.
+    const choice = await dialog.select({
+      title: copy.remove, current: "keep",
+      options: [
+        { title: copy.keepSessions, value: "keep", description: directory },
+        { title: copy.cleanupOption, value: "delete", disabled: !!staticBlock,
+          description: staticBlock ? copy.cleanupUnavailable : copy.cleanupTitle },
+      ],
+    })
+    if (!choice) return
+    const hide = async message => {
+      if (await dialog.confirm({ title: copy.remove, message })) return change(directory, true)
+    }
+    if (choice !== "delete") return hide(directory)
+    const snapshot = await cleanup.preview(ctx.client, scope)
+    if (!running) return
+    if (!snapshot.ok || !snapshot.total) {
+      const reason = snapshot.ok ? copy.cleanupNone : copy[reasonKey(snapshot.reason)]
+      return hide(`${reason}\n\n${directory}`)
+    }
+    const confirmed = await dialog.confirm({
+      title: copy.cleanupTitle,
+      message: format(copy.cleanupConfirm, { count: snapshot.total, path: directory }),
+      label: { confirm: format(copy.cleanupButton, { count: snapshot.total }), cancel: copy.cancel },
+    })
+    if (!confirmed || !running) return
+    report(await cleanup.execute(ctx.client, scope, snapshot, () => change(directory, true)))
+  }
+  function report(result) {
+    if (!running) return
+    if (result.status === "deleted") {
+      return toast.show({ variant: "success", message: format(copy.cleanupDone, { count: result.deleted }) })
+    }
+    if (result.status === "partial") return warn(format(copy.cleanupPartial, result))
+    if (result.status === "unknown") return warn(copy.cleanupUnknown)
+    if (result.status === "hiddenOnly") return warn(copy.cleanupHiddenOnly)
+    if (result.status === "aborted") return warn(copy[reasonKey(result.reason)])
   }
   async function restore() {
     const path = await dialog.prompt({ title: copy.restore, placeholder: copy.path, value: ctx.location?.directory })

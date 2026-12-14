@@ -6,11 +6,13 @@ import { join } from "node:path"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
+import cleanupModule from "./src/cleanup.cjs"
 import terminal, { setupTerminal } from "./tui.mjs"
 
 const { key } = core
 const { messages, language } = locales
 const { createPreferences } = preferences
+const createCleanup = (...args) => cleanupModule.createCleanup(...args)
 
 function state(t) {
   const dir = mkdtempSync(join(tmpdir(), "tidy-test-"))
@@ -292,6 +294,205 @@ test("terminal undo restores only its own last successful hide", async () => {
   stop()
   await commands["tidy.undo"]()
   assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+})
+
+const session = (id, directory, parentID, archived) => ({
+  id, projectID: "p1", ...(parentID ? {parentID} : {}), location: {directory},
+  time: {created: 1, updated: 1, ...(archived ? {archived: 2} : {})},
+})
+const demoSessions = () => [
+  session("a", "/work/demo"), session("a1", "/work/demo", "a", true), session("a2", "/work/demo", "a1"),
+  session("b", "/work/demo/", undefined, true), session("c", "/work/other"),
+  {...session("d", "/work/demo"), projectID: "p2"},
+]
+function fakeClient(sessions = demoSessions(), {active = {}, pageSize = 2, repeat = false, failOn} = {}) {
+  const fake = {store: sessions.map(s => ({...s})), deleted: [], removals: 0}
+  fake.client = {session: {
+    async list(input = {}) {
+      const rows = fake.store.filter(s => (input.project === undefined || s.projectID === input.project) &&
+        (input.parentID === undefined || s.parentID === input.parentID))
+      const start = input.cursor ? Number(input.cursor) : 0
+      const more = start + pageSize < rows.length
+      return {data: rows.slice(start, start + pageSize), cursor: {next: more ? String(repeat ? pageSize : start + pageSize) : undefined}}
+    },
+    async active() { return active },
+    async remove({sessionID}) {
+      fake.removals++
+      if (sessionID === failOn) throw new Error("server")
+      const gone = new Set([sessionID])
+      for (let grew = true; grew;) {
+        grew = false
+        for (const s of fake.store) if (s.parentID && gone.has(s.parentID) && !gone.has(s.id)) { gone.add(s.id); grew = true }
+      }
+      fake.store = fake.store.filter(s => !gone.has(s.id))
+      fake.deleted.push(...gone)
+    },
+  }}
+  return fake
+}
+const demoScope = (extra = {}) => ({local: true, projectID: "p1", directory: "/work/demo", sandboxes: [], protected: () => [], ...extra})
+const cleanup = createCleanup(core.normalize)
+
+test("cleanup previews paginated archived descendants and deletes exactly that cascade after hiding", async () => {
+  const fake = fakeClient()
+  const snapshot = await cleanup.preview(fake.client, demoScope())
+  assert.deepEqual(snapshot.ids, ["a","a1","a2","b"])
+  assert.deepEqual(snapshot.roots, ["a","b"])
+  assert.equal(snapshot.total, 4)
+  const order = []
+  const result = await cleanup.execute(fake.client, demoScope(), snapshot, async () => { order.push("hide"); return true })
+  assert.deepEqual(order, ["hide"])
+  assert.deepEqual(result, {status: "deleted", deleted: 4, remaining: 0})
+  assert.deepEqual(fake.deleted.sort(), ["a","a1","a2","b"])
+  assert.deepEqual(fake.store.map(s => s.id), ["c","d"])
+  assert.deepEqual(await cleanup.preview(fakeClient().client, demoScope({directory: "/work/empty"})),
+    {ok: true, projectID: "p1", directory: "/work/empty", roots: [], ids: [], total: 0})
+})
+
+test("cleanup fails closed and deletes nothing when scope or status cannot be verified", async () => {
+  const valid = await cleanup.preview(fakeClient().client, demoScope())
+  const cases = [
+    ["incomplete", fakeClient(demoSessions(), {repeat: true}), demoScope()],
+    ["crossScope", fakeClient([...demoSessions(), session("x", "/work/other", "a")]), demoScope()],
+    ["crossScope", fakeClient([...demoSessions(), session("y", "/work/demo", "c")]), demoScope()],
+    ["active", fakeClient(demoSessions(), {active: {a2: {type: "running"}}}), demoScope()],
+    ["current", fakeClient(), demoScope({protected: () => ["a1"]})],
+    ["global", fakeClient(), demoScope({projectID: "global"})],
+    ["remote", fakeClient(), demoScope({local: false})],
+    ["worktree", fakeClient(), demoScope({sandboxes: ["/work/demo-tree"]})],
+    ["ambiguous", fakeClient(), demoScope({ambiguous: true})],
+    ["unverifiable", fakeClient(demoSessions(), {active: null}), demoScope()],
+    ["unsupported", {client: {session: {list: async () => ({data: [], cursor: {}})}}, deleted: []}, demoScope()],
+    ["unsupported", fakeClient(), demoScope({protected: undefined})],
+  ]
+  for (const [reason, fake, scope] of cases) {
+    assert.deepEqual(await cleanup.preview(fake.client, scope), {ok: false, reason}, reason)
+    let hides = 0
+    const result = await cleanup.execute(fake.client, scope, valid, async () => ++hides > 0)
+    assert.equal(result.status, "aborted")
+    assert.equal(hides, 0)
+    assert.deepEqual(fake.deleted, [])
+  }
+})
+
+test("cleanup aborts on changes, never deletes after a failed hide and reconciles partial failures", async () => {
+  const changed = fakeClient()
+  const snapshot = await cleanup.preview(changed.client, demoScope())
+  changed.store.push(session("new", "/work/demo"))
+  let hides = 0
+  assert.deepEqual(await cleanup.execute(changed.client, demoScope(), snapshot, async () => ++hides > 0),
+    {status: "aborted", reason: "changed"})
+  assert.equal(hides, 0)
+  assert.deepEqual(changed.deleted, [])
+
+  const late = fakeClient()
+  const result = await cleanup.execute(late.client, demoScope(), snapshot, async () => {
+    late.store.push(session("late", "/work/demo"))
+    return true
+  })
+  assert.deepEqual(result, {status: "hiddenOnly", reason: "changed"})
+  assert.deepEqual(late.deleted, [])
+
+  const failedHide = fakeClient()
+  assert.deepEqual(await cleanup.execute(failedHide.client, demoScope(), snapshot, async () => false), {status: "hideFailed"})
+  assert.deepEqual(failedHide.deleted, [])
+
+  const partial = fakeClient(demoSessions(), {failOn: "b"})
+  assert.deepEqual(await cleanup.execute(partial.client, demoScope(), snapshot, async () => true),
+    {status: "partial", deleted: 3, remaining: 1})
+  assert.equal(partial.removals, 2)
+  assert.deepEqual(partial.deleted.sort(), ["a","a1","a2"])
+})
+
+function cleanupTerminal(prefs, fake, choices = {}) {
+  const rows = [{id: "p1", canonical: "/work/demo", sandboxes: []}, {id: "p3", canonical: "/work/tree", sandboxes: ["/work/tree-2"]}]
+  const project = {list: () => rows}
+  const seen = {confirms: [], selects: [], toasts: []}
+  const commands = {}
+  const ctx = {
+    options: {language: "en"}, data: {project},
+    client: {project: {list: async () => rows}, session: fake.client.session},
+    keymap: {layer: factory => { for (const cmd of factory().commands) commands[cmd.id] = cmd.run }},
+    ui: {
+      router: {current: () => ({type: "home"})},
+      dialog: {
+        async select(input) {
+          seen.selects.push(input)
+          if (input.title === messages.en.title) return choices.project || input.options[0].value
+          return choices.cleanup === undefined ? input.current : choices.cleanup
+        },
+        async confirm(input) { seen.confirms.push(input); return (choices.confirm || [true]).shift() ?? true },
+      },
+      toast: {show: toast => seen.toasts.push(toast)},
+    },
+  }
+  return {stop: setupTerminal(ctx, prefs), commands, seen, project}
+}
+
+test("terminal keeps conversations by default and deletes only after a second confirmation", async () => {
+  const keep = fakeClient(), keepPrefs = memoryPrefs()
+  const kept = cleanupTerminal(keepPrefs, keep)
+  await kept.commands["tidy.manage"]()
+  assert.equal(kept.seen.selects[1].current, "keep")
+  assert.deepEqual(keepPrefs.read(), ["/work/demo"])
+  assert.deepEqual(keep.deleted, [])
+  kept.stop()
+
+  const cancelled = fakeClient(), cancelPrefs = memoryPrefs()
+  let writes = 0
+  const change = cancelPrefs.change
+  cancelPrefs.change = function (delta) { writes++; return change.call(this, delta) }
+  const cancel = cleanupTerminal(cancelPrefs, cancelled, {cleanup: "delete", confirm: [false]})
+  await cancel.commands["tidy.manage"]()
+  assert.equal(writes, 0)
+  assert.deepEqual(cancelled.deleted, [])
+  assert.match(cancel.seen.confirms[0].message, /Sessions to delete, including subsessions: 4/)
+  assert.match(cancel.seen.confirms[0].message, /\/work\/demo/)
+  assert.match(cancel.seen.confirms[0].message, /Undo only restores visibility/)
+  cancel.stop()
+
+  const removed = fakeClient(), prefs = memoryPrefs()
+  const run = cleanupTerminal(prefs, removed, {cleanup: "delete"})
+  await Promise.all([run.commands["tidy.manage"](), run.commands["tidy.manage"]()])
+  assert.deepEqual(prefs.read(), ["/work/demo"])
+  assert.deepEqual(removed.deleted.sort(), ["a","a1","a2","b"])
+  assert.equal(removed.removals, 2)
+  assert.ok(run.seen.toasts.some(t => t.message === "Sessions deleted: 4."))
+  await run.commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), [])
+  assert.deepEqual(removed.store.map(s => s.id), ["c","d"])
+  run.stop()
+})
+
+test("terminal explains unavailable or empty cleanup and still offers a normal hide", async () => {
+  const empty = fakeClient([]), emptyPrefs = memoryPrefs()
+  const none = cleanupTerminal(emptyPrefs, empty, {cleanup: "delete"})
+  await none.commands["tidy.manage"]()
+  assert.match(none.seen.confirms[0].message, new RegExp(messages.en.cleanupNone))
+  assert.deepEqual(emptyPrefs.read(), ["/work/demo"])
+  none.stop()
+
+  const unsupported = {client: {session: {}}, deleted: []}, unsupportedPrefs = memoryPrefs()
+  const blocked = cleanupTerminal(unsupportedPrefs, unsupported, {cleanup: "delete", confirm: [false]})
+  await blocked.commands["tidy.manage"]()
+  assert.match(blocked.seen.confirms[0].message, /one local project at a time/)
+  assert.deepEqual(unsupportedPrefs.read(), [])
+  blocked.stop()
+
+  const tree = fakeClient(), treePrefs = memoryPrefs()
+  const worktree = cleanupTerminal(treePrefs, tree, {project: "/work/tree"})
+  await worktree.commands["tidy.manage"]()
+  const option = worktree.seen.selects[1].options.find(o => o.value === "delete")
+  assert.equal(option.disabled, true)
+  assert.equal(option.description, messages.en.cleanupUnavailable)
+  worktree.stop()
+
+  const failing = fakeClient(), failingPrefs = memoryPrefs()
+  failingPrefs.fail = true
+  const failed = cleanupTerminal(failingPrefs, failing, {cleanup: "delete"})
+  await failed.commands["tidy.manage"]()
+  assert.deepEqual(failing.deleted, [])
+  failed.stop()
 })
 
 test("attached or explicitly configured servers never enter local setup", t => {

@@ -157,6 +157,84 @@ test("Desktop undo restores only the last successful hide and expires on conflic
   app.stop()
 })
 
+test("Desktop cleanup is opt-in, resets with the selection, confirms separately and deletes once", async () => {
+  const time = {created: 1, updated: 1}
+  let store = [
+    {id: "s1", projectID: "pa", location: {directory: "C:\\a\\demo"}, time},
+    {id: "s2", projectID: "pa", parentID: "s1", location: {directory: "C:/a/demo"}, time: {...time, archived: 2}},
+  ]
+  let removals = 0
+  const deleted = []
+  const session = {
+    async list(input) {
+      return {data: store.filter(s => (input.project === undefined || s.projectID === input.project) &&
+        (input.parentID === undefined || s.parentID === input.parentID)), cursor: {}}
+    },
+    async active() { return {} },
+    async remove({sessionID}) {
+      removals++
+      const gone = store.filter(s => s.id === sessionID || s.parentID === sessionID).map(s => s.id)
+      store = store.filter(s => !gone.includes(s.id))
+      deleted.push(...gone)
+    },
+  }
+  const { app, commands, state, document } = windowFor([], "en")
+  const toasts = []
+  app.toast = {show: t => toasts.push(t)}
+  app.sessions = {list: () => [], current: () => undefined}
+  app.servers.get = id => ({name: id, client: {session, project: {list: async () => [
+    {id: "pa", canonical: "C:\\a\\demo", sandboxes: [], time: {active: 2}},
+    ...(id === "sidecar" ? [{id: "pb", canonical: "C:\\b\\demo", sandboxes: [], time: {active: 1}}] : []),
+  ]}}})
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
+  await commands.manage()
+  const toggle = () => document.querySelector('[role="checkbox"]')
+  const pick = (path, server) => [...document.querySelectorAll("label")]
+    .find(l => l.textContent.includes(path) && l.textContent.includes(server)).querySelector("input")
+  const buttonText = text => [...document.querySelectorAll("button")].find(b => b.textContent === text && !b.hidden)
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  assert.equal(toggle().disabled, true)
+  pick("C:\\a\\demo", "remote").click()
+  assert.equal(toggle().disabled, true)
+  assert.match(document.body.textContent, /one local project at a time/)
+  pick("C:\\a\\demo", "remote").click()
+  pick("C:\\a\\demo", "sidecar").click()
+  assert.equal(toggle().disabled, false)
+  toggle().click()
+  assert.equal(toggle().getAttribute("aria-checked"), "true")
+  pick("C:\\b\\demo", "sidecar").click()
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  assert.equal(toggle().disabled, true)
+  pick("C:\\b\\demo", "sidecar").click()
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  toggle().click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  assert.match(document.body.textContent, /Sessions to delete, including subsessions: 2/)
+  assert.match(document.body.textContent, /C:\\a\\demo/)
+  buttonText("Cancel").click()
+  await settle()
+  assert.deepEqual(state.value, [])
+  assert.deepEqual(deleted, [])
+  assert.equal(toggle().getAttribute("aria-checked"), "false")
+  toggle().click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  const confirm = buttonText("Delete permanently (2)")
+  confirm.click()
+  confirm.click()
+  await settle()
+  assert.deepEqual(deleted.sort(), ["s1","s2"])
+  assert.equal(removals, 1)
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar","c:/a/demo"])])
+  assert.ok(toasts.some(t => t.title === "Sessions deleted: 2."))
+  buttonText("Undo last hide").click()
+  await settle()
+  assert.deepEqual(state.value, [])
+  assert.deepEqual(store, [])
+  app.stop()
+})
+
 test("missing shared file cannot clear the Desktop selection before initialization", async () => {
   const local = JSON.stringify(["sidecar","c:/a/demo"])
   let resolve

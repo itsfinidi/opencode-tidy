@@ -1,9 +1,11 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths, createUndo } = require("./core.cjs")
-const { messages, language } = require("./i18n.cjs")
+const { key, localPaths, createUndo, normalize } = require("./core.cjs")
+const { messages, language, format } = require("./i18n.cjs")
 const { createPreferences } = require("./preferences.cjs")
+const { createCleanup, reasonKey } = require("./cleanup.cjs")
+const cleanup = createCleanup(normalize)
 
 function locale(ctx) {
   return language(ctx.locale?.locale())
@@ -23,7 +25,7 @@ async function projects(ctx, observed, manage) {
     return sources.flatMap(source => source.status === "fulfilled" ? source.value : [])
       .filter(p => p.canonical)
       .map(p => ({ server, directory: p.canonical, name: p.name, origin: ref.name, global: p.id === "global",
-        active: p.time?.active || 0, archived: !!p.time?.archived }))
+        id: p.id, sandboxes: p.sandboxes || [], active: p.time?.active || 0, archived: !!p.time?.archived }))
   }))
   const rows = new Map()
   for (const result of lists) {
@@ -31,6 +33,8 @@ async function projects(ctx, observed, manage) {
     for (const row of result.value) {
       const id = key(row.server, row.directory)
       const old = rows.get(id)
+      // Two project IDs for one folder: never guess which sessions belong where.
+      if (old && old.id !== row.id) old.ambiguous = row.ambiguous = true
       if (!old || (old.archived !== row.archived ? old.archived : old.active < row.active)) rows.set(id, row)
     }
   }
@@ -451,13 +455,96 @@ function manager(ctx, rows, filter) {
   footer.append(undo, clear, apply)
   const notice = node("div")
   const recover = button(text.recover, () => filter.recover())
-  form.append(notice, recover, search, list, footer)
+  // Opt-in session cleanup. A labelled checkbox role keeps it out of the project
+  // checklist; it starts unchecked and resets whenever the selection changes.
+  const toggle = button("", () => setCleanup(toggle.getAttribute("aria-checked") !== "true"))
+  toggle.setAttribute("role", "checkbox")
+  toggle.style.cssText += ";background:transparent;border:0;padding:0;text-align:start"
+  const cleanupNote = node("small", "", "display:block;font-size:12px;opacity:.8")
+  const cleanupRow = node("div", "", "display:grid;gap:2px")
+  cleanupRow.append(toggle, cleanupNote)
+  const panel = node("div", "", "display:grid;gap:8px;padding:10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px")
+  const panelText = node("p", "", "margin:0;white-space:pre-line;overflow-wrap:anywhere")
+  const panelActions = node("div", "", bar + ";justify-content:flex-end")
+  const panelConfirm = button("")
+  panelActions.append(button(text.cancel, () => dismiss()), panelConfirm)
+  panel.append(panelText, panelActions)
+  panel.hidden = true
+  form.append(notice, recover, search, list, cleanupRow, panel, footer)
   const selected = new Set()
+  let busy = false
+  function setCleanup(on) {
+    toggle.setAttribute("aria-checked", String(on))
+    toggle.textContent = `${on ? "☑" : "☐"} ${text.cleanupOption}`
+  }
+  function cleanupTarget() {
+    if (selected.size !== 1) return null
+    const id = [...selected][0]
+    const row = rows.find(r => r.key === id)
+    const client = ctx.servers.get(row?.server)?.client
+    if (!row || row.server !== "sidecar" || row.global || !row.id || row.ambiguous || row.sandboxes?.length ||
+      typeof client?.session?.remove !== "function" || typeof ctx.sessions?.list !== "function") return null
+    return { row, client }
+  }
   function count() {
     apply.textContent = `${text.remove} (${selected.size})`
-    apply.disabled = selected.size === 0
-    clear.hidden = apply.disabled
+    apply.disabled = selected.size === 0 || busy
+    clear.hidden = selected.size === 0
     apply.style.opacity = apply.disabled ? "0.55" : "1"
+    const target = cleanupTarget()
+    toggle.disabled = !target || busy
+    if (!target) setCleanup(false)
+    cleanupNote.textContent = selected.size && !target ? text.cleanupUnavailable : ""
+  }
+  function dismiss() {
+    panel.hidden = true
+    panelConfirm.onclick = null
+    busy = false
+    setCleanup(false)
+    render()
+  }
+  async function hideKeys(requested) {
+    const before = [...hidden(ctx)]
+    const pending = filter.save(requested, [])
+    render()
+    const saved = await pending
+    if (saved) filter.undo.record(before, [...hidden(ctx)], requested)
+    render()
+    return saved
+  }
+  function report(result) {
+    const title = {
+      deleted: () => format(text.cleanupDone, { count: result.deleted }),
+      partial: () => format(text.cleanupPartial, result),
+      unknown: () => text.cleanupUnknown,
+      hiddenOnly: () => text.cleanupHiddenOnly,
+      aborted: () => text[reasonKey(result.reason)],
+    }[result.status]?.()
+    if (title) ctx.toast?.show({ title, variant: result.status === "deleted" ? "success" : "error" })
+  }
+  async function confirmCleanup(target, requested) {
+    busy = true
+    count()
+    const { row, client } = target
+    const scope = {
+      local: true, projectID: row.id, directory: row.directory, sandboxes: row.sandboxes, ambiguous: false,
+      protected: () => [...ctx.sessions.list(), ctx.sessions.current?.()].filter(Boolean).map(s => s.id),
+    }
+    const snapshot = await cleanup.preview(client, scope)
+    if (!form.isConnected) return
+    const ready = snapshot.ok && snapshot.total > 0
+    panelText.textContent = ready
+      ? format(text.cleanupConfirm, { count: snapshot.total, path: row.directory })
+      : `${snapshot.ok ? text.cleanupNone : text[reasonKey(snapshot.reason)]}\n${row.directory}`
+    panelConfirm.textContent = ready ? format(text.cleanupButton, { count: snapshot.total }) : text.remove
+    panel.hidden = false
+    panelConfirm.onclick = async () => {
+      // One confirmation runs once, however often it is clicked.
+      panelConfirm.onclick = null
+      if (ready) report(await cleanup.execute(client, scope, snapshot, () => hideKeys(requested)))
+      else await hideKeys(requested)
+      dismiss()
+    }
   }
   function render() {
     notice.hidden = !filter.warning
@@ -477,6 +564,7 @@ function manager(ctx, rows, filter) {
       box.onchange = () => {
         if (box.checked) selected.add(row.key)
         else selected.delete(row.key)
+        setCleanup(false)
         count()
       }
       const name = node("span", row.title, "overflow-wrap:anywhere;min-width:0")
@@ -504,14 +592,13 @@ function manager(ctx, rows, filter) {
   }
   form.onsubmit = e => {
     e.preventDefault()
-    if (!selected.size) return
-    const before = [...hidden(ctx)], requested = [...selected]
-    filter.save(requested, []).then(saved => {
-      if (saved) filter.undo.record(before, [...hidden(ctx)], requested)
-      render()
-    })
-    render()
+    if (!selected.size || busy) return
+    const requested = [...selected]
+    const target = toggle.getAttribute("aria-checked") === "true" && cleanupTarget()
+    if (target) confirmCleanup(target, requested)
+    else hideKeys(requested)
   }
+  setCleanup(false)
   filter.renderManager = () => {
     if (form.isConnected) render()
     else filter.renderManager = undefined
