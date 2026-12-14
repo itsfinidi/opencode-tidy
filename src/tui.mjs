@@ -3,7 +3,7 @@ import core from "./core.cjs"
 import locales from "./i18n.cjs"
 import preferences from "./preferences.cjs"
 
-const { normalize } = core
+const { normalize, createUndo } = core
 const { messages, language } = locales
 
 export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
@@ -16,6 +16,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
   let running = true
   let removed = new Set()
   let warning
+  const undo = createUndo()
   function failure(error, fallback = copy.saveError) {
     const message = error.code === "EEXIST" ? copy.locked : error instanceof SyntaxError && fallback === copy.saveError ? copy.damaged : fallback
     if (warning !== message) warn(message)
@@ -23,6 +24,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
   }
   function update(paths) {
     removed = new Set(paths)
+    undo.observe(paths)
     warning = undefined
   }
   function refresh() {
@@ -55,13 +57,33 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
         }
         if (!saved.includes(path)) return warn(copy.unknown)
       }
+      let before = []
       const saved = await prefs.retry(() => {
         if (!running || project.list !== filtered) throw new Error("Inactive filter")
+        before = prefs.read()
         return prefs.change({ remove: remove ? [path] : [], restore: remove ? [] : [path] })
       })
       if (!running) return
       update(saved)
-      toast.show({ variant: "success", message: remove ? copy.removed : copy.restored })
+      if (remove) undo.record(before, saved, [path])
+      toast.show({ variant: "success", message: remove ? `${copy.removed} · /undo-hide` : copy.restored })
+    } catch (error) {
+      failure(error)
+    }
+  }
+  async function undoHide() {
+    if (!running) return
+    const keys = undo.keys()
+    if (!keys.length) return warn(copy.nothingToUndo)
+    try {
+      const saved = await prefs.retry(() => {
+        if (!running || project.list !== filtered) throw new Error("Inactive filter")
+        return prefs.change({ remove: [], restore: keys })
+      })
+      if (!running) return
+      update(saved)
+      undo.invalidate()
+      toast.show({ variant: "success", message: copy.undone })
     } catch (error) {
       failure(error)
     }
@@ -110,12 +132,14 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     commands: [
       { id: "tidy.manage", palette: true, title: copy.title, slash: { name: "manage-projects" }, run: manage },
       { id: "tidy.restore", palette: true, title: copy.restore, slash: { name: "restore-project" }, run: restore },
+      { id: "tidy.undo", palette: true, title: copy.undo, slash: { name: "undo-hide" }, run: undoHide },
       { id: "tidy.recover", palette: true, title: copy.recover, slash: { name: "recover-tidy" }, run: recover },
     ],
   })
   function stop() {
     if (!running) return
     running = false
+    undo.invalidate()
     unwatch?.()
     if (project.list === filtered) Reflect.set(project, "list", original)
   }

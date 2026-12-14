@@ -2,7 +2,7 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths } = (() => {
+const { key, localPaths, createUndo } = (() => {
 const module = { exports: {} }
 "use strict"
 
@@ -29,7 +29,25 @@ function localPaths(keys) {
   return paths
 }
 
-module.exports = { key, normalize, localPaths }
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, localPaths, createUndo }
 
 return module.exports
 })()
@@ -43,6 +61,7 @@ const en = {
   damaged: "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
   recover: "Restore Tidy preferences from backup", recovered: "Tidy preferences restored.",
   recoveryError: "Recovery failed. Check projects.json and its .bak backup.",
+  undo: "Undo last hide", undone: "Last hide undone. The project is visible again.", nothingToUndo: "Nothing to undo.",
   title: "Manage projects", search: "Search by name, path or server", clear: "Clear selection",
   remove: "Remove from list", restore: "Restore project by path", archived: "Archived",
   loading: "Loading projects…", empty: "No projects to show.", noMatch: "No matches",
@@ -58,6 +77,7 @@ const es = {
   damaged: "Preferencias de Tidy dañadas. Usa Gestionar proyectos o /recover-tidy para restaurar la copia anterior y conservar el archivo dañado.",
   recover: "Restaurar preferencias de Tidy desde la copia", recovered: "Preferencias de Tidy restauradas.",
   recoveryError: "Error de recuperación. Revisa projects.json y su copia .bak.",
+  undo: "Deshacer última ocultación", undone: "Ocultación deshecha. El proyecto vuelve a estar visible.", nothingToUndo: "No hay nada que deshacer.",
   title: "Gestionar proyectos", search: "Buscar por nombre, ruta o servidor", clear: "Limpiar selección",
   remove: "Quitar de la lista", restore: "Recuperar proyecto por ruta", archived: "Archivado",
   loading: "Cargando proyectos…", empty: "No hay proyectos que mostrar.", noMatch: "Sin coincidencias",
@@ -73,6 +93,7 @@ const fr = {
   damaged: "Préférences Tidy endommagées. Utilisez Gérer les projets ou /recover-tidy pour restaurer la sauvegarde précédente et conserver le fichier endommagé.",
   recover: "Restaurer les préférences Tidy depuis la sauvegarde", recovered: "Préférences Tidy restaurées.",
   recoveryError: "Échec de la restauration. Vérifiez projects.json et sa sauvegarde .bak.",
+  undo: "Annuler le dernier masquage", undone: "Masquage annulé. Le projet est de nouveau visible.", nothingToUndo: "Rien à annuler.",
   title: "Gérer les projets", search: "Rechercher par nom, chemin ou serveur", clear: "Effacer la sélection",
   remove: "Retirer de la liste", restore: "Rétablir un projet par son chemin", archived: "Archivé",
   loading: "Chargement des projets…", empty: "Aucun projet à afficher.", noMatch: "Aucun résultat",
@@ -88,6 +109,7 @@ const de = {
   damaged: "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
   recover: "Tidy-Einstellungen aus Sicherung wiederherstellen", recovered: "Tidy-Einstellungen wiederhergestellt.",
   recoveryError: "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
+  undo: "Letztes Ausblenden rückgängig machen", undone: "Ausblenden rückgängig gemacht. Das Projekt ist wieder sichtbar.", nothingToUndo: "Nichts rückgängig zu machen.",
   title: "Projekte verwalten", search: "Nach Name, Pfad oder Server suchen", clear: "Auswahl aufheben",
   remove: "Aus Liste entfernen", restore: "Projekt über Pfad wiederherstellen", archived: "Archiviert",
   loading: "Projekte werden geladen…", empty: "Keine Projekte vorhanden.", noMatch: "Keine Treffer",
@@ -103,6 +125,7 @@ const it = {
   damaged: "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
   recover: "Ripristina le preferenze di Tidy dal backup", recovered: "Preferenze di Tidy ripristinate.",
   recoveryError: "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
+  undo: "Annulla l’ultimo occultamento", undone: "Occultamento annullato. Il progetto è di nuovo visibile.", nothingToUndo: "Niente da annullare.",
   title: "Gestisci progetti", search: "Cerca per nome, percorso o server", clear: "Annulla selezione",
   remove: "Rimuovi dall’elenco", restore: "Ripristina progetto dal percorso", archived: "Archiviato",
   loading: "Caricamento progetti…", empty: "Nessun progetto da mostrare.", noMatch: "Nessun risultato",
@@ -118,6 +141,7 @@ const pt = {
   damaged: "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
   recover: "Restaurar preferências do Tidy a partir da cópia", recovered: "Preferências do Tidy restauradas.",
   recoveryError: "Falha na recuperação. Verifique projects.json e a cópia .bak.",
+  undo: "Desfazer a última ocultação", undone: "Ocultação desfeita. O projeto voltou a estar visível.", nothingToUndo: "Não há nada para desfazer.",
   title: "Gerir projetos", search: "Pesquisar por nome, caminho ou servidor", clear: "Limpar seleção",
   remove: "Remover da lista", restore: "Restaurar projeto pelo caminho", archived: "Arquivado",
   loading: "A carregar projetos…", empty: "Não há projetos a apresentar.", noMatch: "Sem resultados",
@@ -143,6 +167,7 @@ const zh = {
   damaged: "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
   recover: "从备份恢复 Tidy 偏好设置", recovered: "已恢复 Tidy 偏好设置。",
   recoveryError: "恢复失败。请检查 projects.json 及其 .bak 备份。",
+  undo: "撤销上次隐藏", undone: "已撤销隐藏，项目重新可见。", nothingToUndo: "没有可撤销的操作。",
   title: "管理项目", search: "按名称、路径或服务器搜索", clear: "清除选择",
   remove: "从列表中移除", restore: "按路径恢复项目", archived: "已归档",
   loading: "正在加载项目…", empty: "暂无项目。", noMatch: "未找到匹配项",
@@ -158,6 +183,7 @@ const ja = {
   damaged: "Tidy の設定が破損しています。「プロジェクトを管理」または /recover-tidy で破損ファイルを保持し、前回のバックアップを復元できます。",
   recover: "バックアップから Tidy の設定を復元", recovered: "Tidy の設定を復元しました。",
   recoveryError: "復元できません。projects.json と .bak バックアップを確認してください。",
+  undo: "直前の非表示を取り消す", undone: "非表示を取り消しました。プロジェクトが再び表示されます。", nothingToUndo: "取り消す操作はありません。",
   title: "プロジェクトの管理", search: "名前、パス、サーバーで検索", clear: "選択を解除",
   remove: "一覧から削除", restore: "パスでプロジェクトを復元", archived: "アーカイブ済み",
   loading: "プロジェクトを読み込み中…", empty: "表示するプロジェクトはありません。", noMatch: "該当なし",
@@ -173,6 +199,7 @@ const ko = {
   damaged: "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
   recover: "백업에서 Tidy 설정 복원", recovered: "Tidy 설정을 복원했습니다.",
   recoveryError: "복원 실패. projects.json과 .bak 백업을 확인하세요.",
+  undo: "마지막 숨기기 실행 취소", undone: "숨기기를 취소했습니다. 프로젝트가 다시 표시됩니다.", nothingToUndo: "실행 취소할 작업이 없습니다.",
   title: "프로젝트 관리", search: "이름, 경로 또는 서버로 검색", clear: "선택 해제",
   remove: "목록에서 제거", restore: "경로로 프로젝트 복원", archived: "보관됨",
   loading: "프로젝트 불러오는 중…", empty: "표시할 프로젝트가 없습니다.", noMatch: "검색 결과 없음",
@@ -375,8 +402,9 @@ function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
   let stopped = false
   let pending = Promise.resolve()
+  filter.undo = createUndo()
   function update(local, remove = [], restore = []) {
-    if (stopped) return
+    if (stopped) return false
     const saved = hidden(ctx)
     if (local) {
       for (const id of saved) if (localPaths([id]).length) saved.delete(id)
@@ -388,11 +416,13 @@ function syncPreferences(ctx, filter) {
     if (saved.size !== before.size || [...saved].some(id => !before.has(id))) {
       ctx.stores.hidden.set([...saved])
     }
+    filter.undo.observe(saved)
     queueMicrotask(() => {
       if (stopped) return
       filter.refresh()
       filter.renderManager?.()
     })
+    return true
   }
   function error(reason) {
     if (stopped) return
@@ -430,19 +460,20 @@ function syncPreferences(ctx, filter) {
       return pending
     }
   }
+  // Resolves true only when the selection was actually saved.
   filter.save = (remove, restore) => {
-    if (!bridge) return update(null, remove, restore)
+    if (!bridge) return Promise.resolve(update(null, remove, restore))
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
-      if (stopped) return
+      if (stopped) return false
       if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
-      update(null, remove, restore)
-      return true
+      return update(null, remove, restore)
     }).catch(error)
-    return pending
+    return pending.then(saved => saved === true)
   }
   return () => {
     stopped = true
+    filter.undo.invalidate()
     if (typeof unsubscribe === "function") unsubscribe()
   }
 }
@@ -732,7 +763,15 @@ function manager(ctx, rows, filter) {
     selected.clear()
     render()
   })
-  footer.append(clear, apply)
+  const undo = button(text.undo, () => {
+    const keys = filter.undo.keys()
+    if (!keys.length) return
+    filter.save([], keys).then(saved => {
+      if (saved) filter.undo.invalidate()
+      render()
+    })
+  })
+  footer.append(undo, clear, apply)
   const notice = node("div")
   const recover = button(text.recover, () => filter.recover())
   form.append(notice, recover, search, list, footer)
@@ -747,6 +786,7 @@ function manager(ctx, rows, filter) {
     notice.hidden = !filter.warning
     notice.textContent = filter.warning || ""
     recover.hidden = !filter.damaged
+    undo.hidden = !filter.undo?.keys().length
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
@@ -788,7 +828,11 @@ function manager(ctx, rows, filter) {
   form.onsubmit = e => {
     e.preventDefault()
     if (!selected.size) return
-    filter.save([...selected], [])
+    const before = [...hidden(ctx)], requested = [...selected]
+    filter.save(requested, []).then(saved => {
+      if (saved) filter.undo.record(before, [...hidden(ctx)], requested)
+      render()
+    })
     render()
   }
   filter.renderManager = () => {

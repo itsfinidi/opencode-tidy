@@ -226,6 +226,74 @@ test("terminal explicitly confirms recovery before replacing damaged preferences
   assert.deepEqual(project.list(),[])
 })
 
+test("undo keeps only newly hidden keys and external restores invalidate it", () => {
+  const undo = core.createUndo()
+  undo.record(["/a"], ["/a","/b"], ["/a","/b"])
+  assert.deepEqual(undo.keys(), ["/b"])
+  undo.observe(["/a","/b","/c"])
+  assert.deepEqual(undo.keys(), ["/b"])
+  undo.observe(["/a"])
+  assert.deepEqual(undo.keys(), [])
+  undo.observe(["/a","/b"])
+  assert.deepEqual(undo.keys(), [])
+  undo.record([], ["/x"], ["/x","/missing"])
+  assert.deepEqual(undo.keys(), ["/x"])
+  undo.record(["/x"], ["/x"], ["/x"])
+  assert.deepEqual(undo.keys(), [])
+  undo.record([], ["/y"], ["/y"])
+  undo.invalidate()
+  assert.deepEqual(undo.keys(), [])
+})
+
+function memoryPrefs(initial = []) {
+  let paths = [...initial], notify
+  return {
+    fail: false,
+    read: () => [...paths],
+    change({remove, restore}) {
+      if (this.fail) throw new Error("disk")
+      const next = new Set(paths)
+      for (const p of remove) next.add(p)
+      for (const p of restore) next.delete(p)
+      paths = [...next]
+      return [...paths]
+    },
+    retry: async operation => operation(),
+    watch(fn) { notify = fn; return () => { notify = null } },
+    external(next) { paths = [...next]; notify?.() },
+  }
+}
+
+test("terminal undo restores only its own last successful hide", async () => {
+  const rows = ["/work/a","/work/b"].map(canonical => ({canonical}))
+  const project = {list:() => rows}
+  const {ctx, commands, warnings} = simulation(project)
+  const prefs = memoryPrefs(["/work/a"])
+  const stop = setupTerminal(ctx, prefs)
+  await commands["tidy.manage"]()
+  assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a"])
+  assert.deepEqual(project.list(), [rows[1]])
+  await commands["tidy.undo"]()
+  assert.equal(warnings.at(-1), messages.en.nothingToUndo)
+  prefs.fail = true
+  await commands["tidy.manage"]()
+  prefs.fail = false
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a"])
+  await commands["tidy.manage"]()
+  prefs.external(["/work/a"])
+  prefs.external(["/work/a","/work/b"])
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+  prefs.external(["/work/a"])
+  await commands["tidy.manage"]()
+  stop()
+  await commands["tidy.undo"]()
+  assert.deepEqual(prefs.read(), ["/work/a","/work/b"])
+})
+
 test("attached or explicitly configured servers never enter local setup", t => {
   const original = process.argv
   t.after(()=>{process.argv = original})

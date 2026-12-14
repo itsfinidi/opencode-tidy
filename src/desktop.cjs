@@ -1,7 +1,7 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths } = require("./core.cjs")
+const { key, localPaths, createUndo } = require("./core.cjs")
 const { messages, language } = require("./i18n.cjs")
 const { createPreferences } = require("./preferences.cjs")
 
@@ -79,8 +79,9 @@ function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
   let stopped = false
   let pending = Promise.resolve()
+  filter.undo = createUndo()
   function update(local, remove = [], restore = []) {
-    if (stopped) return
+    if (stopped) return false
     const saved = hidden(ctx)
     if (local) {
       for (const id of saved) if (localPaths([id]).length) saved.delete(id)
@@ -92,11 +93,13 @@ function syncPreferences(ctx, filter) {
     if (saved.size !== before.size || [...saved].some(id => !before.has(id))) {
       ctx.stores.hidden.set([...saved])
     }
+    filter.undo.observe(saved)
     queueMicrotask(() => {
       if (stopped) return
       filter.refresh()
       filter.renderManager?.()
     })
+    return true
   }
   function error(reason) {
     if (stopped) return
@@ -134,19 +137,20 @@ function syncPreferences(ctx, filter) {
       return pending
     }
   }
+  // Resolves true only when the selection was actually saved.
   filter.save = (remove, restore) => {
-    if (!bridge) return update(null, remove, restore)
+    if (!bridge) return Promise.resolve(update(null, remove, restore))
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
-      if (stopped) return
+      if (stopped) return false
       if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
-      update(null, remove, restore)
-      return true
+      return update(null, remove, restore)
     }).catch(error)
-    return pending
+    return pending.then(saved => saved === true)
   }
   return () => {
     stopped = true
+    filter.undo.invalidate()
     if (typeof unsubscribe === "function") unsubscribe()
   }
 }
@@ -436,7 +440,15 @@ function manager(ctx, rows, filter) {
     selected.clear()
     render()
   })
-  footer.append(clear, apply)
+  const undo = button(text.undo, () => {
+    const keys = filter.undo.keys()
+    if (!keys.length) return
+    filter.save([], keys).then(saved => {
+      if (saved) filter.undo.invalidate()
+      render()
+    })
+  })
+  footer.append(undo, clear, apply)
   const notice = node("div")
   const recover = button(text.recover, () => filter.recover())
   form.append(notice, recover, search, list, footer)
@@ -451,6 +463,7 @@ function manager(ctx, rows, filter) {
     notice.hidden = !filter.warning
     notice.textContent = filter.warning || ""
     recover.hidden = !filter.damaged
+    undo.hidden = !filter.undo?.keys().length
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
@@ -492,7 +505,11 @@ function manager(ctx, rows, filter) {
   form.onsubmit = e => {
     e.preventDefault()
     if (!selected.size) return
-    filter.save([...selected], [])
+    const before = [...hidden(ctx)], requested = [...selected]
+    filter.save(requested, []).then(saved => {
+      if (saved) filter.undo.record(before, [...hidden(ctx)], requested)
+      render()
+    })
     render()
   }
   filter.renderManager = () => {

@@ -109,6 +109,54 @@ test("Desktop shows lock guidance and offers explicit recovery for damaged prefe
   app.stop()
 })
 
+test("Desktop undo restores only the last successful hide and expires on conflicts", async () => {
+  const paths = new Set(["c:/b/demo"])
+  let notify, fail = false
+  const bridge = {
+    on(name, fn) { notify = fn; return () => { notify = null } },
+    async initialize() { return {paths:[...paths],error:""} },
+    async change({remove, restore}) {
+      if (fail) return {paths:[],error:"saveError"}
+      for (const p of remove) paths.add(p)
+      for (const p of restore) paths.delete(p)
+      return {paths:[...paths],error:""}
+    },
+  }
+  const { app, commands, state, document } = windowFor([], "en", bridge)
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  const undoButton = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Undo last hide")
+  const undoAvailable = () => !!undoButton() && !undoButton().hidden
+  const hideAll = async () => {
+    for (const box of document.querySelectorAll("input[type=checkbox]")) box.click()
+    document.querySelector("button[type=submit]").click()
+    await tick()
+  }
+  await commands.manage()
+  assert.equal(undoAvailable(), false)
+  await hideAll()
+  assert.equal(state.value.length, 3)
+  assert.equal(undoAvailable(), true)
+  undoButton().click()
+  await tick()
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar","c:/b/demo"])])
+  assert.deepEqual([...paths], ["c:/b/demo"])
+  assert.equal(undoAvailable(), false)
+  fail = true
+  await hideAll()
+  assert.equal(undoAvailable(), false)
+  fail = false
+  document.querySelector("button[type=submit]").click()
+  await tick()
+  assert.equal(undoAvailable(), true)
+  paths.delete("c:/a/demo")
+  notify({paths:[...paths],error:""})
+  paths.add("c:/a/demo")
+  notify({paths:[...paths],error:""})
+  await tick()
+  assert.equal(undoAvailable(), false)
+  app.stop()
+})
+
 test("missing shared file cannot clear the Desktop selection before initialization", async () => {
   const local = JSON.stringify(["sidecar","c:/a/demo"])
   let resolve
