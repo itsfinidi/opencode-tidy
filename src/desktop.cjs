@@ -467,12 +467,16 @@ function manager(ctx, rows, filter) {
   const panelText = node("p", "", "margin:0;white-space:pre-line;overflow-wrap:anywhere")
   const panelActions = node("div", "", bar + ";justify-content:flex-end")
   const panelConfirm = button("")
-  panelActions.append(button(text.cancel, () => dismiss()), panelConfirm)
+  panelActions.append(button(text.cancel, () => {
+    if (executing) return
+    attempt++
+    dismiss()
+  }), panelConfirm)
   panel.append(panelText, panelActions)
   panel.hidden = true
   form.append(notice, recover, search, list, cleanupRow, panel, footer)
   const selected = new Set()
-  let busy = false
+  let busy = false, executing = false, attempt = 0
   function setCleanup(on) {
     toggle.setAttribute("aria-checked", String(on))
     toggle.textContent = `${on ? "☑" : "☐"} ${text.cleanupOption}`
@@ -525,13 +529,14 @@ function manager(ctx, rows, filter) {
   async function confirmCleanup(target, requested) {
     busy = true
     count()
+    const mine = ++attempt
     const { row, client } = target
     const scope = {
       local: true, projectID: row.id, directory: row.directory, sandboxes: row.sandboxes, ambiguous: false,
       protected: () => [...ctx.sessions.list(), ctx.sessions.current?.()].filter(Boolean).map(s => s.id),
     }
     const snapshot = await cleanup.preview(client, scope)
-    if (!form.isConnected) return
+    if (!form.isConnected || mine !== attempt) return
     const ready = snapshot.ok && snapshot.total > 0
     panelText.textContent = ready
       ? format(text.cleanupConfirm, { count: snapshot.total, path: row.directory })
@@ -541,9 +546,14 @@ function manager(ctx, rows, filter) {
     panelConfirm.onclick = async () => {
       // One confirmation runs once, however often it is clicked.
       panelConfirm.onclick = null
-      if (ready) report(await cleanup.execute(client, scope, snapshot, () => hideKeys(requested)))
-      else await hideKeys(requested)
-      dismiss()
+      executing = true
+      try {
+        if (ready) report(await cleanup.execute(client, scope, snapshot, () => hideKeys(requested)))
+        else await hideKeys(requested)
+      } finally {
+        executing = false
+        dismiss()
+      }
     }
   }
   function render() {
@@ -565,6 +575,11 @@ function manager(ctx, rows, filter) {
         if (box.checked) selected.add(row.key)
         else selected.delete(row.key)
         setCleanup(false)
+        // A pending confirmation belongs to the previous selection: drop it.
+        if (busy && !executing) {
+          attempt++
+          return dismiss()
+        }
         count()
       }
       const name = node("span", row.title, "overflow-wrap:anywhere;min-width:0")
