@@ -26,9 +26,9 @@
 
 Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle OpenCode-Plugin filtert die Startseite, die Projektauswahl neuer Sitzungen, Einstellungen → Projekte und das lokale Terminal. Sitzungen bleiben durchsuchbar. Ausblenden ist **kein Zugriffsschutz**. Das Löschen der Sitzungen eines Projekts ist ein eigener, optionaler Schritt und standardmäßig aus.
 
-![Projektverwaltung mit einem ausgewählten Beispielordner](docs/screenshots/en.png)
+![Projektverwaltung: sandbox ausgewählt, endgültiges Löschen der Sitzungen deaktiviert](docs/screenshots/en.png)
 
-*Projektverwaltung mit einem ausgewählten Beispielordner*
+*Wenn du `sandbox` mit dieser Auswahl aus der Liste entfernst, bleiben Dateien und Chats erhalten.*
 
 ## Installation · v0.2.0
 

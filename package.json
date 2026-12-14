@@ -1,7 +1,7 @@
 {
   "name": "opencode-tidy",
   "version": "0.2.0",
-  "description": "OpenCode Tidy — trim project lists without deleting files or conversations",
+  "description": "OpenCode Tidy — hide projects without touching files. Conversations stay unless you choose to delete them.",
   "license": "MIT",
   "private": true,
   "exports": {

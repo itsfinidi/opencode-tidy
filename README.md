@@ -26,9 +26,9 @@
 
 Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. Sessions stay searchable. Hiding a project does **not** restrict access. Deleting a project's sessions is a separate, optional step, off by default.
 
-![Manage projects with one sample folder selected](docs/screenshots/en.png)
+![Manage projects: sandbox selected, permanent session deletion unchecked](docs/screenshots/en.png)
 
-*Manage projects with one sample folder selected*
+*With these settings, removing `sandbox` from the list keeps its files and conversations.*
 
 ## Install · v0.2.0
 

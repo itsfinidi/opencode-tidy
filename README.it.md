@@ -26,9 +26,9 @@
 
 Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non ufficiale per OpenCode filtra la schermata iniziale, la scelta del progetto nelle nuove sessioni, Impostazioni → Progetti e il terminale locale. Le sessioni restano ricercabili. Nascondere un progetto **non limita l’accesso**. Eliminare le sessioni di un progetto è un passaggio separato, facoltativo e disattivato per impostazione predefinita.
 
-![Gestione progetti con una cartella di esempio selezionata](docs/screenshots/en.png)
+![Gestione progetti: sandbox selezionato, casella per eliminare definitivamente le sessioni non selezionata](docs/screenshots/en.png)
 
-*Gestione progetti con una cartella di esempio selezionata*
+*Con queste impostazioni, se rimuovi `sandbox` dalla lista, i file e le conversazioni restano disponibili.*
 
 ## Installazione · v0.2.0
 
