@@ -93,6 +93,13 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     }
   }
   async function recover() {
+    // Only offer recovery for a file that is actually damaged.
+    try {
+      update(prefs.read())
+      return toast.show({ variant: "info", message: copy.notDamaged })
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) return failure(error, copy.recoveryError)
+    }
     if (!await dialog.confirm({ title: copy.recover, message: copy.damaged })) return
     try {
       const saved = await prefs.retry(() => running && prefs.recover())

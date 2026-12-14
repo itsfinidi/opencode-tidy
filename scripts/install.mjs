@@ -116,10 +116,19 @@ function tidyEntry(entry, configDir) {
     return null
   }
   if (!path) return null
+  // A readable package.json decides. Fall back to the folder name only for an
+  // old copy that is no longer on disk, so other plugins are never replaced.
+  let manifest
   try {
-    if (JSON.parse(readFileSync(join(path, "package.json"), "utf8")).name === "opencode-tidy") return { entry, path }
-  } catch {}
-  return /^opencode-tidy(?:[-_.@]|$)/i.test(basename(path)) ? { entry, path } : null
+    manifest = readFileSync(join(path, "package.json"), "utf8")
+  } catch {
+    return /^opencode-tidy(?:[-_.@]|$)/i.test(basename(path)) ? { entry, path } : null
+  }
+  try {
+    return JSON.parse(manifest).name === "opencode-tidy" ? { entry, path } : null
+  } catch {
+    return null
+  }
 }
 
 function edit(text, configDir, pluginDir) {
@@ -149,7 +158,8 @@ function edit(text, configDir, pluginDir) {
   if (copies.length === 1) {
     return { action: "replace", previous: copies[0].value, text: splice(text, copies[0].start, copies[0].end, literal) }
   }
-  if (!array.items.length) return { action: "update", text: splice(text, array.start + 1, array.end - 1, literal) }
+  // Insert right after "[" so comments inside an empty list survive.
+  if (!array.items.length) return { action: "update", text: splice(text, array.start + 1, array.start + 1, literal) }
   const last = array.items.at(-1)
   const close = array.end - 1
   const closeLine = text.lastIndexOf("\n", close - 1) + 1

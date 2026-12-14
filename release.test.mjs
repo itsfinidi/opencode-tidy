@@ -566,6 +566,37 @@ test("installer creates a missing config, replaces one older copy and refuses am
   assert.deepEqual(JSON.parse(readFileSync(join(fresh, "cli.json"), "utf8")).plugins, [plugin])
 })
 
+test("installer keeps other plugins named like Tidy and comments inside an empty list", t => {
+  const {root, config, plugin} = installFixture(t)
+  const other = join(root, "opencode-tidy-extras")
+  mkdirSync(other)
+  writeFileSync(join(other, "package.json"), JSON.stringify({name: "opencode-tidy-extras"}))
+  writeFileSync(join(config, "cli.json"), JSON.stringify({plugins: [other]}))
+  writeFileSync(join(config, "opencode.json"), '{"plugins": [ /* keep me */ ]}')
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(plan.changes.map(c => c.action), ["update", "update"])
+  applyInstall(plan)
+  assert.deepEqual(JSON.parse(readFileSync(join(config, "cli.json"), "utf8")).plugins, [other, plugin])
+  assert.match(readFileSync(join(config, "opencode.json"), "utf8"), /\/\* keep me \*\//)
+  assert.deepEqual(parseJsonc(readFileSync(join(config, "opencode.json"), "utf8")).plugins, [plugin])
+})
+
+test("terminal recovery on healthy preferences says so instead of claiming damage", async () => {
+  const project = {list: () => []}
+  const {ctx, commands, warnings} = simulation(project)
+  const infos = [], confirms = []
+  ctx.ui.toast.show = toast => (toast.variant === "warning" ? warnings : infos).push(toast.message)
+  ctx.ui.dialog.confirm = async input => { confirms.push(input); return true }
+  let recovered = 0
+  const stop = setupTerminal(ctx, {...memoryPrefs(["/work/a"]), recover: () => { recovered++; return [] }})
+  await commands["tidy.recover"]()
+  assert.deepEqual(confirms, [])
+  assert.equal(recovered, 0)
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(infos, [messages.en.notDamaged])
+  stop()
+})
+
 test("installer rolls back the first config when the second write fails and rejects stale previews", t => {
   const {config, plugin} = installFixture(t)
   const first = join(config, "opencode.json"), second = join(config, "cli.json")

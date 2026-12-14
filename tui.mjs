@@ -63,6 +63,7 @@ const en = {
   damaged: "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
   recover: "Restore Tidy preferences from backup", recovered: "Tidy preferences restored.",
   recoveryError: "Recovery failed. Check projects.json and its .bak backup.",
+  notDamaged: "Tidy preferences are fine. Nothing to recover.",
   undo: "Undo last hide", undone: "Last hide undone. The project is visible again.", nothingToUndo: "Nothing to undo.",
   cancel: "Cancel",
   cleanupOption: "Also delete this project's sessions permanently",
@@ -94,6 +95,7 @@ const es = {
   damaged: "Preferencias de Tidy dañadas. Usa Gestionar proyectos o /recover-tidy para restaurar la copia anterior y conservar el archivo dañado.",
   recover: "Restaurar preferencias de Tidy desde la copia", recovered: "Preferencias de Tidy restauradas.",
   recoveryError: "Error de recuperación. Revisa projects.json y su copia .bak.",
+  notDamaged: "Las preferencias de Tidy están bien. No hay nada que recuperar.",
   undo: "Deshacer última ocultación", undone: "Ocultación deshecha. El proyecto vuelve a estar visible.", nothingToUndo: "No hay nada que deshacer.",
   cancel: "Cancelar",
   cleanupOption: "Eliminar también las sesiones de este proyecto de forma permanente",
@@ -125,6 +127,7 @@ const fr = {
   damaged: "Préférences Tidy endommagées. Utilisez Gérer les projets ou /recover-tidy pour restaurer la sauvegarde précédente et conserver le fichier endommagé.",
   recover: "Restaurer les préférences Tidy depuis la sauvegarde", recovered: "Préférences Tidy restaurées.",
   recoveryError: "Échec de la restauration. Vérifiez projects.json et sa sauvegarde .bak.",
+  notDamaged: "Les préférences Tidy sont intactes. Rien à restaurer.",
   undo: "Annuler le dernier masquage", undone: "Masquage annulé. Le projet est de nouveau visible.", nothingToUndo: "Rien à annuler.",
   cancel: "Annuler",
   cleanupOption: "Supprimer aussi définitivement les sessions de ce projet",
@@ -156,6 +159,7 @@ const de = {
   damaged: "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
   recover: "Tidy-Einstellungen aus Sicherung wiederherstellen", recovered: "Tidy-Einstellungen wiederhergestellt.",
   recoveryError: "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
+  notDamaged: "Die Tidy-Einstellungen sind in Ordnung. Nichts wiederherzustellen.",
   undo: "Letztes Ausblenden rückgängig machen", undone: "Ausblenden rückgängig gemacht. Das Projekt ist wieder sichtbar.", nothingToUndo: "Nichts rückgängig zu machen.",
   cancel: "Abbrechen",
   cleanupOption: "Auch die Sitzungen dieses Projekts endgültig löschen",
@@ -187,6 +191,7 @@ const it = {
   damaged: "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
   recover: "Ripristina le preferenze di Tidy dal backup", recovered: "Preferenze di Tidy ripristinate.",
   recoveryError: "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
+  notDamaged: "Le preferenze di Tidy sono integre. Niente da ripristinare.",
   undo: "Annulla l’ultimo occultamento", undone: "Occultamento annullato. Il progetto è di nuovo visibile.", nothingToUndo: "Niente da annullare.",
   cancel: "Annulla",
   cleanupOption: "Elimina definitivamente anche le sessioni di questo progetto",
@@ -218,6 +223,7 @@ const pt = {
   damaged: "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
   recover: "Restaurar preferências do Tidy a partir da cópia", recovered: "Preferências do Tidy restauradas.",
   recoveryError: "Falha na recuperação. Verifique projects.json e a cópia .bak.",
+  notDamaged: "As preferências do Tidy estão em ordem. Não há nada a recuperar.",
   undo: "Desfazer a última ocultação", undone: "Ocultação desfeita. O projeto voltou a estar visível.", nothingToUndo: "Não há nada para desfazer.",
   cancel: "Cancelar",
   cleanupOption: "Eliminar também, de forma permanente, as sessões deste projeto",
@@ -263,6 +269,7 @@ const zh = {
   damaged: "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
   recover: "从备份恢复 Tidy 偏好设置", recovered: "已恢复 Tidy 偏好设置。",
   recoveryError: "恢复失败。请检查 projects.json 及其 .bak 备份。",
+  notDamaged: "Tidy 偏好设置正常，无需恢复。",
   undo: "撤销上次隐藏", undone: "已撤销隐藏，项目重新可见。", nothingToUndo: "没有可撤销的操作。",
   cancel: "取消",
   cleanupOption: "同时永久删除此项目的会话",
@@ -294,6 +301,7 @@ const ja = {
   damaged: "Tidy の設定が破損しています。「プロジェクトを管理」または /recover-tidy で破損ファイルを保持し、前回のバックアップを復元できます。",
   recover: "バックアップから Tidy の設定を復元", recovered: "Tidy の設定を復元しました。",
   recoveryError: "復元できません。projects.json と .bak バックアップを確認してください。",
+  notDamaged: "Tidy の設定は正常です。復元の必要はありません。",
   undo: "直前の非表示を取り消す", undone: "非表示を取り消しました。プロジェクトが再び表示されます。", nothingToUndo: "取り消す操作はありません。",
   cancel: "キャンセル",
   cleanupOption: "このプロジェクトのセッションも完全に削除する",
@@ -325,6 +333,7 @@ const ko = {
   damaged: "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
   recover: "백업에서 Tidy 설정 복원", recovered: "Tidy 설정을 복원했습니다.",
   recoveryError: "복원 실패. projects.json과 .bak 백업을 확인하세요.",
+  notDamaged: "Tidy 설정에 문제가 없습니다. 복원할 내용이 없습니다.",
   undo: "마지막 숨기기 실행 취소", undone: "숨기기를 취소했습니다. 프로젝트가 다시 표시됩니다.", nothingToUndo: "실행 취소할 작업이 없습니다.",
   cancel: "취소",
   cleanupOption: "이 프로젝트의 세션도 영구 삭제",
@@ -695,6 +704,13 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     }
   }
   async function recover() {
+    // Only offer recovery for a file that is actually damaged.
+    try {
+      update(prefs.read())
+      return toast.show({ variant: "info", message: copy.notDamaged })
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) return failure(error, copy.recoveryError)
+    }
     if (!await dialog.confirm({ title: copy.recover, message: copy.damaged })) return
     try {
       const saved = await prefs.retry(() => running && prefs.recover())

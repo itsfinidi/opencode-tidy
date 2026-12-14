@@ -441,7 +441,13 @@ function manager(ctx, rows, filter) {
   apply.type = "submit"
   apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
   const clear = button(text.clear, () => {
+    if (executing) return
     selected.clear()
+    // Like any selection change, clearing drops a pending confirmation.
+    if (busy) {
+      attempt++
+      return dismiss()
+    }
     render()
   })
   const undo = button(text.undo, () => {
