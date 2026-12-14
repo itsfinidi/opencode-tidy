@@ -1,12 +1,13 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
 import cleanupModule from "./src/cleanup.cjs"
+import { planInstall, applyInstall } from "./scripts/install.mjs"
 import terminal, { setupTerminal } from "./tui.mjs"
 
 const { key } = core
@@ -493,6 +494,97 @@ test("terminal explains unavailable or empty cleanup and still offers a normal h
   await failed.commands["tidy.manage"]()
   assert.deepEqual(failing.deleted, [])
   failed.stop()
+})
+
+function installFixture(t, name = "opencode-tidy") {
+  const root = state(t)
+  const config = join(root, "config"), plugin = join(root, name)
+  mkdirSync(config)
+  mkdirSync(plugin)
+  writeFileSync(join(plugin, "package.json"), JSON.stringify({name: "opencode-tidy"}))
+  return {root, config, plugin}
+}
+const parseJsonc = text => JSON.parse(text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").replace(/,(\s*[\]}])/g, "$1"))
+
+test("installer adds one entry per selected client, keeps comments and is idempotent", t => {
+  const {config, plugin} = installFixture(t, 'tidy "copy" 1')
+  const desktop = join(config, "opencode.jsonc"), cli = join(config, "cli.json")
+  writeFileSync(desktop, '{\r\n  // models\r\n  "model": "demo/model",\r\n  "plugins": [\r\n    "/other/plugin", // keep\r\n  ],\r\n}\r\n')
+  writeFileSync(cli, '{ "theme": "system" }\n')
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(plan.errors, [])
+  assert.deepEqual(plan.changes.map(c => [c.client, c.action]), [["desktop","update"],["terminal","update"]])
+  applyInstall(plan)
+  const desktopText = readFileSync(desktop, "utf8")
+  assert.match(desktopText, /\/\/ models/)
+  assert.match(desktopText, /\/\/ keep/)
+  assert.doesNotMatch(desktopText.replaceAll("\r\n", ""), /\n/)
+  assert.deepEqual(parseJsonc(desktopText).plugins, ["/other/plugin", plugin])
+  assert.equal(parseJsonc(desktopText).model, "demo/model")
+  assert.deepEqual(JSON.parse(readFileSync(cli, "utf8")), {theme: "system", plugins: [plugin]})
+  assert.ok(readdirSync(config).some(name => name.startsWith("opencode.jsonc.tidy-backup-")))
+  const before = [readFileSync(desktop), readFileSync(cli)]
+  const again = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(again.changes.map(c => c.action), ["none", "none"])
+  applyInstall(again)
+  assert.deepEqual([readFileSync(desktop), readFileSync(cli)], before)
+  assert.equal(readdirSync(config).filter(name => name.includes("tidy-backup")).length, 2)
+})
+
+test("installer creates a missing config, replaces one older copy and refuses ambiguous edits", t => {
+  const {root, config, plugin} = installFixture(t)
+  const old = join(root, "opencode-tidy-0.1.0")
+  mkdirSync(old)
+  writeFileSync(join(old, "package.json"), JSON.stringify({name: "opencode-tidy"}))
+  writeFileSync(join(config, "cli.json"), JSON.stringify({plugins: ["/keep/me", old]}, null, 2))
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.deepEqual(plan.changes.map(c => c.action), ["create", "replace"])
+  applyInstall(plan)
+  assert.deepEqual(JSON.parse(readFileSync(join(config, "opencode.json"), "utf8")).plugins, [plugin])
+  assert.deepEqual(JSON.parse(readFileSync(join(config, "cli.json"), "utf8")).plugins, ["/keep/me", plugin])
+
+  const cases = {
+    twoCopies: {"cli.json": JSON.stringify({plugins: [old, join(root, "opencode-tidy-0.0.9")]})},
+    notArray: {"cli.json": '{"plugins": "x"}'},
+    broken: {"cli.json": '{"plugins": ['},
+    duplicateKey: {"cli.json": '{"plugins": [], "plugins": []}'},
+    bothDesktopFiles: {"opencode.json": "{}", "opencode.jsonc": "{}"},
+  }
+  for (const [name, files] of Object.entries(cases)) {
+    const dir = join(root, name)
+    mkdirSync(dir)
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text)
+    const clients = files["cli.json"] ? ["terminal"] : ["desktop"]
+    const refused = planInstall(dir, plugin, clients)
+    assert.equal(refused.errors.length, 1, name)
+    assert.throws(() => applyInstall(refused), name)
+    for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(dir, file), "utf8"), text, name)
+  }
+  assert.equal(planInstall(config, join(root, "missing"), ["terminal"]).errors.length, 1)
+  const fresh = join(root, "fresh", "opencode")
+  applyInstall(planInstall(fresh, plugin, ["terminal"]))
+  assert.deepEqual(JSON.parse(readFileSync(join(fresh, "cli.json"), "utf8")).plugins, [plugin])
+})
+
+test("installer rolls back the first config when the second write fails and rejects stale previews", t => {
+  const {config, plugin} = installFixture(t)
+  const first = join(config, "opencode.json"), second = join(config, "cli.json")
+  writeFileSync(first, '{"plugins": []}')
+  writeFileSync(second, '{}')
+  const original = readFileSync(first)
+  let renames = 0
+  const plan = planInstall(config, plugin, ["desktop", "terminal"])
+  assert.throws(() => applyInstall(plan, {rename(from, to) {
+    if (++renames === 2) throw new Error("disk full")
+    renameSync(from, to)
+  }}), /disk full/)
+  assert.deepEqual(readFileSync(first), original)
+  assert.equal(readFileSync(second, "utf8"), "{}")
+  assert.deepEqual(readdirSync(config).filter(name => name.endsWith(".tmp")), [])
+  const stale = planInstall(config, plugin, ["desktop", "terminal"])
+  writeFileSync(second, '{"theme": "changed"}')
+  assert.throws(() => applyInstall(stale), /changed/)
+  assert.deepEqual(readFileSync(first), original)
 })
 
 test("attached or explicitly configured servers never enter local setup", t => {
