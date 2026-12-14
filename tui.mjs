@@ -2,6 +2,7 @@
 import * as node_fs from "node:fs"
 import * as node_path from "node:path"
 import * as node_os from "node:os"
+import * as node_crypto from "node:crypto"
 import { realpathSync } from "node:fs"
 const core = (() => {
 const module = { exports: {} }
@@ -39,6 +40,11 @@ const module = { exports: {} }
 "use strict"
 
 const en = {
+  filterError: "Cannot filter this project list. Tidy is disabled.",
+  locked: "Close other clients and retry. If projects.json.lock persists, check for active writers before removing it.",
+  damaged: "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
+  recover: "Restore Tidy preferences from backup", recovered: "Tidy preferences restored.",
+  recoveryError: "Recovery failed. Check projects.json and its .bak backup.",
   title: "Manage projects", search: "Search by name, path or server", clear: "Clear selection",
   remove: "Remove from list", restore: "Restore project by path", archived: "Archived",
   loading: "Loading projects…", empty: "No projects to show.", noMatch: "No matches",
@@ -49,6 +55,11 @@ const en = {
 }
 
 const es = {
+  filterError: "No se puede filtrar esta lista de proyectos. Tidy está desactivado.",
+  locked: "Cierra los demás clientes y reintenta. Si persiste projects.json.lock, comprueba que nadie esté escribiendo antes de quitarlo.",
+  damaged: "Preferencias de Tidy dañadas. Usa Gestionar proyectos o /recover-tidy para restaurar la copia anterior y conservar el archivo dañado.",
+  recover: "Restaurar preferencias de Tidy desde la copia", recovered: "Preferencias de Tidy restauradas.",
+  recoveryError: "Error de recuperación. Revisa projects.json y su copia .bak.",
   title: "Gestionar proyectos", search: "Buscar por nombre, ruta o servidor", clear: "Limpiar selección",
   remove: "Quitar de la lista", restore: "Recuperar proyecto por ruta", archived: "Archivado",
   loading: "Cargando proyectos…", empty: "No hay proyectos que mostrar.", noMatch: "Sin coincidencias",
@@ -59,6 +70,11 @@ const es = {
 }
 
 const fr = {
+  filterError: "Impossible de filtrer cette liste de projets. Tidy est désactivé.",
+  locked: "Fermez les autres clients et réessayez. Si projects.json.lock persiste, vérifiez qu’aucune écriture n’est en cours avant de le supprimer.",
+  damaged: "Préférences Tidy endommagées. Utilisez Gérer les projets ou /recover-tidy pour restaurer la sauvegarde précédente et conserver le fichier endommagé.",
+  recover: "Restaurer les préférences Tidy depuis la sauvegarde", recovered: "Préférences Tidy restaurées.",
+  recoveryError: "Échec de la restauration. Vérifiez projects.json et sa sauvegarde .bak.",
   title: "Gérer les projets", search: "Rechercher par nom, chemin ou serveur", clear: "Effacer la sélection",
   remove: "Retirer de la liste", restore: "Rétablir un projet par son chemin", archived: "Archivé",
   loading: "Chargement des projets…", empty: "Aucun projet à afficher.", noMatch: "Aucun résultat",
@@ -69,6 +85,11 @@ const fr = {
 }
 
 const de = {
+  filterError: "Diese Projektliste lässt sich nicht filtern. Tidy ist deaktiviert.",
+  locked: "Andere Clients schließen und erneut versuchen. Falls projects.json.lock bleibt, vor dem Entfernen prüfen, ob noch geschrieben wird.",
+  damaged: "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
+  recover: "Tidy-Einstellungen aus Sicherung wiederherstellen", recovered: "Tidy-Einstellungen wiederhergestellt.",
+  recoveryError: "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
   title: "Projekte verwalten", search: "Nach Name, Pfad oder Server suchen", clear: "Auswahl aufheben",
   remove: "Aus Liste entfernen", restore: "Projekt über Pfad wiederherstellen", archived: "Archiviert",
   loading: "Projekte werden geladen…", empty: "Keine Projekte vorhanden.", noMatch: "Keine Treffer",
@@ -79,6 +100,11 @@ const de = {
 }
 
 const it = {
+  filterError: "Impossibile filtrare questo elenco di progetti. Tidy è disattivato.",
+  locked: "Chiudi gli altri client e riprova. Se projects.json.lock persiste, verifica che non ci siano scritture in corso prima di rimuoverlo.",
+  damaged: "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
+  recover: "Ripristina le preferenze di Tidy dal backup", recovered: "Preferenze di Tidy ripristinate.",
+  recoveryError: "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
   title: "Gestisci progetti", search: "Cerca per nome, percorso o server", clear: "Annulla selezione",
   remove: "Rimuovi dall’elenco", restore: "Ripristina progetto dal percorso", archived: "Archiviato",
   loading: "Caricamento progetti…", empty: "Nessun progetto da mostrare.", noMatch: "Nessun risultato",
@@ -89,6 +115,11 @@ const it = {
 }
 
 const pt = {
+  filterError: "Não é possível filtrar esta lista de projetos. O Tidy está desativado.",
+  locked: "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há escritas em curso antes de o remover.",
+  damaged: "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
+  recover: "Restaurar preferências do Tidy a partir da cópia", recovered: "Preferências do Tidy restauradas.",
+  recoveryError: "Falha na recuperação. Verifique projects.json e a cópia .bak.",
   title: "Gerir projetos", search: "Pesquisar por nome, caminho ou servidor", clear: "Limpar seleção",
   remove: "Remover da lista", restore: "Restaurar projeto pelo caminho", archived: "Arquivado",
   loading: "A carregar projetos…", empty: "Não há projetos a apresentar.", noMatch: "Sem resultados",
@@ -100,12 +131,20 @@ const pt = {
 
 const br = {
   ...pt, title: "Gerenciar projetos", search: "Buscar por nome, caminho ou servidor",
+  locked: "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há gravações em andamento antes de removê-lo.",
+  damaged: "Preferências do Tidy danificadas. Use Gerenciar projetos ou /recover-tidy para restaurar o backup anterior e manter o arquivo danificado.",
+  recover: "Restaurar preferências do Tidy a partir do backup",
   loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
   saveError: "Não foi possível salvar as alterações. Tente novamente.",
   hint: "Os arquivos e as conversas são mantidos. Para restaurar o projeto, selecione a pasta em “Adicionar projeto”.",
 }
 
 const zh = {
+  filterError: "无法筛选此项目列表。Tidy 已停用。",
+  locked: "请关闭其他客户端后重试。若 projects.json.lock 仍存在，移除前请确认没有程序正在写入。",
+  damaged: "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
+  recover: "从备份恢复 Tidy 偏好设置", recovered: "已恢复 Tidy 偏好设置。",
+  recoveryError: "恢复失败。请检查 projects.json 及其 .bak 备份。",
   title: "管理项目", search: "按名称、路径或服务器搜索", clear: "清除选择",
   remove: "从列表中移除", restore: "按路径恢复项目", archived: "已归档",
   loading: "正在加载项目…", empty: "暂无项目。", noMatch: "未找到匹配项",
@@ -116,6 +155,11 @@ const zh = {
 }
 
 const ja = {
+  filterError: "このプロジェクト一覧は絞り込めません。Tidy は無効です。",
+  locked: "他のクライアントを閉じて再試行してください。projects.json.lock が残る場合、削除前に書き込み中でないことを確認してください。",
+  damaged: "Tidy の設定が破損しています。「プロジェクトを管理」または /recover-tidy で破損ファイルを保持し、前回のバックアップを復元できます。",
+  recover: "バックアップから Tidy の設定を復元", recovered: "Tidy の設定を復元しました。",
+  recoveryError: "復元できません。projects.json と .bak バックアップを確認してください。",
   title: "プロジェクトの管理", search: "名前、パス、サーバーで検索", clear: "選択を解除",
   remove: "一覧から削除", restore: "パスでプロジェクトを復元", archived: "アーカイブ済み",
   loading: "プロジェクトを読み込み中…", empty: "表示するプロジェクトはありません。", noMatch: "該当なし",
@@ -126,6 +170,11 @@ const ja = {
 }
 
 const ko = {
+  filterError: "이 프로젝트 목록을 필터링할 수 없어 Tidy를 비활성화했습니다.",
+  locked: "다른 클라이언트를 닫고 다시 시도하세요. projects.json.lock이 남아 있다면 쓰기 작업이 없는지 확인한 후 삭제하세요.",
+  damaged: "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
+  recover: "백업에서 Tidy 설정 복원", recovered: "Tidy 설정을 복원했습니다.",
+  recoveryError: "복원 실패. projects.json과 .bak 백업을 확인하세요.",
   title: "프로젝트 관리", search: "이름, 경로 또는 서버로 검색", clear: "선택 해제",
   remove: "목록에서 제거", restore: "경로로 프로젝트 복원", archived: "보관됨",
   loading: "프로젝트 불러오는 중…", empty: "표시할 프로젝트가 없습니다.", noMatch: "검색 결과 없음",
@@ -157,50 +206,96 @@ function createPreferences(directory) {
   const dir = directory || join(node_os.homedir(), ".opencode-tidy")
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
+  const backup = file + ".bak"
+  const { randomUUID } = node_crypto
+  function validate(paths) {
+    if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
+      throw new SyntaxError("Invalid OpenCode Tidy preferences")
+    }
+    return paths
+  }
   function read() {
-    let paths
     try {
-      paths = JSON.parse(fs.readFileSync(file, "utf8"))
+      return validate(JSON.parse(fs.readFileSync(file, "utf8")))
     } catch (error) {
       if (error.code === "ENOENT") return []
       throw error
     }
-    if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
-      throw new Error("Invalid OpenCode Tidy preferences")
-    }
-    return paths
   }
-  function change({ remove, restore }) {
+  async function retry(operation) {
+    for (let delay = 20; ; delay *= 2) {
+      try { return operation() }
+      catch (error) {
+        if (error.code !== "EEXIST" || error.path !== lock || delay > 160) throw error
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
+  }
+  function commit(prepare) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    // Fail on contention instead of overwriting another process's selection.
     const fd = fs.openSync(lock, "wx", 0o600)
+    let owner
+    function ownsLock() {
+      const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
+      return owner && current && owner.dev === current.dev && owner.ino === current.ino
+    }
     let closed = false
     try {
-      const next = new Set(read())
-      for (const path of remove) next.add(path)
-      for (const path of restore) next.delete(path)
-      fs.writeFileSync(fd, JSON.stringify([...next]) + "\n")
+      owner = fs.fstatSync(fd, { bigint: true })
+      const next = prepare(ownsLock)
+      fs.writeFileSync(fd, JSON.stringify(next) + "\n")
       fs.closeSync(fd)
       closed = true
+      if (!ownsLock()) throw new Error("Preference lock replaced")
       fs.renameSync(lock, file)
-      return [...next]
+      return next
     } catch (error) {
       if (!closed) fs.closeSync(fd)
-      fs.unlinkSync(lock)
+      if (ownsLock()) fs.unlinkSync(lock)
       throw error
     }
   }
+  function change({ remove, restore }) {
+    return commit(ownsLock => {
+      const previous = read()
+      const next = new Set(previous)
+      for (const path of remove) next.add(path)
+      for (const path of restore) next.delete(path)
+      const paths = validate([...next])
+      if (!ownsLock()) throw new Error("Preference lock replaced")
+      if (fs.existsSync(file) && (paths.length !== previous.length || paths.some((p,i) => previous[i] !== p))) {
+        const temp = backup + "." + randomUUID()
+        fs.writeFileSync(temp, JSON.stringify(previous) + "\n", {flag:"wx",mode:0o600})
+        try { fs.renameSync(temp, backup) }
+        catch (error) { fs.unlinkSync(temp); throw error }
+      }
+      return paths
+    })
+  }
+  function recover() {
+    return commit(() => {
+      const data = fs.readFileSync(file)
+      try { validate(JSON.parse(data.toString("utf8"))) }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        const previous = validate(JSON.parse(fs.readFileSync(backup, "utf8")))
+        fs.writeFileSync(file + ".damaged." + randomUUID(), data, {flag:"wx",mode:0o600})
+        return previous
+      }
+      throw new Error("Preferences are valid")
+    })
+  }
   function initialize(seed) {
     if (fs.existsSync(file)) return read()
-    return change({remove: seed, restore: []})
+    return commit(() => fs.existsSync(file) ? read() : validate([...new Set(seed)]))
   }
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
-    const changed = stat => { if (stat.nlink > 0) callback() }
+    const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
     fs.watchFile(file, { persistent: false, interval: 800 }, changed)
     return () => fs.unwatchFile(file, changed)
   }
-  return { read, change, watch, initialize }
+  return { read, change, watch, initialize, recover, retry }
 }
 
 module.exports = { createPreferences }
@@ -215,26 +310,42 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
   const env = process.env
   const copy = messages[language(ctx.options?.language || env.LC_ALL || env.LC_MESSAGES || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale)]
   const { dialog, toast } = ctx.ui
-  const warn = message => toast.show({ variant: "warning", message })
+  const warn = message => { if (running) toast.show({ variant: "warning", message }) }
   const project = ctx.data.project
   const original = project.list
   let running = true
+  let removed = new Set()
+  let warning
+  function failure(error, fallback = copy.saveError) {
+    const message = error.code === "EEXIST" ? copy.locked : error instanceof SyntaxError && fallback === copy.saveError ? copy.damaged : fallback
+    if (warning !== message) warn(message)
+    warning = message
+  }
+  function update(paths) {
+    removed = new Set(paths)
+    warning = undefined
+  }
+  function refresh() {
+    if (!running) return
+    try { update(prefs.read()) }
+    catch (error) { failure(error) }
+  }
   // The 2.5.1 Ctrl+O picker reads this shared in-memory list. Keep get(),
   // sync(), the server API, and all session lists intact.
   function filtered(...args) {
     const rows = original.apply(this, args)
     if (!running) return rows
-    try {
-      const removed = new Set(prefs.read())
-      return rows.filter(row => !removed.has(normalize(row.canonical)))
-    } catch {
-      return rows
-    }
+    return rows.filter(row => !row.canonical || !removed.has(normalize(row.canonical)))
   }
-  const installed = Reflect.set(project, "list", filtered)
-  if (!installed) warn(copy.error)
+  let installed = false
+  try {
+    installed = typeof original === "function" && Reflect.set(project, "list", filtered) && project.list === filtered
+  } catch {}
+  if (!installed) return warn(copy.filterError)
+  let unwatch
 
-  function change(directory, remove) {
+  async function change(directory, remove) {
+    if (!running || project.list !== filtered) return warn(copy.filterError)
     let path = normalize(directory)
     try {
       if (!remove) {
@@ -244,16 +355,29 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
         }
         if (!saved.includes(path)) return warn(copy.unknown)
       }
-      prefs.change({ remove: remove ? [path] : [], restore: remove ? [] : [path] })
+      const saved = await prefs.retry(() => {
+        if (!running || project.list !== filtered) throw new Error("Inactive filter")
+        return prefs.change({ remove: remove ? [path] : [], restore: remove ? [] : [path] })
+      })
+      if (!running) return
+      update(saved)
       toast.show({ variant: "success", message: remove ? copy.removed : copy.restored })
-    } catch {
-      warn(copy.saveError)
+    } catch (error) {
+      failure(error)
     }
+  }
+  async function recover() {
+    if (!await dialog.confirm({ title: copy.recover, message: copy.damaged })) return
+    try {
+      const saved = await prefs.retry(() => running && prefs.recover())
+      if (!running) return
+      update(saved)
+      toast.show({variant:"success",message:copy.recovered})
+    } catch (error) { failure(error, copy.recoveryError) }
   }
   async function manage() {
     let rows
     try {
-      const removed = new Set(prefs.read())
       const unique = new Map()
       for (const row of await ctx.client.project.list()) {
         if (!row.canonical || row.id === "global") continue
@@ -275,22 +399,34 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
       search: (query, items) => items.filter(item =>
         `${item.title} ${item.value}`.toLowerCase().includes(query.trim().toLowerCase())),
     })
-    if (directory && await dialog.confirm({ title: copy.remove, message: directory })) change(directory, true)
+    if (directory && await dialog.confirm({ title: copy.remove, message: directory })) return change(directory, true)
   }
   async function restore() {
     const path = await dialog.prompt({ title: copy.restore, placeholder: copy.path, value: ctx.location?.directory })
-    if (path) change(path, false)
+    if (path) return change(path, false)
   }
-  ctx.keymap.layer(() => ({
+  const layer = () => ({
     mode: "global",
     commands: [
       { id: "tidy.manage", palette: true, title: copy.title, slash: { name: "manage-projects" }, run: manage },
       { id: "tidy.restore", palette: true, title: copy.restore, slash: { name: "restore-project" }, run: restore },
+      { id: "tidy.recover", palette: true, title: copy.recover, slash: { name: "recover-tidy" }, run: recover },
     ],
-  }))
-  return () => {
+  })
+  function stop() {
+    if (!running) return
     running = false
+    unwatch?.()
     if (project.list === filtered) Reflect.set(project, "list", original)
+  }
+  try {
+    unwatch = prefs.watch(refresh)
+    refresh()
+    ctx.keymap.layer(layer)
+    return stop
+  } catch (error) {
+    stop()
+    throw error
   }
 }
 
@@ -298,7 +434,11 @@ export default {
   id: "opencode-tidy",
   setup(ctx) {
     // Never mix an attached remote's paths with the local Desktop profile.
-    if (process.argv.includes("attach") || process.argv.includes("--server") || ctx.options?.terminal === false) return
+    const options = ctx.options || {}
+    if (options.terminal === false || process.argv.some(arg =>
+      /^(?:attach|--(?:server|attach|remote|connect|url|server-url))(?:=|$)/i.test(arg)) ||
+      process.env.OPENCODE_SERVER_URL || process.env.OPENCODE_SERVER ||
+      [ctx, options].some(source => ["server","serverUrl","remote","attach","connection"].some(name => source[name] != null && source[name] !== false))) return
     return setupTerminal(ctx, preferences.createPreferences())
   },
 }

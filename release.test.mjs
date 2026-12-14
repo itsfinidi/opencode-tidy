@@ -1,12 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
-import { setupTerminal } from "./tui.mjs"
+import terminal, { setupTerminal } from "./tui.mjs"
 
 const { key } = core
 const { messages, language } = locales
@@ -76,7 +76,7 @@ test("terminal restores the current checkout when launched through a short path"
 })
 
 test("terminal removes and restores a path, keeps native sessions and releases its hook", async t => {
-  const prefs = createPreferences(state(t))
+  const dir = state(t), prefs = createPreferences(dir)
   const rows = [{canonical:"/work/a"}, {canonical:"/work/b"}]
   const list = () => rows
   const project = { list }
@@ -95,8 +95,142 @@ test("terminal removes and restores a path, keeps native sessions and releases i
   assert.deepEqual(prefs.read(), ["/work/b"])
   await commands["restore-project"].run()
   assert.deepEqual(project.list(), rows)
-  prefs.change({remove:["/work/a"],restore:[]})
+  createPreferences(dir).change({remove:["/work/a"],restore:[]})
+  for (let i = 0; i < 30 && project.list().length === 2; i++) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
   assert.deepEqual(project.list(), [rows[1]])
   stop()
   assert.equal(project.list, list)
+})
+
+test("recovery requires damage and a valid previous version, and preserves raw damage", t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  const file = join(dir, "projects.json")
+  prefs.initialize(["/first"])
+  prefs.change({remove:["/second"],restore:[]})
+  assert.throws(() => prefs.recover())
+  writeFileSync(file, "{broken")
+  assert.deepEqual(prefs.recover(), ["/first"])
+  assert.deepEqual(prefs.read(), ["/first"])
+  assert.ok(readdirSync(dir).some(name => readFileSync(join(dir,name),"utf8") === "{broken"))
+  writeFileSync(file, "null")
+  writeFileSync(file + ".bak", '[42]')
+  assert.throws(() => prefs.recover())
+  assert.equal(readFileSync(file,"utf8"), "null")
+})
+
+test("lock retry yields, reads the winner's update and leaves persistent locks alone", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  const lock = join(dir,"projects.json.lock")
+  const save = () => prefs.change({remove:["/mine"],restore:[]})
+  writeFileSync(lock,"busy")
+  const pending = prefs.retry(save)
+  await Promise.resolve()
+  rmSync(lock)
+  prefs.initialize(["/other"])
+  assert.deepEqual(await pending, ["/other","/mine"])
+  writeFileSync(lock,"busy")
+  await assert.rejects(prefs.retry(save), {code:"EEXIST"})
+  assert.equal(readFileSync(lock,"utf8"),"busy")
+})
+
+function simulation(project) {
+  const commands = {}, warnings = []
+  const ctx = {
+    options:{language:"en"}, data:{project}, client:{project:{list:project.list}},
+    keymap:{layer:factory => { for (const cmd of factory().commands) commands[cmd.id] = cmd.run }},
+    ui:{dialog:{select:async ({options})=>options[0].value, confirm:async()=>true},
+      toast:{show:toast=>{ if (toast.variant === "warning") warnings.push(toast.message) }}}
+  }
+  return { ctx, commands, warnings }
+}
+
+test("a displaced writer cannot promote or unlink a replacement lock", t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  prefs.initialize(["/first"])
+  const lock = join(dir,"projects.json.lock")
+  function* displaced() {
+    renameSync(lock,lock + ".moved")
+    writeFileSync(lock,"another writer")
+    yield "/late"
+  }
+  assert.throws(() => prefs.change({remove:displaced(),restore:[]}))
+  assert.deepEqual(prefs.read(),["/first"])
+  assert.equal(readFileSync(lock,"utf8"),"another writer")
+})
+
+test("failed command registration releases the watcher and filter", () => {
+  const list = () => []
+  const project = {list}
+  const {ctx} = simulation(project)
+  ctx.keymap.layer = () => { throw new Error("unsupported") }
+  let disposed = false
+  assert.throws(() => setupTerminal(ctx,{read:()=>[],watch:()=>()=>{disposed=true}}),/unsupported/)
+  assert.equal(project.list,list)
+  assert.ok(disposed)
+})
+
+test("frozen and silently ignored list hooks cannot register removal", async () => {
+  const list = () => [{canonical:"/work"}]
+  for (const project of [Object.freeze({list}), {get list(){return list},set list(_){} }]) {
+    const {ctx,commands} = simulation(project)
+    let writes = 0
+    setupTerminal(ctx, {read:()=>[], change:()=>{writes++}})
+    await commands["tidy.manage"]?.()
+    assert.equal(writes, 0)
+    assert.deepEqual(commands,{})
+  }
+})
+
+test("terminal cache refreshes on watch, warns once per failure and releases owned resources", () => {
+  const rows = ["C:\\Demo", "\\\\Host\\Share\\Demo", "/Demo", "/demo", "/Demo/tree"].map(canonical=>({canonical}))
+  const project = {list:()=>rows}
+  const {ctx,warnings} = simulation(project)
+  let reads = 0, refresh, disposed = 0, broken = false
+  const stop = setupTerminal(ctx, {
+    read(){ reads++; if (broken) throw new SyntaxError(); return ["c:/demo","//host/share/demo","/Demo"] },
+    watch(fn){ refresh = fn; return () => disposed++ }
+  })
+  for (let i=0;i<50;i++) assert.deepEqual(project.list(),rows.slice(3))
+  assert.equal(reads, 1)
+  broken = true
+  refresh()
+  refresh()
+  assert.equal(warnings.length,1)
+  broken = false
+  refresh()
+  broken = true
+  refresh()
+  assert.equal(warnings.length,2)
+  const replacement = () => []
+  project.list = replacement
+  stop()
+  assert.equal(disposed,1)
+  assert.equal(project.list,replacement)
+})
+
+test("terminal explicitly confirms recovery before replacing damaged preferences", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  prefs.initialize(["/demo"])
+  prefs.change({remove:["/other"],restore:[]})
+  writeFileSync(join(dir,"projects.json"),"{")
+  const project = {list:()=>[{canonical:"/demo"}]}
+  const {ctx,commands} = simulation(project)
+  t.after(setupTerminal(ctx,prefs))
+  ctx.ui.dialog.confirm = async () => false
+  await commands["tidy.recover"]()
+  assert.throws(prefs.read)
+  ctx.ui.dialog.confirm = async () => true
+  await commands["tidy.recover"]()
+  assert.deepEqual(project.list(),[])
+})
+
+test("attached or explicitly configured servers never enter local setup", t => {
+  const original = process.argv
+  t.after(()=>{process.argv = original})
+  for (const args of [["attach"],["--server","example"],["--server=example"],["--attach=example"],["--remote"],["--url","example"],[]]) {
+    process.argv = ["node","opencode",...args]
+    assert.equal(terminal.setup({options:args.length ? {} : {server:"example"}}),undefined)
+  }
 })

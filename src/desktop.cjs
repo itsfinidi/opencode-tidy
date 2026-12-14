@@ -64,13 +64,15 @@ function hidden(ctx) {
 // Only normalized local paths cross the main-process boundary. A server URL or
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
+const result = Schema.Struct({ paths, error: Schema.String })
 const preferences = Ipc.define({
   id: "opencode-tidy.preferences",
   methods: {
-    initialize: { input: paths, output: paths },
-    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: paths },
+    initialize: { input: paths, output: result },
+    change: { input: Schema.Struct({ remove: paths, restore: paths }), output: result },
+    recover: { input: paths, output: result },
   },
-  events: { changed: paths },
+  events: { changed: result },
 })
 
 function syncPreferences(ctx, filter) {
@@ -96,27 +98,50 @@ function syncPreferences(ctx, filter) {
       filter.renderManager?.()
     })
   }
-  function error() {
-    if (!stopped) ctx.toast?.show({ title: copy(ctx).saveError, variant: "error" })
+  function error(reason) {
+    if (stopped) return
+    const text = copy(ctx)
+    if (reason === "damaged") filter.damaged = true
+    const title = text[reason] || text.saveError
+    if (filter.warning !== title) ctx.toast?.show({ title, variant: "error" })
+    filter.warning = title
+    filter.renderManager?.()
   }
   let ready = false
+  function receive(response, remove, restore) {
+    if (stopped) return
+    ready = true
+    if (response.error) return error(response.error)
+    filter.warning = undefined
+    filter.damaged = false
+    update(response.paths, remove, restore)
+    return true
+  }
   const unsubscribe = bridge && bridge.on("changed", local => {
-    if (ready) update(local)
+    if (ready) receive(local)
   })
   if (bridge) {
     const initial = localPaths(hidden(ctx))
     pending = (async () => {
-      const current = await bridge.initialize(initial)
-      ready = true
-      update(current)
+      receive(await bridge.initialize(initial))
     })().catch(error)
+    filter.recover = () => {
+      pending = pending.then(async () => {
+        if (!stopped && filter.damaged && receive(await bridge.recover([]))) {
+          ctx.toast?.show({title:copy(ctx).recovered,variant:"success"})
+        }
+      }).catch(error)
+      return pending
+    }
   }
   filter.save = (remove, restore) => {
     if (!bridge) return update(null, remove, restore)
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
-      const local = delta.remove.length || delta.restore.length ? await bridge.change(delta) : null
-      update(local, remove, restore)
+      if (stopped) return
+      if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
+      update(null, remove, restore)
+      return true
     }).catch(error)
     return pending
   }
@@ -412,7 +437,9 @@ function manager(ctx, rows, filter) {
     render()
   })
   footer.append(clear, apply)
-  form.append(search, list, footer)
+  const notice = node("div")
+  const recover = button(text.recover, () => filter.recover())
+  form.append(notice, recover, search, list, footer)
   const selected = new Set()
   function count() {
     apply.textContent = `${text.remove} (${selected.size})`
@@ -421,6 +448,9 @@ function manager(ctx, rows, filter) {
     apply.style.opacity = apply.disabled ? "0.55" : "1"
   }
   function render() {
+    notice.hidden = !filter.warning
+    notice.textContent = filter.warning || ""
+    recover.hidden = !filter.damaged
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
@@ -483,11 +513,30 @@ exports.default = Plugin.define({
   stores: { hidden: Store.global(paths, []) },
   main(ctx) {
     const prefs = createPreferences()
-    const provider = ctx.provide(preferences, { initialize: prefs.initialize, change: prefs.change })
-    return prefs.watch(() => {
-      try { provider.emit("changed", prefs.read()) }
-      catch { ctx.log.write("warn", "OpenCode Tidy: unreadable preferences") }
+    let active = true
+    async function run(operation, recovery = false) {
+      try {
+        const paths = await prefs.retry(() => {
+          if (!active) throw new Error("Unloaded")
+          return operation()
+        })
+        return {paths, error:""}
+      } catch (error) {
+        const reason = error.code === "EEXIST" ? "locked" : recovery ? "recoveryError" :
+          error instanceof SyntaxError ? "damaged" : "saveError"
+        return {paths:[], error:reason}
+      }
+    }
+    const provider = ctx.provide(preferences, {
+      initialize: seed => run(() => prefs.initialize(seed)),
+      change: delta => run(() => prefs.change(delta)),
+      recover: () => run(prefs.recover, true),
     })
+    const stop = prefs.watch(async () => {
+      const current = await run(prefs.read)
+      if (active) provider.emit("changed", current)
+    })
+    return () => { active = false; stop() }
   },
   setup(ctx) {
     const filter = nativeFilter(ctx)
@@ -502,7 +551,7 @@ exports.default = Plugin.define({
         const text = copy(ctx)
         content.textContent = text.loading
         projects(ctx, filter.observed, true).then(rows => {
-          if (rows.length) content.replaceChildren(manager(ctx, rows, filter))
+          if (rows.length || filter.recover) content.replaceChildren(manager(ctx, rows, filter))
           else content.textContent = text.empty
         }).catch(() => {
           content.textContent = text.error

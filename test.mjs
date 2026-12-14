@@ -60,11 +60,11 @@ test("Desktop migrates local preferences, preserves remote ones and follows TUI 
   let notify
   const bridge = {
     on(name, fn) { notify = fn; return () => { notify = null } },
-    async initialize(seed) { for (const p of seed) paths.add(p); return [...paths] },
+    async initialize(seed) { for (const p of seed) paths.add(p); return {paths:[...paths],error:""} },
     async change({remove, restore}) {
       for (const p of remove) paths.add(p)
       for (const p of restore) paths.delete(p)
-      return [...paths]
+      return {paths:[...paths],error:""}
     },
   }
   const local = JSON.stringify(["sidecar","c:/a/demo"])
@@ -75,7 +75,7 @@ test("Desktop migrates local preferences, preserves remote ones and follows TUI 
   assert.equal(paths.size, 2)
   assert.equal(document.querySelectorAll("label").length, 0)
   paths.delete("c:/a/demo")
-  notify([...paths])
+  notify({paths:[...paths],error:""})
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(document.querySelectorAll("label").length, 1)
   assert.ok(state.value.includes(remote))
@@ -88,18 +88,39 @@ test("Desktop migrates local preferences, preserves remote ones and follows TUI 
   assert.equal(notify, null)
 })
 
+test("Desktop shows lock guidance and offers explicit recovery for damaged preferences", async () => {
+  let recoveries = 0
+  const { app, commands, state, document } = windowFor([], "en", {
+    on() {},
+    async initialize() { return {error:"damaged",paths:[]} },
+    async recover() {
+      return ++recoveries === 1 ? {error:"locked",paths:[]} : {error:"",paths:["c:/a/demo"]}
+    }
+  })
+  await commands.manage()
+  assert.equal(recoveries,0)
+  const recover = [...document.querySelectorAll("button")].find(b => /backup/.test(b.textContent))
+  recover.click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(document.body.textContent,/projects.json.lock/)
+  recover.click()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(state.value,[JSON.stringify(["sidecar","c:/a/demo"])])
+  app.stop()
+})
+
 test("missing shared file cannot clear the Desktop selection before initialization", async () => {
   const local = JSON.stringify(["sidecar","c:/a/demo"])
   let resolve
   const initial = new Promise(done => { resolve = done })
   const events = []
   const { app, state } = windowFor([local], "en", {
-    on(name, fn) { fn([]); return () => {} },
+    on(name, fn) { fn({paths:[],error:""}); return () => {} },
     initialize(seed) { events.push(...seed); return initial },
   })
   assert.deepEqual(events, ["c:/a/demo"])
   assert.deepEqual(state.value, [local])
-  resolve(["c:/a/demo"])
+  resolve({paths:["c:/a/demo"],error:""})
   await new Promise(done => setImmediate(done))
   assert.deepEqual(state.value, [local])
   app.stop()

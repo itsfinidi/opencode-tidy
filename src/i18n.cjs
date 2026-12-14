@@ -1,6 +1,11 @@
 "use strict"
 
 const en = {
+  filterError: "Cannot filter this project list. Tidy is disabled.",
+  locked: "Close other clients and retry. If projects.json.lock persists, check for active writers before removing it.",
+  damaged: "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
+  recover: "Restore Tidy preferences from backup", recovered: "Tidy preferences restored.",
+  recoveryError: "Recovery failed. Check projects.json and its .bak backup.",
   title: "Manage projects", search: "Search by name, path or server", clear: "Clear selection",
   remove: "Remove from list", restore: "Restore project by path", archived: "Archived",
   loading: "Loading projects…", empty: "No projects to show.", noMatch: "No matches",
@@ -11,6 +16,11 @@ const en = {
 }
 
 const es = {
+  filterError: "No se puede filtrar esta lista de proyectos. Tidy está desactivado.",
+  locked: "Cierra los demás clientes y reintenta. Si persiste projects.json.lock, comprueba que nadie esté escribiendo antes de quitarlo.",
+  damaged: "Preferencias de Tidy dañadas. Usa Gestionar proyectos o /recover-tidy para restaurar la copia anterior y conservar el archivo dañado.",
+  recover: "Restaurar preferencias de Tidy desde la copia", recovered: "Preferencias de Tidy restauradas.",
+  recoveryError: "Error de recuperación. Revisa projects.json y su copia .bak.",
   title: "Gestionar proyectos", search: "Buscar por nombre, ruta o servidor", clear: "Limpiar selección",
   remove: "Quitar de la lista", restore: "Recuperar proyecto por ruta", archived: "Archivado",
   loading: "Cargando proyectos…", empty: "No hay proyectos que mostrar.", noMatch: "Sin coincidencias",
@@ -21,6 +31,11 @@ const es = {
 }
 
 const fr = {
+  filterError: "Impossible de filtrer cette liste de projets. Tidy est désactivé.",
+  locked: "Fermez les autres clients et réessayez. Si projects.json.lock persiste, vérifiez qu’aucune écriture n’est en cours avant de le supprimer.",
+  damaged: "Préférences Tidy endommagées. Utilisez Gérer les projets ou /recover-tidy pour restaurer la sauvegarde précédente et conserver le fichier endommagé.",
+  recover: "Restaurer les préférences Tidy depuis la sauvegarde", recovered: "Préférences Tidy restaurées.",
+  recoveryError: "Échec de la restauration. Vérifiez projects.json et sa sauvegarde .bak.",
   title: "Gérer les projets", search: "Rechercher par nom, chemin ou serveur", clear: "Effacer la sélection",
   remove: "Retirer de la liste", restore: "Rétablir un projet par son chemin", archived: "Archivé",
   loading: "Chargement des projets…", empty: "Aucun projet à afficher.", noMatch: "Aucun résultat",
@@ -31,6 +46,11 @@ const fr = {
 }
 
 const de = {
+  filterError: "Diese Projektliste lässt sich nicht filtern. Tidy ist deaktiviert.",
+  locked: "Andere Clients schließen und erneut versuchen. Falls projects.json.lock bleibt, vor dem Entfernen prüfen, ob noch geschrieben wird.",
+  damaged: "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
+  recover: "Tidy-Einstellungen aus Sicherung wiederherstellen", recovered: "Tidy-Einstellungen wiederhergestellt.",
+  recoveryError: "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
   title: "Projekte verwalten", search: "Nach Name, Pfad oder Server suchen", clear: "Auswahl aufheben",
   remove: "Aus Liste entfernen", restore: "Projekt über Pfad wiederherstellen", archived: "Archiviert",
   loading: "Projekte werden geladen…", empty: "Keine Projekte vorhanden.", noMatch: "Keine Treffer",
@@ -41,6 +61,11 @@ const de = {
 }
 
 const it = {
+  filterError: "Impossibile filtrare questo elenco di progetti. Tidy è disattivato.",
+  locked: "Chiudi gli altri client e riprova. Se projects.json.lock persiste, verifica che non ci siano scritture in corso prima di rimuoverlo.",
+  damaged: "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
+  recover: "Ripristina le preferenze di Tidy dal backup", recovered: "Preferenze di Tidy ripristinate.",
+  recoveryError: "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
   title: "Gestisci progetti", search: "Cerca per nome, percorso o server", clear: "Annulla selezione",
   remove: "Rimuovi dall’elenco", restore: "Ripristina progetto dal percorso", archived: "Archiviato",
   loading: "Caricamento progetti…", empty: "Nessun progetto da mostrare.", noMatch: "Nessun risultato",
@@ -51,6 +76,11 @@ const it = {
 }
 
 const pt = {
+  filterError: "Não é possível filtrar esta lista de projetos. O Tidy está desativado.",
+  locked: "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há escritas em curso antes de o remover.",
+  damaged: "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
+  recover: "Restaurar preferências do Tidy a partir da cópia", recovered: "Preferências do Tidy restauradas.",
+  recoveryError: "Falha na recuperação. Verifique projects.json e a cópia .bak.",
   title: "Gerir projetos", search: "Pesquisar por nome, caminho ou servidor", clear: "Limpar seleção",
   remove: "Remover da lista", restore: "Restaurar projeto pelo caminho", archived: "Arquivado",
   loading: "A carregar projetos…", empty: "Não há projetos a apresentar.", noMatch: "Sem resultados",
@@ -62,12 +92,20 @@ const pt = {
 
 const br = {
   ...pt, title: "Gerenciar projetos", search: "Buscar por nome, caminho ou servidor",
+  locked: "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há gravações em andamento antes de removê-lo.",
+  damaged: "Preferências do Tidy danificadas. Use Gerenciar projetos ou /recover-tidy para restaurar o backup anterior e manter o arquivo danificado.",
+  recover: "Restaurar preferências do Tidy a partir do backup",
   loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
   saveError: "Não foi possível salvar as alterações. Tente novamente.",
   hint: "Os arquivos e as conversas são mantidos. Para restaurar o projeto, selecione a pasta em “Adicionar projeto”.",
 }
 
 const zh = {
+  filterError: "无法筛选此项目列表。Tidy 已停用。",
+  locked: "请关闭其他客户端后重试。若 projects.json.lock 仍存在，移除前请确认没有程序正在写入。",
+  damaged: "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
+  recover: "从备份恢复 Tidy 偏好设置", recovered: "已恢复 Tidy 偏好设置。",
+  recoveryError: "恢复失败。请检查 projects.json 及其 .bak 备份。",
   title: "管理项目", search: "按名称、路径或服务器搜索", clear: "清除选择",
   remove: "从列表中移除", restore: "按路径恢复项目", archived: "已归档",
   loading: "正在加载项目…", empty: "暂无项目。", noMatch: "未找到匹配项",
@@ -78,6 +116,11 @@ const zh = {
 }
 
 const ja = {
+  filterError: "このプロジェクト一覧は絞り込めません。Tidy は無効です。",
+  locked: "他のクライアントを閉じて再試行してください。projects.json.lock が残る場合、削除前に書き込み中でないことを確認してください。",
+  damaged: "Tidy の設定が破損しています。「プロジェクトを管理」または /recover-tidy で破損ファイルを保持し、前回のバックアップを復元できます。",
+  recover: "バックアップから Tidy の設定を復元", recovered: "Tidy の設定を復元しました。",
+  recoveryError: "復元できません。projects.json と .bak バックアップを確認してください。",
   title: "プロジェクトの管理", search: "名前、パス、サーバーで検索", clear: "選択を解除",
   remove: "一覧から削除", restore: "パスでプロジェクトを復元", archived: "アーカイブ済み",
   loading: "プロジェクトを読み込み中…", empty: "表示するプロジェクトはありません。", noMatch: "該当なし",
@@ -88,6 +131,11 @@ const ja = {
 }
 
 const ko = {
+  filterError: "이 프로젝트 목록을 필터링할 수 없어 Tidy를 비활성화했습니다.",
+  locked: "다른 클라이언트를 닫고 다시 시도하세요. projects.json.lock이 남아 있다면 쓰기 작업이 없는지 확인한 후 삭제하세요.",
+  damaged: "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
+  recover: "백업에서 Tidy 설정 복원", recovered: "Tidy 설정을 복원했습니다.",
+  recoveryError: "복원 실패. projects.json과 .bak 백업을 확인하세요.",
   title: "프로젝트 관리", search: "이름, 경로 또는 서버로 검색", clear: "선택 해제",
   remove: "목록에서 제거", restore: "경로로 프로젝트 복원", archived: "보관됨",
   loading: "프로젝트 불러오는 중…", empty: "표시할 프로젝트가 없습니다.", noMatch: "검색 결과 없음",
