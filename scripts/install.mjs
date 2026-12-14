@@ -302,7 +302,10 @@ Adds this folder to OpenCode's "plugins" list. Without --desktop or
       console.error(`\nNothing was changed:\n  ${plan.errors.join("\n  ")}\nFix the file or follow the manual steps in README.md.`)
       return 1
     }
-    if (plan.changes.every(change => change.action === "none")) return 0
+    if (plan.changes.every(change => change.action === "none")) {
+      console.log("\nAlready installed. Nothing to change.")
+      return 0
+    }
     if (!has("--yes") && !/^y(es)?$|^s(í|i)?$/i.test((await ask("\nApply these changes? [y/N] ")).trim())) {
       console.log("Cancelled. Nothing was changed.")
       return 0
