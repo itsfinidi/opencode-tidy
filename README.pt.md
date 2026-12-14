@@ -88,13 +88,13 @@ Os clientes locais da mesma conta partilham `~/.opencode-tidy/projects.json`. Co
 
 Para repor as escolhas locais, feche os dois clientes, faça uma cópia do ficheiro e substitua o conteúdo por `[]`. Se ficar um `projects.json.lock` após uma falha, mova-o apenas com os dois clientes fechados.
 
-Se o ficheiro ficar danificado, o Tidy mantém a última lista válida e avisa-o. Use **Restaurar preferências do Tidy a partir da cópia** em **Gerir projetos** ou `/recover-tidy`: repõe a versão anterior (`projects.json.bak`) e guarda o ficheiro danificado como `projects.json.damaged.<id>`. Estes ficheiros também contêm caminhos. Se `projects.json.lock` persistir, o Tidy tenta novamente durante pouco tempo e depois pede para fechar os outros clientes.
+Se o ficheiro ficar danificado, o Tidy mantém a última lista válida e avisa-o. Use **Restaurar preferências do Tidy a partir da cópia** em **Gerir projetos** ou `/recover-tidy`: repõe a última lista guardada pelo Tidy (`projects.json.bak`) e guarda o ficheiro danificado como `projects.json.damaged.<id>`. Estes ficheiros também contêm caminhos. Se `projects.json.lock` persistir, o Tidy tenta novamente durante pouco tempo e depois pede para fechar os outros clientes.
 
 Para desinstalar, retire o caminho do plugin das duas configurações. As preferências podem permanecer, mas o filtro deixa de funcionar.
 
 ## Compatibilidade e limites
 
-Testes manuais: Linux (Desktop e terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 e 2.5.1). Para macOS estão configurados apenas testes automáticos. Estes simulam os clientes sem abranger toda a interface. Por agora, desfazer, a eliminação de sessões e o instalador só foram verificados com testes simulados.
+Testes manuais: Linux (Desktop e terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 e 2.5.1). Para macOS estão configurados apenas testes automáticos. Estes simulam os clientes sem abranger toda a interface. Desfazer, a eliminação de sessões, a recuperação e o instalador também foram verificados manualmente em Linux (Desktop e terminal 2.5.1) com um perfil descartável; em Windows e macOS, por agora só com testes simulados.
 
 O Desktop depende de seletores da interface e interceta temporariamente a pesquisa de pastas. Se o restauro falhar após uma atualização ou cancelamento, tente novamente ou use o comando local. Os nomes ambíguos podem continuar visíveis. O terminal filtra uma lista partilhada em memória; use um servidor local. As ligações remotas e os worktrees não foram totalmente verificados.
 

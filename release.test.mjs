@@ -107,15 +107,18 @@ test("terminal removes and restores a path, keeps native sessions and releases i
   assert.equal(project.list, list)
 })
 
-test("recovery requires damage and a valid previous version, and preserves raw damage", t => {
+test("recovery restores the last saved list, requires damage and preserves raw damage", t => {
   const dir = state(t), prefs = createPreferences(dir)
   const file = join(dir, "projects.json")
   prefs.initialize(["/first"])
-  prefs.change({remove:["/second"],restore:[]})
-  assert.throws(() => prefs.recover())
   writeFileSync(file, "{broken")
   assert.deepEqual(prefs.recover(), ["/first"])
-  assert.deepEqual(prefs.read(), ["/first"])
+  prefs.change({remove:["/second"],restore:[]})
+  prefs.change({remove:[],restore:["/first"]})
+  assert.throws(() => prefs.recover())
+  writeFileSync(file, "{broken")
+  assert.deepEqual(prefs.recover(), ["/second"])
+  assert.deepEqual(prefs.read(), ["/second"])
   assert.ok(readdirSync(dir).some(name => readFileSync(join(dir,name),"utf8") === "{broken"))
   writeFileSync(file, "null")
   writeFileSync(file + ".bak", '[42]')

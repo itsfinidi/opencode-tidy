@@ -56,6 +56,14 @@ function createPreferences(directory) {
       throw error
     }
   }
+  // The backup mirrors the last list Tidy saved, so recovery returns to the
+  // state just before the file was damaged. Written under the lock.
+  function keep(paths) {
+    const temp = backup + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify(paths) + "\n", {flag:"wx",mode:0o600})
+    try { fs.renameSync(temp, backup) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+  }
   function change({ remove, restore }) {
     return commit(ownsLock => {
       const previous = read()
@@ -64,12 +72,7 @@ function createPreferences(directory) {
       for (const path of restore) next.delete(path)
       const paths = validate([...next])
       if (!ownsLock()) throw new Error("Preference lock replaced")
-      if (fs.existsSync(file) && (paths.length !== previous.length || paths.some((p,i) => previous[i] !== p))) {
-        const temp = backup + "." + randomUUID()
-        fs.writeFileSync(temp, JSON.stringify(previous) + "\n", {flag:"wx",mode:0o600})
-        try { fs.renameSync(temp, backup) }
-        catch (error) { fs.unlinkSync(temp); throw error }
-      }
+      keep(paths)
       return paths
     })
   }
@@ -88,7 +91,12 @@ function createPreferences(directory) {
   }
   function initialize(seed) {
     if (fs.existsSync(file)) return read()
-    return commit(() => fs.existsSync(file) ? read() : validate([...new Set(seed)]))
+    return commit(() => {
+      if (fs.existsSync(file)) return read()
+      const paths = validate([...new Set(seed)])
+      keep(paths)
+      return paths
+    })
   }
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.

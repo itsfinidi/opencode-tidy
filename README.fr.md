@@ -88,13 +88,13 @@ Les clients locaux du même compte partagent `~/.opencode-tidy/projects.json`. L
 
 Pour réinitialiser la liste locale, fermez les deux clients, sauvegardez le fichier puis remplacez son contenu par `[]`. Ne déplacez un verrou `projects.json.lock` résiduel qu’une fois les deux clients fermés.
 
-Si le fichier est endommagé, Tidy garde la dernière liste valide et vous prévient. Utilisez **Restaurer les préférences Tidy depuis la sauvegarde** dans **Gérer les projets** ou `/recover-tidy` : la version précédente (`projects.json.bak`) est restaurée et le fichier endommagé est conservé sous `projects.json.damaged.<id>`. Ces fichiers contiennent aussi des chemins. Si `projects.json.lock` subsiste, Tidy réessaie brièvement puis vous demande de fermer les autres clients.
+Si le fichier est endommagé, Tidy garde la dernière liste valide et vous prévient. Utilisez **Restaurer les préférences Tidy depuis la sauvegarde** dans **Gérer les projets** ou `/recover-tidy` : la dernière liste enregistrée par Tidy (`projects.json.bak`) est restaurée et le fichier endommagé est conservé sous `projects.json.damaged.<id>`. Ces fichiers contiennent aussi des chemins. Si `projects.json.lock` subsiste, Tidy réessaie brièvement puis vous demande de fermer les autres clients.
 
 Pour désinstaller l’extension, retirez son chemin des deux configurations. Les préférences peuvent subsister, mais le filtrage cesse.
 
 ## Compatibilité et limites
 
-Vérifications manuelles : Linux (Desktop et terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 et 2.5.1). macOS : uniquement des tests automatisés configurés. Ils simulent les clients sans tester toute l’interface. Pour l’instant, l’annulation, la suppression des sessions et l’installateur ne sont couverts que par des tests simulés.
+Vérifications manuelles : Linux (Desktop et terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 et 2.5.1). macOS : uniquement des tests automatisés configurés. Ils simulent les clients sans tester toute l’interface. L’annulation, la suppression des sessions, la récupération et l’installateur ont aussi été vérifiés à la main sous Linux (Desktop et terminal 2.5.1) avec un profil jetable ; sous Windows et macOS, uniquement par des tests simulés pour l’instant.
 
 Desktop dépend de sélecteurs d’interface et intercepte brièvement la recherche de dossier. Après une mise à jour ou une annulation, réessayez la restauration ou utilisez la commande locale. Les noms ambigus peuvent rester visibles. Le terminal filtre une liste partagée en mémoire : utilisez un serveur local. Connexions distantes et worktrees restent à vérifier intégralement.
 

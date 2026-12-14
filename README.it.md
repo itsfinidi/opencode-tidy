@@ -88,13 +88,13 @@ I client locali dello stesso account condividono `~/.opencode-tidy/projects.json
 
 Per azzerare le scelte locali chiudi entrambi i client, fai una copia del file e sostituisci il contenuto con `[]`. Sposta un eventuale `projects.json.lock` rimasto dopo un arresto anomalo solo con entrambi i client chiusi.
 
-Se il file si danneggia, Tidy mantiene l’ultimo elenco valido e ti avvisa. Usa **Ripristina le preferenze di Tidy dal backup** in **Gestisci progetti** oppure `/recover-tidy`: ripristina la versione precedente (`projects.json.bak`) e conserva il file danneggiato come `projects.json.damaged.<id>`. Anche questi file contengono percorsi. Se `projects.json.lock` rimane, Tidy riprova per poco e poi ti chiede di chiudere gli altri client.
+Se il file si danneggia, Tidy mantiene l’ultimo elenco valido e ti avvisa. Usa **Ripristina le preferenze di Tidy dal backup** in **Gestisci progetti** oppure `/recover-tidy`: ripristina l’ultimo elenco salvato da Tidy (`projects.json.bak`) e conserva il file danneggiato come `projects.json.damaged.<id>`. Anche questi file contengono percorsi. Se `projects.json.lock` rimane, Tidy riprova per poco e poi ti chiede di chiudere gli altri client.
 
 Per disinstallare, rimuovi il percorso del plugin da entrambe le configurazioni. Le preferenze possono rimanere, ma il filtro si disattiva.
 
 ## Compatibilità e limiti
 
-Verifiche manuali: Linux (Desktop e terminale 2.5.1), Windows (Desktop 2.5.1, terminale 2.4.2 e 2.5.1). Per macOS sono configurati solo test automatici, che simulano i client senza coprire tutta l’interfaccia. Per ora annullamento, eliminazione delle sessioni e programma di installazione sono coperti solo da test simulati.
+Verifiche manuali: Linux (Desktop e terminale 2.5.1), Windows (Desktop 2.5.1, terminale 2.4.2 e 2.5.1). Per macOS sono configurati solo test automatici, che simulano i client senza coprire tutta l’interfaccia. Annullamento, eliminazione delle sessioni, ripristino e programma di installazione sono stati verificati anche a mano su Linux (Desktop e terminale 2.5.1) con un profilo usa e getta; su Windows e macOS per ora solo con test simulati.
 
 Desktop usa selettori dell’interfaccia e intercetta brevemente la ricerca delle cartelle. Se il ripristino non riesce dopo un aggiornamento o un annullamento, riprova o usa il comando locale. I nomi ambigui possono restare visibili. Il terminale filtra un elenco condiviso in memoria: usa un server locale. Connessioni remote e worktree non sono stati verificati a fondo.
 

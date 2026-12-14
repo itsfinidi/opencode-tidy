@@ -12,12 +12,15 @@
   be restored; undo only restores visibility.
 - Fixed: the terminal no longer reports a project as hidden when it cannot filter the list.
 - The terminal keeps preferences in memory instead of reading the file on every refresh.
-- Damaged preferences are preserved and can be restored from the previous version with
+- Damaged preferences are preserved and can be restored from the last saved list with
   `/recover-tidy` or Manage projects. A busy lock is retried briefly before warning.
 
 ### Compatibility
 
-The new features are covered by simulated tests only. No manual client checks yet.
+Linux: Desktop and terminal 2.5.1 checked by hand with a disposable profile and sample
+projects, including session deletion (cancel, confirm, open-session refusal, cascade
+with archived sessions and subsessions), undo, recovery, lock handling and the installer.
+Windows and macOS: simulated tests only for the new features.
 
 ## [0.1.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.1.0) — First release
 
