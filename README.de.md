@@ -24,7 +24,7 @@
 
 ---
 
-Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle OpenCode-Plugin filtert die Startseite, die Projektauswahl neuer Sitzungen, Einstellungen → Projekte und das lokale Terminal. Sitzungen bleiben durchsuchbar. Ausblenden ist **kein Zugriffsschutz**.
+Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle OpenCode-Plugin filtert die Startseite, die Projektauswahl neuer Sitzungen, Einstellungen → Projekte und das lokale Terminal. Sitzungen bleiben durchsuchbar. Ausblenden ist **kein Zugriffsschutz**. Das Löschen der Sitzungen eines Projekts ist ein eigener, optionaler Schritt und standardmäßig aus.
 
 ![Projektverwaltung mit einem ausgewählten Beispielordner](docs/screenshots/en.png)
 
@@ -38,7 +38,15 @@ Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle Op
    git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
-2. Ergänze bei jedem Client unter `plugins` den absoluten Pfad zum Ordner mit `package.json`. Behalte andere Einträge bei und passe den Beispielpfad an (`~` steht bei den Konfigurationsdateien für dein Benutzerverzeichnis).
+2. Führe in diesem Ordner das Installationsprogramm aus (Node.js 24 oder neuer). Wähle Desktop, Terminal oder beides, prüfe die Vorschau und bestätige.
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   Es behält andere Plugins und Kommentare bei, fügt nie eine zweite Kopie hinzu, ersetzt einen älteren Tidy-Eintrag und legt neben jeder geänderten Datei eine Kopie `.tidy-backup-<Datum>` an.
+
+   **Von Hand oder ohne Node.js:** Ergänze bei jedem Client unter `plugins` den absoluten Pfad zum Ordner mit `package.json`. Behalte andere Einträge bei und passe den Beispielpfad an (`~` steht bei den Konfigurationsdateien für dein Benutzerverzeichnis).
 
    - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
    - **Terminal** → `~/.config/opencode/cli.json`
@@ -59,12 +67,20 @@ Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle Op
 
 ### Desktop
 
-Öffne **Einstellungen → Projekte verwalten**. Suche nach Name, Pfad oder Server. Markiere ein oder mehrere Projekte und wähle **Aus Liste entfernen**. Zum Wiederherstellen wähle unter **Projekt hinzufügen** erneut den ursprünglichen Ordner.
+Öffne **Einstellungen → Projekte verwalten**. Suche nach Name, Pfad oder Server. Markiere ein oder mehrere Projekte und wähle **Aus Liste entfernen**. Zum Wiederherstellen wähle unter **Projekt hinzufügen** erneut den ursprünglichen Ordner. **Letztes Ausblenden rückgängig machen** holt die zuletzt entfernten Projekte zurück.
 
 ### Terminal
 
 - `/manage-projects` — Wähle ein Projekt und bestätige. Öffne nach jedem Befehl die Liste erneut mit **Ctrl+O**.
 - `/restore-project` — Ersetze den voreingetragenen aktuellen Ordner durch den **absoluten Pfad** des ausgeblendeten Projekts, z. B. `/work/sandbox`. Für Global verwende `/`.
+- `/undo-hide` — Holt das mit dem letzten `/manage-projects` entfernte Projekt zurück.
+- `/recover-tidy` — Stellt beschädigte Einstellungen nach Rückfrage aus der Sicherung wieder her.
+
+### Sitzungen löschen (optional)
+
+Standardmäßig aus. Beim Entfernen **eines einzelnen lokalen Projekts** aktivierst du in Desktop **Auch die Sitzungen dieses Projekts endgültig löschen** oder wählst diese Option nach der Projektauswahl in `/manage-projects`. Tidy zählt alle Sitzungen genau dieses Ordners, auch archivierte und Untersitzungen, und fragt mit Ordner und Anzahl erneut nach. Gelöscht wird erst, nachdem das Projekt ausgeblendet ist. **Gelöschte Sitzungen lassen sich nicht wiederherstellen**: Rückgängig stellt nur die Sichtbarkeit wieder her. Projektdateien bleiben unberührt.
+
+Tidy löscht nichts, wenn eine Sitzung läuft oder geöffnet ist, zu einem anderen Ordner gehört oder die Liste nicht vollständig gelesen werden kann. Für Global, Remote-Server und Projekte mit Worktrees ist die Option nicht verfügbar.
 
 ## Einstellungen und Wiederherstellung
 
@@ -72,11 +88,13 @@ Lokale Clients desselben Kontos nutzen `~/.opencode-tidy/projects.json` gemeinsa
 
 Zum Zurücksetzen der lokalen Auswahl schließe beide Clients, sichere die Datei und ersetze den Inhalt durch `[]`. Verschiebe eine nach einem Absturz verbliebene `projects.json.lock` nur bei geschlossenen Clients.
 
+Ist die Datei beschädigt, behält Tidy die letzte gültige Liste und warnt dich. Nutze **Tidy-Einstellungen aus Sicherung wiederherstellen** in **Projekte verwalten** oder `/recover-tidy`: Die vorherige Version (`projects.json.bak`) wird wiederhergestellt und die beschädigte Datei als `projects.json.damaged.<id>` aufbewahrt. Auch diese Dateien enthalten Pfade. Bleibt `projects.json.lock` bestehen, versucht Tidy es kurz erneut und bittet dann, andere Clients zu schließen.
+
 Entferne zur Deinstallation den Plugin-Pfad aus beiden Konfigurationen. Gespeicherte Einstellungen können bleiben, die Filterung endet.
 
 ## Kompatibilität und Grenzen
 
-Manuell geprüft: Linux (Desktop und Terminal 2.5.1), Windows (Desktop 2.5.1, Terminal 2.4.2 und 2.5.1). Für macOS sind nur automatische Tests eingerichtet. Sie simulieren die Clients, nicht die gesamte Oberfläche.
+Manuell geprüft: Linux (Desktop und Terminal 2.5.1), Windows (Desktop 2.5.1, Terminal 2.4.2 und 2.5.1). Für macOS sind nur automatische Tests eingerichtet. Sie simulieren die Clients, nicht die gesamte Oberfläche. Rückgängig, das Löschen von Sitzungen und das Installationsprogramm sind bisher nur durch simulierte Tests abgedeckt.
 
 Desktop nutzt UI-Selektoren und fängt die Ordnersuche kurzzeitig ab. Bei Problemen nach einem Update oder Abbruch versuche die Wiederherstellung erneut oder nutze den lokalen Befehl. Mehrdeutige Namen können sichtbar bleiben. Das Terminal filtert eine gemeinsam genutzte Liste im Speicher. Verwende einen lokalen Server. Remote-Verbindungen und Worktrees sind nicht vollständig geprüft.
 

@@ -24,7 +24,7 @@
 
 ---
 
-Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do OpenCode filtra a tela inicial, o seletor de projetos de novas sessões, Configurações → Projetos e o terminal local. Você ainda pode pesquisar sessões. Ocultar **não restringe o acesso**.
+Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do OpenCode filtra a tela inicial, o seletor de projetos de novas sessões, Configurações → Projetos e o terminal local. Você ainda pode pesquisar sessões. Ocultar **não restringe o acesso**. Excluir as sessões de um projeto é uma etapa separada, opcional e desativada por padrão.
 
 ![Gerenciador com uma pasta de exemplo selecionada](docs/screenshots/en.png)
 
@@ -38,7 +38,15 @@ Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do 
    git clone --branch v0.1.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
-2. Em cada cliente, adicione a `plugins` o caminho absoluto da pasta que contém `package.json`. Mantenha as outras entradas e ajuste o exemplo (`~` representa a pasta pessoal nos caminhos de configuração).
+2. Nessa pasta, execute o instalador (Node.js 24 ou mais recente). Escolha o Desktop, o terminal ou ambos, revise a prévia e confirme.
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   Ele mantém os outros plugins e comentários, nunca adiciona uma segunda cópia, substitui uma entrada anterior do Tidy e salva uma cópia `.tidy-backup-<data>` ao lado de cada arquivo alterado.
+
+   **Manualmente, ou sem Node.js:** em cada cliente, adicione a `plugins` o caminho absoluto da pasta que contém `package.json`. Mantenha as outras entradas e ajuste o exemplo (`~` representa a pasta pessoal nos caminhos de configuração).
 
    - **Desktop** → `~/.config/opencode/opencode.json` / `~/.config/opencode/opencode.jsonc`
    - **Terminal** → `~/.config/opencode/cli.json`
@@ -59,12 +67,20 @@ Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do 
 
 ### Desktop
 
-Abra **Configurações → Gerenciar projetos**. Busque por nome, caminho ou servidor. Marque um ou mais projetos e clique em **Remover da lista**. Para restaurar, escolha **Adicionar projeto** e selecione a pasta original novamente.
+Abra **Configurações → Gerenciar projetos**. Busque por nome, caminho ou servidor. Marque um ou mais projetos e clique em **Remover da lista**. Para restaurar, escolha **Adicionar projeto** e selecione a pasta original novamente. **Desfazer a última ocultação** traz de volta os projetos removidos da última vez.
 
 ### Terminal
 
 - `/manage-projects` — Escolha um projeto e confirme. Reabra a lista com **Ctrl+O** após cada comando.
 - `/restore-project` — Substitua a pasta atual já preenchida pelo **caminho absoluto** do projeto oculto, por exemplo `/work/sandbox`. Para Global, use `/`.
+- `/undo-hide` — Traz de volta o projeto removido com o último `/manage-projects`.
+- `/recover-tidy` — Após confirmação, restaura as preferências danificadas a partir do backup.
+
+### Excluir sessões (opcional)
+
+Desativado por padrão. Ao remover **um único projeto local**, marque **Excluir também, de forma permanente, as sessões deste projeto** no Desktop ou escolha essa opção depois de selecionar o projeto em `/manage-projects`. O Tidy conta todas as sessões dessa pasta exata, incluindo as arquivadas e as subsessões, e pede confirmação de novo mostrando a pasta e o total. Ele só as exclui depois de ocultar o projeto. **Sessões excluídas não podem ser recuperadas**: desfazer só restaura a visibilidade. Os arquivos do projeto nunca são alterados.
+
+O Tidy não exclui nada se uma sessão estiver em execução ou aberta, se alguma pertencer a outra pasta ou se não conseguir ler a lista completa. A opção não está disponível para Global, servidores remotos nem projetos com worktrees.
 
 ## Preferências e recuperação
 
@@ -72,11 +88,13 @@ Os clientes locais da mesma conta compartilham `~/.opencode-tidy/projects.json`.
 
 Para redefinir as escolhas locais, feche os dois clientes, faça uma cópia do arquivo e substitua seu conteúdo por `[]`. Se sobrar um `projects.json.lock` após uma falha, mova-o somente com os dois clientes fechados.
 
+Se o arquivo for danificado, o Tidy mantém a última lista válida e avisa você. Use **Restaurar preferências do Tidy a partir do backup** em **Gerenciar projetos** ou `/recover-tidy`: restaura a versão anterior (`projects.json.bak`) e guarda o arquivo danificado como `projects.json.damaged.<id>`. Esses arquivos também contêm caminhos. Se `projects.json.lock` persistir, o Tidy tenta de novo por pouco tempo e depois pede para fechar os outros clientes.
+
 Para desinstalar, remova o caminho do plugin das duas configurações. As preferências podem permanecer, mas o filtro é desativado.
 
 ## Compatibilidade e limitações
 
-Testes manuais: Linux (Desktop e terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 e 2.5.1). Para macOS, apenas testes automáticos estão configurados. Eles simulam os clientes sem cobrir toda a interface.
+Testes manuais: Linux (Desktop e terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 e 2.5.1). Para macOS, apenas testes automáticos estão configurados. Eles simulam os clientes sem cobrir toda a interface. Por enquanto, desfazer, a exclusão de sessões e o instalador só foram verificados com testes simulados.
 
 O Desktop depende de seletores da interface e intercepta temporariamente a busca de pastas. Se a restauração falhar após uma atualização ou cancelamento, tente novamente ou use o comando local. Nomes ambíguos podem continuar visíveis. O terminal filtra uma lista compartilhada em memória; use um servidor local. Conexões remotas e worktrees não foram totalmente verificados.
 

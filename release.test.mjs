@@ -587,6 +587,20 @@ test("installer rolls back the first config when the second write fails and reje
   assert.deepEqual(readFileSync(first), original)
 })
 
+test("all ten guides document installation, undo, recovery and optional cleanup with their UI labels", () => {
+  const guides = {"README.md": "en", "README.es.md": "es", "README.fr.md": "fr", "README.de.md": "de", "README.it.md": "it",
+    "README.pt.md": "pt", "README.br.md": "pt-BR", "README.zh.md": "zh", "README.ja.md": "ja", "README.ko.md": "ko"}
+  assert.deepEqual(readdirSync(".").filter(name => /^README(\.[a-z]{2})?\.md$/.test(name)).sort(), Object.keys(guides).sort())
+  for (const [guide, locale] of Object.entries(guides)) {
+    const text = readFileSync(guide, "utf8")
+    const copy = messages[locale]
+    for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "projects.json.bak", ".tidy-backup-",
+      copy.cleanupOption, copy.undo, copy.recover]) {
+      assert.ok(text.includes(needle), `${guide}: ${needle}`)
+    }
+  }
+})
+
 test("attached or explicitly configured servers never enter local setup", t => {
   const original = process.argv
   t.after(()=>{process.argv = original})
