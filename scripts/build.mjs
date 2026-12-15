@@ -3,8 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs"
 // Desktop accepts one CommonJS file and provides the SDK at load time.
 // Inline only our own leaf modules. No eval, npm runtime or generated paths.
 const read = name => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n")
-const inline = file => `(() => {\nconst module = { exports: {} }\n${read(file)}\nreturn module.exports\n})()`
-const bundle = read("desktop.cjs").replace(/require\("\.\/([a-z0-9]+\.cjs)"\)/g, (_, file) => inline(file))
+const local = /require\("\.\/([a-z0-9]+\.cjs)"\)/g
+const inline = file => `(() => {\nconst module = { exports: {} }\n${read(file).replace(local, (_, dependency) => inline(dependency))}\nreturn module.exports\n})()`
+const bundle = read("desktop.cjs").replace(local, (_, file) => inline(file))
 if (bundle.includes('require("./')) throw new Error("Unbundled local dependency")
 function emit(file, source) {
   const url = new URL(`../${file}`, import.meta.url)
@@ -18,12 +19,19 @@ function emit(file, source) {
 }
 emit("gui-experimental.cjs", bundle)
 
-// The TUI loader expects ESM, including for relative dependencies.
-const imports = new Set()
-const terminal = read("tui.mjs")
-  .replace(/import (\w+) from "\.\/([a-z0-9]+\.cjs)"/g, (_, name, file) => `const ${name} = ${inline(file)}`)
-  .replace(/require\("node:(\w+)"\)/g, (_, name) => {
-    imports.add(`import * as node_${name} from "node:${name}"`)
-    return `node_${name}`
-  })
-emit("tui.mjs", [...imports, terminal].join("\n"))
+// The TUI and server loaders and Node expect ESM, including for relative dependencies.
+function esm(file) {
+  const imports = new Set()
+  const source = read(file)
+    .replace(/import (\w+) from "\.\/([a-z0-9]+\.cjs)"/g, (_, name, dependency) => `const ${name} = ${inline(dependency)}`)
+    .replace(/require\("node:(\w+)"\)/g, (_, name) => {
+      imports.add(`import * as node_${name} from "node:${name}"`)
+      return `node_${name}`
+    })
+  if (/require\("\.|from "\.|import\("\./.test(source)) throw new Error(`Unbundled local dependency in ${file}`)
+  return [...imports, source].join("\n")
+}
+emit("tui.mjs", esm("tui.mjs"))
+// The server part and the standalone helper share the visibility engine.
+emit("server.mjs", esm("server.mjs"))
+emit("skills/opencode-tidy/tidy.mjs", esm("skill-cli.mjs"))

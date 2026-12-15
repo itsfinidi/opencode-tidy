@@ -3,6 +3,7 @@ node_modules/
 .npmrc
 *.log
 *.tgz
+/opencode-tidy-skill-*.zip
 .DS_Store
 coverage/
 .opencode/

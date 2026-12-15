@@ -1,6 +1,6 @@
 "use strict"
 
-// Only Desktop's main process and the local TUI access the preferences file.
+// Shared by local clients and the visibility engine.
 function createPreferences(directory) {
   const fs = require("node:fs")
   const { join } = require("node:path")
@@ -64,9 +64,15 @@ function createPreferences(directory) {
     try { fs.renameSync(temp, backup) }
     catch (error) { fs.unlinkSync(temp); throw error }
   }
-  function change({ remove, restore }) {
+  // `expected` and `plan(previous)` run under the lock, before anything is
+  // saved. plan returns { remove, restore } or throws to abort the write.
+  function change({ remove, restore, expected, plan }) {
     return commit(ownsLock => {
       const previous = read()
+      if (expected && (previous.length !== expected.length || previous.some((path, i) => path !== expected[i]))) {
+        throw Object.assign(new Error("Preferences changed"), { code: "TIDY_CONFLICT" })
+      }
+      if (plan) ({ remove, restore } = plan(previous))
       const next = new Set(previous)
       for (const path of remove) next.add(path)
       for (const path of restore) next.delete(path)
@@ -75,6 +81,20 @@ function createPreferences(directory) {
       keep(paths)
       return paths
     })
+  }
+  // Holds the same lock without saving the list, for Tidy's own side files.
+  function exclusive(operation) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const fd = fs.openSync(lock, "wx", 0o600)
+    let owner
+    try {
+      owner = fs.fstatSync(fd, { bigint: true })
+      return operation()
+    } finally {
+      fs.closeSync(fd)
+      const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
+      if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
+    }
   }
   function recover() {
     return commit(() => {
@@ -104,7 +124,7 @@ function createPreferences(directory) {
     fs.watchFile(file, { persistent: false, interval: 800 }, changed)
     return () => fs.unwatchFile(file, changed)
   }
-  return { read, change, watch, initialize, recover, retry }
+  return { directory: dir, read, change, watch, initialize, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }
