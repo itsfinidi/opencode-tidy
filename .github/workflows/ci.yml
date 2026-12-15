@@ -19,4 +19,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
-      - run: git diff --exit-code -- gui-experimental.cjs tui.mjs
+      - run: git diff --exit-code -- gui-experimental.cjs tui.mjs server.mjs skills/opencode-tidy/tidy.mjs

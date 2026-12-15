@@ -11,7 +11,9 @@ Fork the repository and create a short branch from `main`, such as
 visibility or preference formats in an issue before implementation.
 
 Use Node.js 24 and run `npm ci --ignore-scripts`, then `npm test`.
-Edit `src/`. Commit the two generated entrypoints alongside source changes.
+Edit `src/` and `skills/opencode-tidy/SKILL.md`. Commit the generated files
+(`gui-experimental.cjs`, `tui.mjs`, `server.mjs` and `skills/opencode-tidy/tidy.mjs`)
+alongside source changes.
 The build is deterministic and bundles only local modules.
 Use `npm run build:plugins` to rebuild without tests. A script named `build`
 would trigger npm's Git dependency preparation inside OpenCode.
@@ -21,7 +23,8 @@ would trigger npm's Git dependency preparation inside OpenCode.
 After testing, run `npm run pack:plugin` with Node.js 24 and npm. This builds
 the entrypoints and packs a temporary directory, leaving the checkout private.
 Inspect `opencode-tidy-<version>.tgz`: only `package.json`, `README.md`,
-`LICENSE`, `gui-experimental.cjs` and `tui.mjs` belong there. Creating the
+`LICENSE`, `server.mjs`, `gui-experimental.cjs`, `tui.mjs` and
+`skills/opencode-tidy/` (`SKILL.md`, `tidy.mjs`) belong there. Creating the
 archive does not publish it. Only the reviewed archive from the tagged commit
 is eligible for a separately authorized npm release. Never publish the checkout.
 
@@ -35,7 +38,8 @@ loading separately with just the `cli.json` entry.
 `test.mjs` covers the simulated Desktop UI. `release.test.mjs` covers
 preferences, locales, path handling, terminal integration, session cleanup and
 the installer. After committing,
-run `npm test` again and check `git diff --exit-code -- gui-experimental.cjs tui.mjs`.
+run `npm test` again and check
+`git diff --exit-code -- gui-experimental.cjs tui.mjs server.mjs skills/opencode-tidy/tidy.mjs`.
 
 ## Manual checks
 

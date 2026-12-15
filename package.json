@@ -6,10 +6,11 @@
   "license": "MIT",
   "private": true,
   "exports": {
+    "./server": "./server.mjs",
     "./gui-experimental": "./gui-experimental.cjs",
     "./tui": "./tui.mjs"
   },
-  "files": ["gui-experimental.cjs", "tui.mjs", "LICENSE", "README.md", "README.es.md"],
+  "files": ["server.mjs", "gui-experimental.cjs", "tui.mjs", "skills/opencode-tidy/SKILL.md", "skills/opencode-tidy/tidy.mjs", "LICENSE", "README.md", "README.es.md"],
   "scripts": {
     "build:plugins": "node scripts/build.mjs",
     "pack:plugin": "node scripts/build.mjs && node scripts/pack.mjs",

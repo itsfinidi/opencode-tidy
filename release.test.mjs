@@ -1,9 +1,10 @@
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
@@ -39,16 +40,57 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   const archive = join(dir, `opencode-tidy-${pkg.version}.tgz`)
   execFileSync("tar", ["-xzf", archive, "-C", dir])
   const unpacked = join(dir, "package")
-  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "tui.mjs"])
+  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "server.mjs", "skills", "tui.mjs"])
+  assert.deepEqual(readdirSync(join(unpacked, "skills")), ["opencode-tidy"])
+  assert.deepEqual(readdirSync(join(unpacked, "skills", "opencode-tidy")).sort(), ["SKILL.md", "tidy.mjs"])
   const manifest = read(join(unpacked, "package.json"))
   assert.equal(manifest.name, "opencode-tidy")
   assert.equal(manifest.version, pkg.version)
   assert.ok(!manifest.private && !manifest.scripts && !manifest.devDependencies)
   assert.deepEqual(manifest.exports, pkg.exports)
-  for (const part of ["./gui-experimental", "./tui"]) {
-    const file = manifest.exports[part]
+  assert.deepEqual(Object.keys(manifest.exports).sort(), ["./gui-experimental", "./server", "./tui"])
+  assert.deepEqual([...pkg.files].sort(), ["LICENSE", "README.es.md", "README.md", "gui-experimental.cjs", "server.mjs",
+    "skills/opencode-tidy/SKILL.md", "skills/opencode-tidy/tidy.mjs", "tui.mjs"])
+  for (const file of [...Object.values(manifest.exports), "./skills/opencode-tidy/SKILL.md", "./skills/opencode-tidy/tidy.mjs"]) {
     assert.deepEqual(readFileSync(join(unpacked, file)), readFileSync(join(root, file)))
   }
+  for (const file of ["server.mjs", "skills/opencode-tidy/tidy.mjs"]) {
+    assert.doesNotMatch(readFileSync(join(unpacked, file), "utf8"), /require\("\.|from "\.|import\("\./)
+  }
+})
+
+test("the packed server and helper work outside the checkout without the repository", async t => {
+  const root = import.meta.dirname
+  const dir = state(t)
+  execFileSync(process.execPath, [join(root, "scripts/pack.mjs")], { cwd: dir })
+  const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+  execFileSync("tar", ["-xzf", join(dir, `opencode-tidy-${version}.tgz`), "-C", dir])
+  const unpacked = join(dir, "package"), home = join(dir, "home"), work = join(dir, "work", "alpha")
+  mkdirSync(work, { recursive: true })
+  mkdirSync(home)
+  const helper = execFileSync(process.execPath, [join(unpacked, "skills", "opencode-tidy", "tidy.mjs")], {
+    cwd: dir, input: JSON.stringify({ action: "hide", target: work }), encoding: "utf8",
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  })
+  const path = core.normalize(work)
+  assert.deepEqual(JSON.parse(helper), { status: "hidden", paths: [path], count: 1 })
+  const { setupServer } = await import(pathToFileURL(join(unpacked, "server.mjs")))
+  const added = []
+  const domain = { transform: async callback => {
+    callback({ get: () => undefined, list: () => [], add: entry => added.push(entry), namespace() {} })
+    return { dispose: async () => {} }
+  } }
+  const ctx = { app: {}, options: {}, skill: domain, tool: domain,
+    location: { directory: work, project: { id: "p1", directory: work, canonical: work } } }
+  const prefs = preferences.createPreferences(join(home, ".opencode-tidy"))
+  const stop = await setupServer(ctx, { preferences: prefs, argv: ["bun", "opencode", "serve", "--service"] })
+  const skill = added.find(entry => entry.id === "opencode-tidy"), tool = added.find(entry => entry.name === "tidy_visibility")
+  // The ESM loader reports the real path, such as /private/var on macOS.
+  assert.equal(skill.path, realpathSync(join(unpacked, "skills", "opencode-tidy", "SKILL.md")))
+  const output = await tool.execute({ action: "restore", target: "alpha" }, {})
+  assert.deepEqual(output.metadata, { status: "restored", paths: [path], count: 1 })
+  assert.deepEqual(prefs.read(), [])
+  await stop()
 })
 
 test("regional languages, POSIX locales and a complete fallback", () => {

@@ -1,14 +1,16 @@
 // Stage only the distribution files. The checkout itself stays private.
 import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import pkg from "../package.json" with { type: "json" }
 
 const { name, version, description, license, repository, exports } = pkg
 const stage = mkdtempSync(join(tmpdir(), "tidy-pack-"))
 try {
-  for (const file of ["gui-experimental.cjs", "tui.mjs", "LICENSE"]) {
+  const files = ["server.mjs", "gui-experimental.cjs", "tui.mjs", "skills/opencode-tidy/SKILL.md", "skills/opencode-tidy/tidy.mjs", "LICENSE"]
+  for (const file of files) {
+    mkdirSync(dirname(join(stage, file)), { recursive: true })
     copyFileSync(new URL(`../${file}`, import.meta.url), join(stage, file))
   }
   const manifest = { name, version, description, license, repository, exports }
