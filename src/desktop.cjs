@@ -1,5 +1,5 @@
 "use strict"
-const { Plugin, SettingsPage, Store, Ipc } = require("@opencode/plugin/gui")
+const { Plugin, SettingsPage, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 const { key, localPaths, createUndo, normalize } = require("./core.cjs")
 const { messages, language, format } = require("./i18n.cjs")
@@ -65,6 +65,127 @@ function hidden(ctx) {
   return new Set()
 }
 
+// Desktop 2.5.1 has no session-list filter. Home and its search, the Inbox and
+// the recent sessions of Search sessions and the palette pass through each
+// server's internal data.session.apply. Typed searches in those two dialogs add
+// server results without it. Wrap apply when it is a writable function and do
+// nothing otherwise. The wrapper reads the reactive hidden list on every call,
+// so mounted lists follow hide and restore.
+function sessionFilter(ctx) {
+  const wrapped = new Map()
+  const archived = new Map()
+  let stopped = false
+  // Archived projects come from an async request. Bump a reactive counter when
+  // they arrive so lists that already ran re-evaluate.
+  let tracked = () => {}
+  let changed = () => {}
+  try {
+    const [state, set] = ctx.storage.memory("session-projects", { initial: { version: 0 } })
+    tracked = () => state.version
+    changed = () => set(draft => { draft.version++ })
+  } catch {}
+  function load(server) {
+    if (stopped || !hidden(ctx).size) return
+    Promise.resolve().then(() => ctx.servers.get(server).client.project.list({ archived: true })).then(list => {
+      if (stopped || !Array.isArray(list)) return
+      archived.set(server, list)
+      changed()
+    }, () => {})
+  }
+  function owners(server, data) {
+    let current = []
+    try { current = data.project.list() || [] } catch {}
+    const folders = new Map(), byId = new Map()
+    for (const project of [...current, ...(archived.get(server) || [])]) {
+      if (!project?.id || typeof project.canonical !== "string") continue
+      const folder = key(server, project.canonical)
+      if (!folders.has(folder)) folders.set(folder, new Set())
+      folders.get(folder).add(project.id)
+      byId.set(project.id, byId.has(project.id) && byId.get(project.id) !== folder ? null : folder)
+    }
+    return { folders, byId }
+  }
+  function protectedSessions() {
+    const keep = new Set()
+    try {
+      for (const session of [...(ctx.sessions?.list?.() || []), ctx.sessions?.current?.()]) {
+        if (!session) continue
+        if (session.key) keep.add(session.key)
+        if (session.server?.id) keep.add(`${session.server.id}\n${session.id}`)
+      }
+    } catch {}
+    return keep
+  }
+  function wrap(server, data, original) {
+    return function apply(...args) {
+      const result = Reflect.apply(original, this, args)
+      if (stopped || !Array.isArray(result)) return result
+      try {
+        const saved = hidden(ctx)
+        if (!saved.size) return result
+        tracked()
+        const keep = protectedSessions()
+        const { folders, byId } = owners(server, data)
+        const visible = result.filter(session => {
+          if (!session || keep.has(`${server}\n${session.id}`)) return true
+          // Decide by project ID. Only an unknown project, or a folder with two
+          // project IDs, falls back to an exact folder match: never a path prefix.
+          const folder = byId.get(session.projectID)
+          if (folder && folders.get(folder).size === 1) return !saved.has(folder)
+          const directory = session.location?.directory
+          return typeof directory !== "string" || !saved.has(key(server, directory))
+        })
+        return visible.length === result.length ? result : visible
+      } catch {
+        return result
+      }
+    }
+  }
+  function install() {
+    if (stopped) return
+    let servers = []
+    try { servers = ctx.servers.list() } catch {}
+    for (const server of servers) {
+      try {
+        const data = ctx.servers.get(server)?.data
+        const sessions = data?.session
+        if (!sessions || wrapped.has(sessions) || typeof sessions.apply !== "function") continue
+        const original = sessions.apply
+        const own = Object.prototype.hasOwnProperty.call(sessions, "apply")
+        const wrapper = wrap(server, data, original)
+        if (!Reflect.set(sessions, "apply", wrapper) || sessions.apply !== wrapper) continue
+        wrapped.set(sessions, { server, original, wrapper, own })
+        load(server)
+      } catch {}
+    }
+  }
+  install()
+  // Servers are listed later than setup, and a reconnected server gets new data.
+  if (typeof createKeyed === "function") {
+    try {
+      createKeyed(() => ctx.servers.list().map(id => ctx.servers.get(id)?.data?.session), install, {
+        equals: (before, after) => before.length === after.length && before.every((item, i) => item === after[i])
+      })
+    } catch {}
+  }
+  return {
+    reload() {
+      for (const { server } of wrapped.values()) load(server)
+    },
+    stop() {
+      stopped = true
+      for (const [sessions, { original, wrapper, own }] of wrapped) {
+        try {
+          if (sessions.apply !== wrapper) continue
+          if (own) Reflect.set(sessions, "apply", original)
+          else Reflect.deleteProperty(sessions, "apply")
+        } catch {}
+      }
+      wrapped.clear()
+    }
+  }
+}
+
 // Only normalized local paths cross the main-process boundary. A server URL or
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
@@ -101,6 +222,7 @@ function syncPreferences(ctx, filter) {
     queueMicrotask(() => {
       if (stopped) return
       filter.refresh()
+      filter.sessions?.reload()
       filter.renderManager?.()
     })
     return true
@@ -664,7 +786,10 @@ exports.default = Plugin.define({
     return () => { active = false; stop() }
   },
   setup(ctx) {
+    // First, so session lists that mount meanwhile already pass through it.
+    const sessions = sessionFilter(ctx)
     const filter = nativeFilter(ctx)
+    filter.sessions = sessions
     const stopSync = syncPreferences(ctx, filter)
     const stopWatching = watchAdd(ctx, filter)
     ctx.add(SettingsPage, {
@@ -692,6 +817,7 @@ exports.default = Plugin.define({
       stopWatching()
       stopSync()
       filter.stop()
+      sessions.stop()
     }
   }
 })
