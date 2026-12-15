@@ -191,13 +191,30 @@ function checkPlugin(pluginDir) {
   fail(`${pluginDir} is not an OpenCode Tidy folder`)
 }
 
-// Reads the configuration once and describes every change without writing.
+// The global package also supplies the terminal. Do not mix it with a
+// different copy in cli.json when only one file was selected for editing.
+function checkOtherClient(configDir, plugin, client) {
+  const names = client === "terminal" ? ["opencode.json", "opencode.jsonc"] : ["cli.json"]
+  for (const name of names) {
+    const file = join(configDir, name)
+    if (!existsSync(file)) continue
+    try {
+      const preview = edit(readFileSync(file, "utf8"), configDir, plugin)
+      if (preview.action === "replace") fail("another Tidy copy is configured; select both clients or remove it first")
+    } catch (error) {
+      fail(`${file}: ${error.message}`)
+    }
+  }
+}
+
+// Reads the configuration and describes every change without writing.
 export function planInstall(configDir, pluginDir, clients) {
   const plugin = resolve(pluginDir)
   const entry = process.platform === "win32" ? plugin.replaceAll("\\", "/") : plugin
   const plan = { pluginDir: entry, changes: [], errors: [] }
   try { checkPlugin(plugin) } catch (error) { plan.errors.push(error.message); return plan }
-  for (const client of new Set(clients)) {
+  const selected = new Set(clients)
+  for (const client of selected) {
     let file
     try {
       if (client === "desktop") {
@@ -207,6 +224,7 @@ export function planInstall(configDir, pluginDir, clients) {
       } else if (client === "terminal") {
         file = join(configDir, "cli.json")
       } else fail(`unknown client "${client}"`)
+      if (selected.size === 1) checkOtherClient(configDir, entry, client)
       const before = existsSync(file) ? readFileSync(file) : null
       const text = before ? before.toString("utf8") : ""
       const schema = client === "desktop" ? `\n  "$schema": "https://opencode.ai/config.json",` : ""
@@ -226,6 +244,9 @@ export function planInstall(configDir, pluginDir, clients) {
 export function applyInstall(plan, io = { rename: renameSync }) {
   if (plan.errors.length) fail(plan.errors.join("\n"))
   const pending = plan.changes.filter(change => change.action !== "none")
+  if (pending.length && plan.changes.length === 1) {
+    checkOtherClient(dirname(pending[0].file), plan.pluginDir, pending[0].client)
+  }
   for (const change of pending) {
     const current = existsSync(change.file) ? readFileSync(change.file) : null
     const unchanged = current === null ? change.before === null : change.before !== null && current.equals(change.before)

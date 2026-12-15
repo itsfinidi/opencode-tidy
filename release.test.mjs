@@ -593,6 +593,28 @@ test("switching to a local copy replaces only official Git and npm entries, reta
   }
 })
 
+test("single-client installation refuses a different Tidy copy in the other configuration", t => {
+  for (const [file, spec, client] of [
+    ["opencode.json", "opencode-tidy@0.2.1", "terminal"],
+    ["opencode.jsonc", { package: "github:itsfinidi/opencode-tidy#v0.2.1" }, "terminal"],
+    ["cli.json", "opencode-tidy", "desktop"],
+  ]) {
+    const {config, plugin} = installFixture(t)
+    const original = JSON.stringify({plugins: [spec]})
+    const stale = planInstall(config, plugin, [client])
+    assert.deepEqual(stale.errors, [])
+    writeFileSync(join(config, file), original)
+    assert.throws(() => applyInstall(stale), /both clients/)
+    const plan = planInstall(config, plugin, [client])
+    assert.throws(() => applyInstall(plan), /both clients/)
+    assert.deepEqual(readdirSync(config), [file])
+    assert.equal(readFileSync(join(config, file), "utf8"), original)
+    const both = planInstall(config, plugin, ["desktop", "terminal"])
+    applyInstall(both)
+    assert.equal(planInstall(config, plugin, [client]).changes[0].action, "none")
+  }
+})
+
 test("installer creates a missing config, replaces one older copy and refuses ambiguous edits", t => {
   const {root, config, plugin} = installFixture(t)
   const old = join(root, "opencode-tidy-0.1.0")
