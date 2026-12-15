@@ -510,14 +510,79 @@ test("the service configuration is checked again on every call", async t => {
   assert.deepEqual(preferences.read(), [id(a)])
 })
 
-// Standalone helper: JSON on stdin only, isolated home, no shell.
+// Standalone helper: JSON on stdin only, isolated home, no shell. The SSH
+// variables of the shell running the tests are dropped so a maintainer working
+// over SSH still runs the local cases.
+const SSH = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]
+function localEnv(extra = {}) {
+  const env = { ...process.env }
+  for (const name of SSH) delete env[name]
+  return { ...env, ...extra }
+}
 function helper(t, input, args = []) {
   const home = mkdtempSync(join(tmpdir(), "tidy-helper-"))
   t.after(() => rmSync(home, { recursive: true, force: true }))
-  return { home, run: (data = input, extra = args) => spawnSync(process.execPath,
+  return { home, run: (data = input, extra = args, env = {}) => spawnSync(process.execPath,
     [fileURLToPath(new URL("./skills/opencode-tidy/tidy.mjs", import.meta.url)), ...extra],
-    { input: data, encoding: "utf8", cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home } }) }
+    { input: data, encoding: "utf8", cwd: home, env: localEnv({ HOME: home, USERPROFILE: home, ...env }) }) }
 }
+
+test("helper refuses in a shell opened over SSH without touching preferences", t => {
+  for (const [name, value] of [["SSH_CONNECTION", "192.0.2.1 5000 192.0.2.2 22"],
+    ["SSH_CLIENT", "192.0.2.1 5000 22"], ["SSH_TTY", "/dev/pts/3"]]) {
+    const { home, run } = helper(t)
+    const work = join(home, "work", "alpha")
+    mkdirSync(work, { recursive: true })
+    const ask = request => {
+      const out = run(JSON.stringify(request), [], { [name]: value })
+      assert.equal(out.stderr, "", name)
+      return [out.status, JSON.parse(out.stdout)]
+    }
+    // Nothing is created: no preferences, previews or copies.
+    for (const request of [{ action: "hide", target: work }, { action: "list" }, { action: "export" },
+      { action: "preview", operation: "hide", targets: [work] }, { action: "diagnose" }]) {
+      assert.deepEqual(ask(request), [0, result("unsupported-host")], `${name} ${request.action}`)
+    }
+    assert.ok(!existsSync(join(home, ".opencode-tidy")), name)
+    // Existing preferences are neither read nor changed.
+    const dir = join(home, ".opencode-tidy"), file = join(dir, "projects.json")
+    mkdirSync(dir)
+    writeFileSync(file, JSON.stringify([id(work)]))
+    const before = readFileSync(file)
+    assert.deepEqual(ask({ action: "list" }), [0, result("unsupported-host")], name)
+    assert.deepEqual(ask({ action: "restore", target: work }), [0, result("unsupported-host")], name)
+    assert.deepEqual(readFileSync(file), before, name)
+    assert.deepEqual(readdirSync(dir), ["projects.json"], name)
+  }
+  // Agent forwarding alone (SSH_AUTH_SOCK) and empty values are a local shell.
+  const { home, run } = helper(t)
+  for (const env of [{ SSH_AUTH_SOCK: join(home, "agent.sock") }, { SSH_CONNECTION: "", SSH_CLIENT: "", SSH_TTY: "" }]) {
+    const out = run(JSON.stringify({ action: "list" }), [], env)
+    assert.deepEqual([out.status, JSON.parse(out.stdout)], [0, result("listed")], JSON.stringify(env))
+  }
+})
+
+test("helper decodes \\uXXXX escapes, so ASCII-only JSON reaches non-ASCII folders", t => {
+  const { home, run } = helper(t)
+  const work = join(home, "work", "año ñandú 日本 𝄞")
+  mkdirSync(work, { recursive: true })
+  // What an agent sends from Windows PowerShell 5.1: every non-ASCII character escaped.
+  const ascii = request => JSON.stringify(request).replace(/[^\x00-\x7f]/g,
+    char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)
+  const send = request => {
+    const data = ascii(request)
+    assert.match(data, /^[\x00-\x7f]*$/)
+    assert.match(data, /\\u00f1/)
+    assert.match(data, /\\ud834\\udd1e/)
+    const out = run(data)
+    assert.equal(out.stderr, "")
+    return [out.status, JSON.parse(out.stdout)]
+  }
+  assert.deepEqual(send({ action: "hide", target: work }), [0, result("hidden", id(work))])
+  assert.deepEqual(JSON.parse(readFileSync(join(home, ".opencode-tidy", "projects.json"), "utf8")), [id(work)])
+  assert.deepEqual(send({ action: "restore", target: "año ñandú 日本 𝄞" }), [0, result("restored", id(work))])
+  assert.deepEqual(JSON.parse(readFileSync(join(home, ".opencode-tidy", "projects.json"), "utf8")), [])
+})
 
 test("helper reads one JSON request from stdin and treats project names as data", async t => {
   const { home, run } = helper(t)
@@ -561,6 +626,13 @@ test("the shared skill states the agent rules and both invocation paths", () => 
   // Observed failures: the UI has no import, and "remove the missing ones" is not a hide.
   assert.doesNotMatch(body, /manage[ -]projects[^.\n]*\b(?:import|export|backup|diagnos)/i)
   assert.match(body, /no longer exist/i)
+  // Review finding: on a refused host the agent fell back to the helper and
+  // changed the preferences of the computer running OpenCode.
+  assert.match(body, /^- \*\*Unsupported host\.\*\* After `unsupported-host`, never run the\s+helper/m)
+  assert.match(body, /\| `unsupported-host` \|[^\n]*Never fall back to the helper/)
+  assert.match(body, /never after the tool\s+answered `unsupported-host`/)
+  // PowerShell 5.1 can mangle non-ASCII text piped to node.
+  assert.match(body, /PowerShell[\s\S]*non-ASCII[\s\S]*`\\uXXXX`/)
 })
 
 // Confirmed batches, diagnostics and portable copies. Temporary folders only;

@@ -83,7 +83,10 @@ files are denied. The file is checked on every call. Port forwarding, SSH or
 other tunnels and relays outside OpenCode cannot be detected: a person reaching
 a loopback service that way changes that computer's preferences, not their own
 screen. Guides must say so. The standalone helper always uses the preferences
-of the computer where it runs.
+of the computer where it runs. It answers `unsupported-host`, before reading
+its input or any preference, when `SSH_CONNECTION`, `SSH_CLIENT` or `SSH_TTY`
+is set to a non-empty value. The skill tells the agent never to fall back to
+the helper after an `unsupported-host` answer from either.
 
 Only `src/preferences.cjs` writes `projects.json`. `src/previews.cjs`
 (`previews.json`, pending confirmations) and `src/backups.cjs` (`backups/`)

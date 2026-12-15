@@ -13,7 +13,8 @@ project again. Answer in the person's language.
 
 1. **Native tool (preferred).** If the `tidy_visibility` tool is available,
    use it. It runs inside the OpenCode server and knows the current project.
-2. **Standalone helper.** Otherwise run the helper `tidy.mjs` that sits next to
+2. **Standalone helper.** Only if that tool is not available (never after the tool
+   answered `unsupported-host`), run the helper `tidy.mjs` that sits next to
    this `SKILL.md`, with Node.js 24, passing exactly one JSON request on stdin
    through a quoted heredoc. Write the JSON on one line. Never put a project
    name or path in the command arguments, in an unquoted heredoc or in an
@@ -32,6 +33,12 @@ project again. Answer in the person's language.
    {"action":"list"}
    '@ | node "<directory of this SKILL.md>\tidy.mjs"
    ```
+
+   Windows PowerShell 5.1 can garble non-ASCII text piped to `node`, which
+   would point the request at a different path. In PowerShell write every
+   non-ASCII character in the JSON as a `\uXXXX` escape (a character beyond
+   `\uFFFF` takes two, such as `\ud83d\ude00`). For `C:\Users\example\año`:
+   `{"action":"restore","target":"C:\\Users\\example\\a\u00f1o"}`.
 
 Both accept the same requests and return one JSON object with `status`,
 `paths` and `count`. They share pending previews, so a preview made with one
@@ -167,7 +174,7 @@ tool or helper. Never invent other commands, menus or buttons.
 | `backups` | The copy names with their `kind` and `count`; `null` means unreadable or invalid. |
 | `invalid-backup` | The copy is damaged or invalid for this computer; nothing was imported. |
 | `storage-error` | Tidy's preferences or copies could not be read or saved; nothing changed. Suggest `/recover-tidy` in the terminal or the recovery button in Desktop's **Manage projects** dialog. |
-| `unsupported-host` | Nothing was read or changed. The native tool works only in OpenCode's background service when it listens on this computer alone (loopback, remote access off), or in a terminal's own server not started over SSH. Suggest **Manage projects** in Desktop or `/manage-projects` in the terminal on the computer whose projects should change. |
+| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's background service when it listens on this computer alone (loopback, remote access off), or in a terminal's own server not started over SSH; the helper refuses in a shell opened over SSH. Suggest **Manage projects** in Desktop or `/manage-projects` in the terminal on the computer whose projects should change. |
 
 ## Rules
 
@@ -177,6 +184,12 @@ tool or helper. Never invent other commands, menus or buttons.
   folder check or an import unless the person explicitly names Global or `/`.
 - **Several projects.** Use a preview for "all" or any group, never a series
   of single hides or restores, and follow Confirmation.
+- **Unsupported host.** After `unsupported-host`, never run the helper,
+  even if asked, and change nothing by any other means: the OpenCode
+  that answered may be reachable from elsewhere, and the helper would change
+  the preferences of the computer it runs on, not the person's. Report the
+  refusal and point to **Manage projects** or `/manage-projects` on the
+  computer whose projects should change.
 - **What changes on screen.** Results describe Tidy's preferences on the
   computer where the tool or helper ran, not a verified screen change. Desktop
   and the terminal hide or show the project only where the OpenCode Tidy

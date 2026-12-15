@@ -6,10 +6,16 @@
 // preview made by one process can be applied or cancelled by the next.
 // It writes only inside ~/.opencode-tidy on this computer: the preferences,
 // pending previews and copies in backups/.
+// In a shell opened over SSH this computer is not the person's own, so it
+// answers unsupported-host before reading anything, like the native tool on a
+// terminal server started over SSH (src/server.mjs). Other tunnels and remote
+// shells cannot be detected.
 import visibility from "./visibility.cjs"
 import storage from "./preferences.cjs"
 
 const invalid = { status: "invalid", paths: [], count: 0 }
+const unsupported = { status: "unsupported-host", paths: [], count: 0 }
+const SSH = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]
 
 async function readInput() {
   const chunks = []
@@ -24,6 +30,8 @@ async function readInput() {
 }
 
 async function main() {
+  // Same rule as the native tool: a non-empty value means SSH.
+  if (SSH.some(name => process.env[name])) return [unsupported, 0]
   // An interactive terminal would wait forever; requests come from a pipe.
   if (process.argv.length > 2 || process.stdin.isTTY) return [invalid, 2]
   let request

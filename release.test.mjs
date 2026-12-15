@@ -25,6 +25,13 @@ function state(t) {
   return dir
 }
 
+// The helper refuses over SSH; run it as a local shell even if the tests are not.
+function localEnv(extra) {
+  const env = { ...process.env }
+  for (const name of ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]) delete env[name]
+  return { ...env, ...extra }
+}
+
 test("Git install needs no preparation and the npm archive ships only prebuilt clients and public docs", t => {
   const root = import.meta.dirname
   const read = path => JSON.parse(readFileSync(path, "utf8"))
@@ -75,7 +82,7 @@ test("the packed server and helper work outside the checkout without the reposit
   mkdirSync(home)
   const helper = execFileSync(process.execPath, [join(unpacked, "skills", "opencode-tidy", "tidy.mjs")], {
     cwd: dir, input: JSON.stringify({ action: "hide", target: work }), encoding: "utf8",
-    env: { ...process.env, HOME: home, USERPROFILE: home },
+    env: localEnv({ HOME: home, USERPROFILE: home }),
   })
   const path = core.normalize(work)
   assert.deepEqual(JSON.parse(helper), { status: "hidden", paths: [path], count: 1 })
@@ -180,7 +187,7 @@ test("the helper extracted from the skill ZIP runs with Node outside the checkou
   for (const entry of readZip(zip)) writeFileSync(join(skill, entry.name), entry.data)
   const run = request => JSON.parse(execFileSync(process.execPath, [join(skill, "tidy.mjs")], {
     cwd: dir, input: JSON.stringify(request), encoding: "utf8",
-    env: { ...process.env, HOME: home, USERPROFILE: home },
+    env: localEnv({ HOME: home, USERPROFILE: home }),
   }))
   const path = core.normalize(work)
   assert.deepEqual(run({ action: "list" }), { status: "listed", paths: [], count: 0 })
