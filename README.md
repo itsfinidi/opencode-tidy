@@ -30,12 +30,32 @@ Done with a project but still need its history? This unofficial OpenCode plugin 
 
 *With these settings, removing `sandbox` from the list keeps its files and conversations.*
 
-## Install · v0.2.0
+## Install · v0.2.1
 
-1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
+### Desktop and terminal
+
+Once 0.2.1 is published, choose **one** command. OpenCode installs both clients from one global entry in `opencode.json(c)`. If switching from a local copy, remove its path from both `opencode.json(c)` and `cli.json` first.
+
+**npm**
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+To uninstall, replace `add` with `remove` in the command you used. To upgrade, remove the old entry and install the new version.
+
+**Terminal only:** Instead of running either command, add `"opencode-tidy@0.2.1"` to `plugins` in `~/.config/opencode/cli.json`. Remove that entry to uninstall.
+
+### Local alternative
+
+1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) to a permanent folder or clone the release. Both entrypoints are included; no npm install is needed.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. In that folder, run the installer (Node.js 24 or newer). Choose Desktop, the terminal or both, review the preview and confirm.
@@ -90,7 +110,7 @@ To reset local choices, close both clients, back up the file and replace its con
 
 If the file is damaged, Tidy keeps your last valid list and warns you. Use **Restore Tidy preferences from backup** in **Manage projects** or `/recover-tidy`: it restores the last list Tidy saved (`projects.json.bak`) and keeps the damaged file as `projects.json.damaged.<id>`. Both contain paths too. If `projects.json.lock` remains, Tidy retries briefly and then asks you to close other clients.
 
-To uninstall, remove the plugin path from both configurations. Preferences may remain but filtering stops.
+To uninstall a local copy, remove its path from both configurations. Preferences may remain but filtering stops.
 
 ## Compatibility and limits
 

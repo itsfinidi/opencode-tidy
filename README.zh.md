@@ -30,12 +30,32 @@
 
 *按图中设置从列表移除 `sandbox` 时，文件和对话都会保留。*
 
-## 安装 · v0.2.0
+## 安装 · v0.2.1
 
-1. 将 [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) 解压到长期保留的目录，或克隆此版本。已包含两个编译好的入口文件，无需用 npm 安装依赖。
+### 桌面端和终端
+
+0.2.1 发布后，**任选一条命令**。OpenCode 只需在 `opencode.json(c)` 中添加一个全局配置项即可启用两个客户端。如果之前安装了本地副本，请先从 `opencode.json(c)` 和 `cli.json` 中移除其路径。
+
+**npm**
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+卸载时，将之前命令中的 `add` 换成 `remove`。升级时，先移除旧配置项，再安装新版本。
+
+**仅使用终端：** 无需执行上述命令，只需在 `~/.config/opencode/cli.json` 的 `plugins` 中添加 `"opencode-tidy@0.2.1"`。移除此项即可卸载。
+
+### 本地安装
+
+1. 将 [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) 解压到长期保留的目录，或克隆此版本。已包含两个编译好的入口文件，无需用 npm 安装依赖。
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 在该文件夹中运行安装程序（需要 Node.js 24 或更高版本）。选择 Desktop、终端或两者，检查预览后确认。
@@ -90,7 +110,7 @@
 
 如果文件损坏，Tidy 会保留最后一份有效列表并提示你。在 **管理项目** 中使用 **从备份恢复 Tidy 偏好设置** 或执行 `/recover-tidy`：它会恢复 Tidy 最后保存的列表（`projects.json.bak`），并将损坏的文件保留为 `projects.json.damaged.<id>`。这些文件同样包含路径。如果 `projects.json.lock` 一直存在，Tidy 会短暂重试，然后提示你关闭其他客户端。
 
-卸载时，从两处配置中移除插件路径。偏好设置可能会保留，但过滤将停止。
+卸载本地副本时，从两处配置中移除插件路径。偏好设置可能会保留，但过滤将停止。
 
 ## 兼容性与限制
 

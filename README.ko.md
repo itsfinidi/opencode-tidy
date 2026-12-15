@@ -30,12 +30,32 @@
 
 *이 상태에서 `sandbox`를 목록에서 제거해도 파일과 대화는 유지됩니다.*
 
-## 설치 · v0.2.0
+## 설치 · v0.2.1
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일 두 개가 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
+### 데스크톱 및 터미널
+
+0.2.1이 출시되면 다음 명령 중 **하나만** 실행하세요. OpenCode는 `opencode.json(c)`의 전역 항목 하나로 두 클라이언트를 모두 활성화합니다. 로컬 설치에서 전환할 때는 먼저 `opencode.json(c)`와 `cli.json`에서 기존 경로를 제거하세요.
+
+**npm**
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+제거하려면 사용한 명령에서 `add`를 `remove`로 바꾸세요. 업데이트하려면 기존 항목을 제거하고 새 버전을 설치하세요.
+
+**터미널만 사용:** 위 명령 대신 `~/.config/opencode/cli.json`의 `plugins`에 `"opencode-tidy@0.2.1"`을 추가하세요. 제거하려면 이 항목을 삭제하세요.
+
+### 로컬 설치
+
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일 두 개가 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 해당 폴더에서 설치 프로그램을 실행하세요(Node.js 24 이상). Desktop, 터미널 또는 둘 다를 선택하고 미리보기를 확인한 후 확정하세요.
@@ -90,7 +110,7 @@
 
 파일이 손상되면 Tidy는 마지막으로 유효한 목록을 유지하고 경고합니다. **프로젝트 관리**에서 **백업에서 Tidy 설정 복원** 버튼을 사용하거나 `/recover-tidy`를 실행하면 Tidy가 마지막으로 저장한 목록(`projects.json.bak`)을 복원하고 손상된 파일을 `projects.json.damaged.<id>`로 보관합니다. 이 파일들에도 경로가 들어 있습니다. `projects.json.lock`이 남아 있으면 Tidy가 잠시 재시도한 후 다른 클라이언트를 닫으라고 안내합니다.
 
-제거하려면 두 설정에서 플러그인 경로를 삭제하세요. 환경설정은 남아 있을 수 있지만 필터링은 중지됩니다.
+로컬 사본을 제거하려면 두 설정에서 플러그인 경로를 삭제하세요. 환경설정은 남아 있을 수 있지만 필터링은 중지됩니다.
 
 ## 호환성 및 제한 사항
 

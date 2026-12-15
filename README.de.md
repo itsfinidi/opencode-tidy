@@ -30,12 +30,32 @@ Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle Op
 
 *Wenn du `sandbox` mit dieser Auswahl aus der Liste entfernst, bleiben Dateien und Chats erhalten.*
 
-## Installation · v0.2.0
+## Installation · v0.2.1
 
-1. Entpacke die [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip)-Datei in einen dauerhaften Ordner oder klone diese Version. Beide kompilierten Dateien sind enthalten. Eine Installation mit npm ist nicht nötig.
+### Desktop und Terminal
+
+Wähle nach Veröffentlichung von 0.2.1 **einen der beiden Befehle**. OpenCode aktiviert beide Clients mit einem globalen Eintrag in `opencode.json(c)`. Entferne bei einem Wechsel von einer lokalen Kopie zuerst deren Pfad aus `opencode.json(c)` und `cli.json`.
+
+**npm**
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+Ersetze zum Deinstallieren `add` durch `remove` im verwendeten Befehl. Entferne für ein Update den alten Eintrag und installiere die neue Version.
+
+**Nur Terminal:** Füge statt der Befehle `"opencode-tidy@0.2.1"` unter `plugins` in `~/.config/opencode/cli.json` ein. Entferne diesen Eintrag zur Deinstallation.
+
+### Lokale Installation
+
+1. Entpacke die [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip)-Datei in einen dauerhaften Ordner oder klone diese Version. Beide kompilierten Dateien sind enthalten. Eine Installation mit npm ist nicht nötig.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Führe in diesem Ordner das Installationsprogramm aus (Node.js 24 oder neuer). Wähle Desktop, Terminal oder beides, prüfe die Vorschau und bestätige.
@@ -90,7 +110,7 @@ Zum Zurücksetzen der lokalen Auswahl schließe beide Clients, sichere die Datei
 
 Ist die Datei beschädigt, behält Tidy die letzte gültige Liste und warnt dich. Nutze **Tidy-Einstellungen aus Sicherung wiederherstellen** in **Projekte verwalten** oder `/recover-tidy`: Die zuletzt von Tidy gespeicherte Liste (`projects.json.bak`) wird wiederhergestellt und die beschädigte Datei als `projects.json.damaged.<id>` aufbewahrt. Auch diese Dateien enthalten Pfade. Bleibt `projects.json.lock` bestehen, versucht Tidy es kurz erneut und bittet dann, andere Clients zu schließen.
 
-Entferne zur Deinstallation den Plugin-Pfad aus beiden Konfigurationen. Gespeicherte Einstellungen können bleiben, die Filterung endet.
+Entferne zur Deinstallation einer lokalen Kopie den Plugin-Pfad aus beiden Konfigurationen. Gespeicherte Einstellungen können bleiben, die Filterung endet.
 
 ## Kompatibilität und Grenzen
 

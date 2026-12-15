@@ -30,12 +30,32 @@
 
 *Con esta selección, quitar `sandbox` de la lista conserva sus archivos y conversaciones.*
 
-## Instalación · v0.2.0
+## Instalación · v0.2.1
 
-1. Descomprime el [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
+### Desktop y terminal
+
+Cuando se publique la 0.2.1, elige **un solo comando**. OpenCode activa ambos clientes con una entrada global en `opencode.json(c)`. Si vienes de una copia local, quita antes su ruta de `opencode.json(c)` y `cli.json`.
+
+**npm**
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+Para desinstalar, cambia `add` por `remove` en el comando que usaste. Para actualizar, quita la entrada anterior e instala la nueva versión.
+
+**Solo terminal:** en vez de ejecutar esos comandos, añade `"opencode-tidy@0.2.1"` a `plugins` en `~/.config/opencode/cli.json`. Para desinstalar, quita esa entrada.
+
+### Alternativa local
+
+1. Descomprime el [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) en una carpeta permanente o clona la versión. Los dos archivos compilados ya vienen incluidos. No hace falta instalar nada con npm.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. En esa carpeta, ejecuta el instalador (Node.js 24 o posterior). Elige Desktop, la terminal o ambos, revisa la vista previa y confirma.
@@ -90,7 +110,7 @@ Para restablecer la lista local, cierra ambos clientes, haz una copia del archiv
 
 Si el archivo se daña, Tidy conserva la última lista válida y te avisa. Usa **Restaurar preferencias de Tidy desde la copia** en **Gestionar proyectos** o `/recover-tidy`: restaura la última lista que guardó Tidy (`projects.json.bak`) y guarda el archivo dañado como `projects.json.damaged.<id>`. Ambos contienen también rutas. Si queda `projects.json.lock`, Tidy reintenta brevemente y después te pide cerrar los demás clientes.
 
-Para desinstalar, elimina la ruta del plugin de ambas configuraciones. Las preferencias pueden permanecer, pero el filtro deja de aplicarse.
+Para desinstalar una copia local, elimina su ruta de ambas configuraciones. Las preferencias pueden permanecer, pero el filtro deja de aplicarse.
 
 ## Compatibilidad y límites
 
