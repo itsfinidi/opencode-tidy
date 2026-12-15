@@ -835,7 +835,9 @@ test("diagnostics are read-only and keep missing, inaccessible and uncertain apa
   assert.equal(report.status, "diagnosed")
   assert.deepEqual(report.paths, stored.filter(path => path !== "/"))
   assert.equal(report.count, stored.length - 1)
-  assert.deepEqual(report.present, [present, linked].map(id))
+  // chmod cannot deny access on Windows, so the locked folder stays present there.
+  const reachable = !privileged && !posix ? [denied] : []
+  assert.deepEqual(report.present, [present, linked, ...reachable].map(id))
   assert.deepEqual(report.missing, [gone, file, broken].map(id))
   assert.deepEqual(report.uncertain, [absent, empty].map(id))
   assert.deepEqual(report.inaccessible, privileged || !posix ? [] : [id(denied)])
@@ -933,7 +935,7 @@ test("imports accept only bare export names and reject malformed copies as a who
 
 test("a valid import merges with duplicates, snapshots the prior list and repeats as a no-op", async t => {
   const { run, folder, preferences, bytes, copies, json, time } = batch(t)
-  const a = folder("work", "a"), b = join(folder("work"), "b-missing"), c = folder("work", "c")
+  const a = folder("work", "a"), b = id(join(folder("work"), "b-missing")), c = folder("work", "c")
   preferences.initialize([a])
   await run({ action: "export" })
   const name = "tidy-20261214-090000.json"
