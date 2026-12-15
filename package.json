@@ -1,6 +1,6 @@
 {
   "name": "opencode-tidy",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "repository": "github:itsfinidi/opencode-tidy",
   "description": "OpenCode Tidy — hide projects without touching files. Conversations stay unless you choose to delete them.",
   "license": "MIT",
@@ -14,6 +14,7 @@
   "scripts": {
     "build:plugins": "node scripts/build.mjs",
     "pack:plugin": "node scripts/build.mjs && node scripts/pack.mjs",
+    "pack:skill": "node scripts/build.mjs && node scripts/pack-skill.mjs",
     "test": "node scripts/build.mjs && node --test test.mjs release.test.mjs agent.test.mjs"
   },
   "overrides": { "glob": "13.0.7" },

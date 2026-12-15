@@ -19,11 +19,15 @@ try {
 
 ${description}
 
-Install this unofficial plugin for OpenCode Desktop and the terminal:
+Install this unofficial plugin for OpenCode Desktop, the terminal and agent chat:
 
 \`\`\`sh
-opencode plugin add ${name}@${version}
+opencode plugin add ${name}
 \`\`\`
+
+Ask the agent which projects are hidden, or to hide or restore them. Several
+projects and imports change only after your separate confirmation. What you
+write in chat goes to your model provider; Tidy itself makes no network requests.
 
 Session deletion is off by default and requires separate confirmation.
 Deleted sessions cannot be recovered. Undo only restores visibility.

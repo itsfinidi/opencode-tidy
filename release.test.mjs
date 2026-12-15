@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSyn
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { crc32, inflateRawSync } from "node:zlib"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
@@ -39,10 +40,14 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   execFileSync(process.execPath, [join(root, "scripts/pack.mjs")], { cwd: dir })
   const archive = join(dir, `opencode-tidy-${pkg.version}.tgz`)
   execFileSync("tar", ["-xzf", archive, "-C", dir])
+  // The npm archive is built on its own; the skill ZIP is a separate release asset.
+  assert.deepEqual(readdirSync(dir).sort(), [`opencode-tidy-${pkg.version}.tgz`, "package"])
+  assert.equal(pkg.scripts["pack:skill"], "node scripts/build.mjs && node scripts/pack-skill.mjs")
   const unpacked = join(dir, "package")
   assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "server.mjs", "skills", "tui.mjs"])
   assert.deepEqual(readdirSync(join(unpacked, "skills")), ["opencode-tidy"])
   assert.deepEqual(readdirSync(join(unpacked, "skills", "opencode-tidy")).sort(), ["SKILL.md", "tidy.mjs"])
+  assert.match(readFileSync(join(unpacked, "README.md"), "utf8"), /^opencode plugin add opencode-tidy$/m)
   const manifest = read(join(unpacked, "package.json"))
   assert.equal(manifest.name, "opencode-tidy")
   assert.equal(manifest.version, pkg.version)
@@ -92,6 +97,103 @@ test("the packed server and helper work outside the checkout without the reposit
   assert.deepEqual(output.metadata, { status: "restored", paths: [path], count: 1 })
   assert.deepEqual(prefs.read(), [])
   await stop()
+})
+
+// A strict reader for the skill ZIP: one disk, no comment, no data descriptors, CRC checked.
+function readZip(zip) {
+  const end = zip.length - 22
+  assert.ok(end >= 0 && zip.readUInt32LE(end) === 0x06054b50, "end of central directory without a comment")
+  assert.equal(zip.readUInt16LE(end + 4), 0)
+  assert.equal(zip.readUInt16LE(end + 6), 0)
+  const count = zip.readUInt16LE(end + 10), size = zip.readUInt32LE(end + 12), start = zip.readUInt32LE(end + 16)
+  assert.equal(zip.readUInt16LE(end + 8), count)
+  assert.equal(start + size, end)
+  const entries = []
+  let at = start
+  for (let index = 0; index < count; index++) {
+    assert.equal(zip.readUInt32LE(at), 0x02014b50)
+    const field = offset => zip.readUInt16LE(at + offset)
+    const [flags, method, time, date] = [field(8), field(10), field(12), field(14)]
+    const [crc, compressed, length] = [zip.readUInt32LE(at + 16), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24)]
+    const [nameLength, extraLength, commentLength] = [field(28), field(30), field(32)]
+    const mode = zip.readUInt32LE(at + 38) >>> 16, local = zip.readUInt32LE(at + 42)
+    const name = zip.toString("utf8", at + 46, at + 46 + nameLength)
+    assert.equal(extraLength + commentLength, 0, name)
+    assert.equal(zip.readUInt32LE(local), 0x04034b50, name)
+    for (const [offset, value] of [[6, flags], [8, method], [10, time], [12, date]]) assert.equal(zip.readUInt16LE(local + offset), value, name)
+    for (const [offset, value] of [[14, crc], [18, compressed], [22, length]]) assert.equal(zip.readUInt32LE(local + offset), value, name)
+    assert.equal(zip.toString("utf8", local + 30, local + 30 + zip.readUInt16LE(local + 26)), name)
+    const begin = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
+    const raw = zip.subarray(begin, begin + compressed)
+    const data = method === 0 ? Buffer.from(raw) : inflateRawSync(raw)
+    assert.equal(data.length, length, name)
+    assert.equal(crc32(data), crc, name)
+    entries.push({ name, flags, method, time, date, mode, data })
+    at += 46 + nameLength
+  }
+  assert.equal(at, end)
+  return entries
+}
+
+function packSkill(t) {
+  const root = import.meta.dirname
+  const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+  const dir = state(t)
+  execFileSync(process.execPath, [join(root, "scripts/pack-skill.mjs")], { cwd: dir })
+  const name = `opencode-tidy-skill-${version}.zip`
+  assert.deepEqual(readdirSync(dir), [name])
+  return { dir, name, zip: readFileSync(join(dir, name)) }
+}
+
+test("the skill ZIP is reproducible and holds only the skill, its helper and the MIT license at its root", t => {
+  const root = import.meta.dirname
+  const first = packSkill(t), second = packSkill(t)
+  assert.equal(first.name, second.name)
+  assert.deepEqual(first.zip, second.zip, "two builds must be byte-identical")
+  assert.ok(first.zip.length < 50 * 1024 * 1024)
+  const entries = readZip(first.zip)
+  assert.deepEqual(entries.map(entry => entry.name), ["LICENSE", "SKILL.md", "tidy.mjs"])
+  const sources = { "LICENSE": "LICENSE", "SKILL.md": "skills/opencode-tidy/SKILL.md", "tidy.mjs": "skills/opencode-tidy/tidy.mjs" }
+  for (const entry of entries) {
+    assert.deepEqual(entry.data, readFileSync(join(root, sources[entry.name])), entry.name)
+    assert.equal(entry.flags, 0, entry.name)
+    // Fixed timestamp 1980-01-01 00:00 and a regular file readable by everyone.
+    assert.deepEqual([entry.time, entry.date, entry.mode], [0, 0x21, 0o100644], entry.name)
+  }
+  const text = name => entries.find(entry => entry.name === name).data.toString("utf8")
+  assert.match(text("LICENSE"), /^MIT License\n/)
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(text("SKILL.md"))
+  assert.ok(front, "SKILL.md starts with frontmatter")
+  const fields = Object.fromEntries(front[1].split("\n").map(line => /^(\w[\w-]*): (.+)$/.exec(line)).filter(Boolean).map(match => [match[1], match[2]]))
+  assert.equal(fields.name, "opencode-tidy")
+  assert.match(fields.name, /^[a-z0-9]+(-[a-z0-9]+)*$/)
+  assert.ok(fields.description && fields.description.length <= 1024)
+  assert.doesNotMatch(text("tidy.mjs"), /require\("\.|from "\.|import\("\./)
+})
+
+test("the helper extracted from the skill ZIP runs with Node outside the checkout on a fresh profile", t => {
+  const { dir, zip } = packSkill(t)
+  const skill = join(dir, "skills", "opencode-tidy"), home = join(dir, "home"), work = join(dir, "work", "alpha")
+  mkdirSync(skill, { recursive: true })
+  mkdirSync(work, { recursive: true })
+  mkdirSync(home)
+  for (const entry of readZip(zip)) writeFileSync(join(skill, entry.name), entry.data)
+  const run = request => JSON.parse(execFileSync(process.execPath, [join(skill, "tidy.mjs")], {
+    cwd: dir, input: JSON.stringify(request), encoding: "utf8",
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  }))
+  const path = core.normalize(work)
+  assert.deepEqual(run({ action: "list" }), { status: "listed", paths: [], count: 0 })
+  assert.deepEqual(run({ action: "hide", target: work }), { status: "hidden", paths: [path], count: 1 })
+  assert.deepEqual(run({ action: "diagnose" }).present, [path])
+  const exported = run({ action: "export" })
+  assert.equal(exported.status, "exported")
+  assert.deepEqual(run({ action: "backups" }).backups, [{ name: exported.name, kind: "export", count: 1 }])
+  const preview = run({ action: "preview", operation: "restore-all" })
+  assert.deepEqual([preview.status, preview.paths], ["preview", [path]])
+  assert.equal(run({ action: "apply", token: preview.token }).status, "applied")
+  assert.deepEqual(run({ action: "list" }), { status: "listed", paths: [], count: 0 })
+  assert.deepEqual(readdirSync(join(home, ".opencode-tidy", "backups")), [exported.name])
 })
 
 test("regional languages, POSIX locales and a complete fallback", () => {
