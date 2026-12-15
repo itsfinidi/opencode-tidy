@@ -34,16 +34,16 @@
 
 ### 桌面端和终端
 
-0.2.1 发布后，**任选一条命令**。OpenCode 只需在 `opencode.json(c)` 中添加一个全局配置项即可启用两个客户端。如果之前安装了本地副本，请先从 `opencode.json(c)` 和 `cli.json` 中移除其路径。
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+**任选一条命令**。OpenCode 只需在 `opencode.json(c)` 中添加一个全局配置项即可启用两个客户端。如果之前安装了本地副本，请先从 `opencode.json(c)` 和 `cli.json` 中移除其路径。
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (在注册表发布后)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 卸载时，将之前命令中的 `add` 换成 `remove`。升级时，先移除旧配置项，再安装新版本。

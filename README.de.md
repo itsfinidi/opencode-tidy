@@ -34,16 +34,16 @@ Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle Op
 
 ### Desktop und Terminal
 
-Wähle nach Veröffentlichung von 0.2.1 **einen der beiden Befehle**. OpenCode aktiviert beide Clients mit einem globalen Eintrag in `opencode.json(c)`. Entferne bei einem Wechsel von einer lokalen Kopie zuerst deren Pfad aus `opencode.json(c)` und `cli.json`.
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+Wähle **einen der beiden Befehle**. OpenCode aktiviert beide Clients mit einem globalen Eintrag in `opencode.json(c)`. Entferne bei einem Wechsel von einer lokalen Kopie zuerst deren Pfad aus `opencode.json(c)` und `cli.json`.
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (sobald im Paketregister verfügbar)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 Ersetze zum Deinstallieren `add` durch `remove` im verwendeten Befehl. Entferne für ein Update den alten Eintrag und installiere die neue Version.

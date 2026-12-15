@@ -34,16 +34,16 @@
 
 ### 데스크톱 및 터미널
 
-0.2.1이 출시되면 다음 명령 중 **하나만** 실행하세요. OpenCode는 `opencode.json(c)`의 전역 항목 하나로 두 클라이언트를 모두 활성화합니다. 로컬 설치에서 전환할 때는 먼저 `opencode.json(c)`와 `cli.json`에서 기존 경로를 제거하세요.
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+다음 명령 중 **하나만** 실행하세요. OpenCode는 `opencode.json(c)`의 전역 항목 하나로 두 클라이언트를 모두 활성화합니다. 로컬 설치에서 전환할 때는 먼저 `opencode.json(c)`와 `cli.json`에서 기존 경로를 제거하세요.
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (레지스트리에 게시된 후)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 제거하려면 사용한 명령에서 `add`를 `remove`로 바꾸세요. 업데이트하려면 기존 항목을 제거하고 새 버전을 설치하세요.

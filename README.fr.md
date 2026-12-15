@@ -34,16 +34,16 @@ Projet terminé, historique à garder ? Cette extension non officielle d’OpenC
 
 ### Desktop et terminal
 
-Une fois la version 0.2.1 publiée, choisissez **une seule commande**. OpenCode active les deux clients avec une entrée globale dans `opencode.json(c)`. Si vous utilisiez une copie locale, retirez d’abord son chemin de `opencode.json(c)` et de `cli.json`.
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+Choisissez **une seule commande**. OpenCode active les deux clients avec une entrée globale dans `opencode.json(c)`. Si vous utilisiez une copie locale, retirez d’abord son chemin de `opencode.json(c)` et de `cli.json`.
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (dès sa publication dans le registre)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 Pour désinstaller, remplacez `add` par `remove` dans la commande utilisée. Pour mettre à jour, retirez l’ancienne entrée et installez la nouvelle version.

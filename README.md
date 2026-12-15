@@ -34,16 +34,16 @@ Done with a project but still need its history? This unofficial OpenCode plugin 
 
 ### Desktop and terminal
 
-Once 0.2.1 is published, choose **one** command. OpenCode installs both clients from one global entry in `opencode.json(c)`. If switching from a local copy, remove its path from both `opencode.json(c)` and `cli.json` first.
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+Choose **one** command. OpenCode installs both clients from one global entry in `opencode.json(c)`. If switching from a local copy, remove its path from both `opencode.json(c)` and `cli.json` first.
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (once available in the registry)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 To uninstall, replace `add` with `remove` in the command you used. To upgrade, remove the old entry and install the new version.

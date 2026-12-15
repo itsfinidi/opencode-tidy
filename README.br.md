@@ -34,16 +34,16 @@ Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do 
 
 ### Desktop e terminal
 
-Após o lançamento da versão 0.2.1, escolha **um único comando**. O OpenCode ativa os dois clientes com uma entrada global em `opencode.json(c)`. Se você usava uma cópia local, remova primeiro o caminho de `opencode.json(c)` e `cli.json`.
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+Escolha **um único comando**. O OpenCode ativa os dois clientes com uma entrada global em `opencode.json(c)`. Se você usava uma cópia local, remova primeiro o caminho de `opencode.json(c)` e `cli.json`.
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (quando disponível no registro)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 Para desinstalar, troque `add` por `remove` no comando usado. Para atualizar, remova a entrada anterior e instale a nova versão.

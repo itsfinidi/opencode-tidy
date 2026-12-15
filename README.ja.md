@@ -34,16 +34,16 @@
 
 ### デスクトップとターミナル
 
-0.2.1 の公開後、次のコマンドの**どちらか一方**を実行します。OpenCode は `opencode.json(c)` のグローバル設定 1 件で両方のクライアントを有効にします。ローカル版から切り替える場合は、先に `opencode.json(c)` と `cli.json` から以前のパスを削除してください。
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+次のコマンドの**どちらか一方**を実行します。OpenCode は `opencode.json(c)` のグローバル設定 1 件で両方のクライアントを有効にします。ローカル版から切り替える場合は、先に `opencode.json(c)` と `cli.json` から以前のパスを削除してください。
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (レジストリでの公開後)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 アンインストールするには、使用したコマンドの `add` を `remove` に置き換えます。更新時は古い設定項目を削除し、新しいバージョンをインストールします。

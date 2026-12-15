@@ -21,8 +21,9 @@ would trigger npm's Git dependency preparation inside OpenCode.
 After testing, run `npm run pack:plugin` with Node.js 24 and npm. This builds
 the entrypoints and packs a temporary directory, leaving the checkout private.
 Inspect `opencode-tidy-<version>.tgz`: only `package.json`, `README.md`,
-`LICENSE`, `gui-experimental.cjs` and `tui.mjs` belong there. The archive is
-for review; creating it does not publish it. Do not publish the checkout.
+`LICENSE`, `gui-experimental.cjs` and `tui.mjs` belong there. Creating the
+archive does not publish it. Only the reviewed archive from the tagged commit
+is eligible for a separately authorized npm release. Never publish the checkout.
 
 Test Git and npm separately in fresh profiles using a disposable repository
 and registry. For each, run `opencode plugin add <package>` and check for a

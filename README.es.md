@@ -34,16 +34,16 @@
 
 ### Desktop y terminal
 
-Cuando se publique la 0.2.1, elige **un solo comando**. OpenCode activa ambos clientes con una entrada global en `opencode.json(c)`. Si vienes de una copia local, quita antes su ruta de `opencode.json(c)` y `cli.json`.
-
-**npm**
-```sh
-opencode plugin add opencode-tidy@0.2.1
-```
+Elige **un solo comando**. OpenCode activa ambos clientes con una entrada global en `opencode.json(c)`. Si vienes de una copia local, quita antes su ruta de `opencode.json(c)` y `cli.json`.
 
 **GitHub**
 ```sh
 opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (cuando esté disponible en el registro)
+```sh
+opencode plugin add opencode-tidy@0.2.1
 ```
 
 Para desinstalar, cambia `add` por `remove` en el comando que usaste. Para actualizar, quita la entrada anterior e instala la nueva versión.
