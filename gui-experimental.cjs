@@ -700,13 +700,18 @@ function hidden(ctx) {
   return new Set()
 }
 
+// Marks our wrappers, so a new instance can see through one still unloading.
+const WRAPPER = Symbol.for("opencode-tidy.session-filter")
+
 // Desktop 2.5.1 has no session-list filter. Home and its search, the Inbox and
 // the recent sessions of Search sessions and the palette pass through each
 // server's internal data.session.apply. Typed searches in those two dialogs add
-// server results without it. Wrap apply when it is a writable function and do
-// nothing otherwise. The wrapper reads the reactive hidden list on every call,
-// so mounted lists follow hide and restore.
+// server results without it, and that is intended: hiding is not deleting, so an
+// explicit search may still find a hidden project's sessions. Wrap apply when it
+// is a writable function and do nothing otherwise. The wrapper reads the reactive
+// hidden list on every call, so mounted lists follow hide and restore.
 function sessionFilter(ctx) {
+  // One entry per server: its current data.session and what we replaced there.
   const wrapped = new Map()
   const archived = new Map()
   let stopped = false
@@ -751,10 +756,16 @@ function sessionFilter(ctx) {
     } catch {}
     return keep
   }
-  function wrap(server, data, original) {
-    return function apply(...args) {
+  function wrap(server, data, original, own) {
+    const apply = function apply(...args) {
       const result = Reflect.apply(original, this, args)
-      if (stopped || !Array.isArray(result)) return result
+      // A stopped wrapper still reads the counter, so a list that ran it keeps
+      // following the counter, which the next setup bumps after a reload.
+      if (stopped) {
+        try { tracked() } catch {}
+        return result
+      }
+      if (!Array.isArray(result)) return result
       try {
         const saved = hidden(ctx)
         if (!saved.size) return result
@@ -775,24 +786,52 @@ function sessionFilter(ctx) {
         return result
       }
     }
+    apply[WRAPPER] = { original, own, stopped: () => stopped }
+    return apply
+  }
+  function unwrap(server) {
+    const entry = wrapped.get(server)
+    wrapped.delete(server)
+    archived.delete(server)
+    if (!entry) return
+    const { sessions, original, wrapper, own } = entry
+    try {
+      if (sessions.apply !== wrapper) return
+      if (own) Reflect.set(sessions, "apply", original)
+      else Reflect.deleteProperty(sessions, "apply")
+    } catch {}
   }
   function install() {
     if (stopped) return
-    let servers = []
-    try { servers = ctx.servers.list() } catch {}
+    let added = false
+    let servers
+    try { servers = ctx.servers.list() } catch { return }
+    // A server that is no longer listed, or reconnected with new data, drops the
+    // old entry, so replaced objects and their wrappers never pile up.
+    for (const server of [...wrapped.keys()]) if (!servers.includes(server)) unwrap(server)
     for (const server of servers) {
       try {
         const data = ctx.servers.get(server)?.data
         const sessions = data?.session
-        if (!sessions || wrapped.has(sessions) || typeof sessions.apply !== "function") continue
-        const original = sessions.apply
-        const own = Object.prototype.hasOwnProperty.call(sessions, "apply")
-        const wrapper = wrap(server, data, original)
+        if (!sessions || wrapped.get(server)?.sessions === sessions) continue
+        unwrap(server)
+        if (typeof sessions.apply !== "function") continue
+        let original = sessions.apply
+        let own = Object.prototype.hasOwnProperty.call(sessions, "apply")
+        // A previous instance that is still unloading: wrap what it wrapped.
+        for (let previous = original[WRAPPER]; previous?.stopped(); previous = original[WRAPPER]) {
+          ;({ original, own } = previous)
+        }
+        const wrapper = wrap(server, data, original, own)
         if (!Reflect.set(sessions, "apply", wrapper) || sessions.apply !== wrapper) continue
-        wrapped.set(sessions, { server, original, wrapper, own })
+        wrapped.set(server, { sessions, original, wrapper, own })
+        added = true
         load(server)
       } catch {}
     }
+    // Lists still following a previous instance's counter run again through the
+    // new wrapper. Outside the current update, so no state is set from state.
+    if (added) queueMicrotask(() => { if (!stopped) changed() })
   }
   install()
   // Servers are listed later than setup, and a reconnected server gets new data.
@@ -805,18 +844,18 @@ function sessionFilter(ctx) {
   }
   return {
     reload() {
-      for (const { server } of wrapped.values()) load(server)
+      for (const server of wrapped.keys()) load(server)
     },
     stop() {
       stopped = true
-      for (const [sessions, { original, wrapper, own }] of wrapped) {
-        try {
-          if (sessions.apply !== wrapper) continue
-          if (own) Reflect.set(sessions, "apply", original)
-          else Reflect.deleteProperty(sessions, "apply")
-        } catch {}
-      }
-      wrapped.clear()
+      // `stopped` is not reactive: bump the counter so mounted lists that read
+      // it run again and show every session without a remount.
+      try { changed() } catch {}
+      // Restore after lists that re-run now have run, so they still read the
+      // counter through the stopped wrapper. A setup that runs before this
+      // wraps the original directly, and the restore then leaves it alone.
+      const servers = [...wrapped.keys()]
+      queueMicrotask(() => { for (const server of servers) unwrap(server) })
     }
   }
 }
@@ -1449,10 +1488,11 @@ exports.default = Plugin.define({
       }
     })
     return () => {
+      // First: if another part fails to stop, session lists are restored anyway.
+      sessions.stop()
       stopWatching()
       stopSync()
       filter.stop()
-      sessions.stop()
     }
   }
 })
