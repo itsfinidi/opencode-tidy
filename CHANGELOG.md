@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.1](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.2.1) — Native installation
+
+- Install one package for Desktop and the terminal with `opencode plugin add`.
+  The Git checkout no longer triggers npm's build preparation. The npm archive
+  ships both compiled clients without development dependencies or install hooks.
+- The local installer recognizes official GitHub and npm entries, preserves
+  plugin options and refuses conflicting copies across client configurations.
+- Linux, OpenCode 2.5.1: checked installation and removal with a local Git
+  mirror and a local npm registry. Verified Manage projects in Desktop and
+  `/manage-projects` in the terminal. Windows and macOS: automated tests only.
+
 ## [0.2.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.2.0) — Installer, undo and optional session cleanup
 
 - Install for Desktop, the terminal or both with `node scripts/install.mjs`. It shows

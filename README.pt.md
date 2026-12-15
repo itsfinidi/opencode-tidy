@@ -30,12 +30,32 @@ Terminou um projeto mas quer guardar o histórico? Este plugin não oficial do O
 
 *Com esta seleção, remover `sandbox` da lista mantém os ficheiros e as conversas.*
 
-## Instalação · v0.2.0
+## Instalação · v0.2.1
 
-1. Extraia o [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) para uma pasta permanente ou clone esta versão. Os dois ficheiros compilados estão incluídos. Não precisa de instalar dependências com npm.
+### Desktop e terminal
+
+Escolha **um único comando**. O OpenCode ativa ambos os clientes com uma entrada global em `opencode.json(c)`. Se usava uma cópia local, retire primeiro o caminho de `opencode.json(c)` e `cli.json`.
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (quando disponível no registo)
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+Para desinstalar, substitua `add` por `remove` no comando utilizado. Para atualizar, retire a entrada anterior e instale a nova versão.
+
+**Apenas terminal:** em vez de executar os comandos, adicione `"opencode-tidy@0.2.1"` a `plugins` em `~/.config/opencode/cli.json`. Retire a entrada para desinstalar.
+
+### Instalação local
+
+1. Extraia o [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) para uma pasta permanente ou clone esta versão. Os dois ficheiros compilados estão incluídos. Não precisa de instalar dependências com npm.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Nessa pasta, execute o instalador (Node.js 24 ou mais recente). Escolha o Desktop, o terminal ou ambos, reveja a pré-visualização e confirme.
@@ -90,7 +110,7 @@ Para repor as escolhas locais, feche os dois clientes, faça uma cópia do fiche
 
 Se o ficheiro ficar danificado, o Tidy mantém a última lista válida e avisa-o. Use **Restaurar preferências do Tidy a partir da cópia** em **Gerir projetos** ou `/recover-tidy`: repõe a última lista guardada pelo Tidy (`projects.json.bak`) e guarda o ficheiro danificado como `projects.json.damaged.<id>`. Estes ficheiros também contêm caminhos. Se `projects.json.lock` persistir, o Tidy tenta novamente durante pouco tempo e depois pede para fechar os outros clientes.
 
-Para desinstalar, retire o caminho do plugin das duas configurações. As preferências podem permanecer, mas o filtro deixa de funcionar.
+Para desinstalar uma cópia local, retire o caminho do plugin das duas configurações. As preferências podem permanecer, mas o filtro deixa de funcionar.
 
 ## Compatibilidade e limites
 

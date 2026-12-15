@@ -1,4 +1,5 @@
 import test from "node:test"
+import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -20,6 +21,34 @@ function state(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
+
+test("Git install needs no preparation and the npm archive ships only prebuilt clients and public docs", t => {
+  const root = import.meta.dirname
+  const read = path => JSON.parse(readFileSync(path, "utf8"))
+  const pkg = read(join(root, "package.json"))
+  const lock = read(join(root, "package-lock.json"))
+  assert.equal(pkg.version, lock.version)
+  assert.equal(pkg.version, lock.packages[""].version)
+  assert.equal(pkg.private, true)
+  for (const hook of ["build", "prepare", "prepack", "preinstall", "install", "postinstall"]) {
+    assert.ok(!(hook in pkg.scripts), `Git installs must not trigger ${hook}`)
+  }
+  const dir = state(t)
+  execFileSync(process.execPath, [join(root, "scripts/pack.mjs")], { cwd: dir })
+  const archive = join(dir, `opencode-tidy-${pkg.version}.tgz`)
+  execFileSync("tar", ["-xzf", archive, "-C", dir])
+  const unpacked = join(dir, "package")
+  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "tui.mjs"])
+  const manifest = read(join(unpacked, "package.json"))
+  assert.equal(manifest.name, "opencode-tidy")
+  assert.equal(manifest.version, pkg.version)
+  assert.ok(!manifest.private && !manifest.scripts && !manifest.devDependencies)
+  assert.deepEqual(manifest.exports, pkg.exports)
+  for (const part of ["./gui-experimental", "./tui"]) {
+    const file = manifest.exports[part]
+    assert.deepEqual(readFileSync(join(unpacked, file)), readFileSync(join(root, file)))
+  }
+})
 
 test("regional languages, POSIX locales and a complete fallback", () => {
   assert.equal(language("pt_BR.UTF-8"), "pt-BR")
@@ -537,6 +566,53 @@ test("installer adds one entry per selected client, keeps comments and is idempo
   applyInstall(again)
   assert.deepEqual([readFileSync(desktop), readFileSync(cli)], before)
   assert.equal(readdirSync(config).filter(name => name.includes("tidy-backup")).length, 2)
+})
+
+test("switching to a local copy replaces only official Git and npm entries, retaining options", t => {
+  const {config, plugin} = installFixture(t)
+  const file = join(config, "opencode.jsonc")
+  const others = ["github:someone/opencode-tidy", "github:itsfinidi/opencode-tidy-extra",
+    "opencode-tidy@git+https://github.com/someone/fork.git", "unrelated"]
+  for (const spec of ["github:itsfinidi/opencode-tidy#v0.2.1", "github:itsfinidi/opencode-tidy",
+    "git+https://github.com/itsfinidi/opencode-tidy.git#main", "opencode-tidy@0.2.1", "opencode-tidy"]) {
+    const plugins = [...others, spec]
+    writeFileSync(file, JSON.stringify({plugins}))
+    const plan = planInstall(config, plugin, ["desktop"])
+    assert.deepEqual(plan.errors, [])
+    assert.deepEqual(JSON.parse(plan.changes[0].after).plugins, [...others, plugin])
+  }
+  const text = '{"plugins":[{/* keep */"package":"opencode-tidy@latest","options":{"compact":true}}]}'
+  writeFileSync(file, text)
+  const plan = planInstall(config, plugin, ["desktop"])
+  assert.equal(plan.changes[0].after, text.replace("opencode-tidy@latest", plugin))
+  applyInstall(plan)
+  assert.equal(planInstall(config, plugin, ["desktop"]).changes[0].action, "none")
+  for (const existing of [plugin, "opencode-tidy"]) {
+    writeFileSync(file, JSON.stringify({plugins: [existing, "github:itsfinidi/opencode-tidy"]}))
+    assert.match(planInstall(config, plugin, ["desktop"]).errors[0], /several/)
+  }
+})
+
+test("single-client installation refuses a different Tidy copy in the other configuration", t => {
+  for (const [file, spec, client] of [
+    ["opencode.json", "opencode-tidy@0.2.1", "terminal"],
+    ["opencode.jsonc", { package: "github:itsfinidi/opencode-tidy#v0.2.1" }, "terminal"],
+    ["cli.json", "opencode-tidy", "desktop"],
+  ]) {
+    const {config, plugin} = installFixture(t)
+    const original = JSON.stringify({plugins: [spec]})
+    const stale = planInstall(config, plugin, [client])
+    assert.deepEqual(stale.errors, [])
+    writeFileSync(join(config, file), original)
+    assert.throws(() => applyInstall(stale), /both clients/)
+    const plan = planInstall(config, plugin, [client])
+    assert.throws(() => applyInstall(plan), /both clients/)
+    assert.deepEqual(readdirSync(config), [file])
+    assert.equal(readFileSync(join(config, file), "utf8"), original)
+    const both = planInstall(config, plugin, ["desktop", "terminal"])
+    applyInstall(both)
+    assert.equal(planInstall(config, plugin, [client]).changes[0].action, "none")
+  }
 })
 
 test("installer creates a missing config, replaces one older copy and refuses ambiguous edits", t => {

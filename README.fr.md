@@ -30,12 +30,32 @@ Projet terminé, historique à garder ? Cette extension non officielle d’OpenC
 
 *Avec ces réglages, retirer `sandbox` de la liste conserve ses fichiers et ses conversations.*
 
-## Installation · v0.2.0
+## Installation · v0.2.1
 
-1. Décompressez le [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) dans un dossier permanent ou clonez cette version. Les deux fichiers compilés sont inclus. Aucune installation avec npm n’est nécessaire.
+### Desktop et terminal
+
+Choisissez **une seule commande**. OpenCode active les deux clients avec une entrée globale dans `opencode.json(c)`. Si vous utilisiez une copie locale, retirez d’abord son chemin de `opencode.json(c)` et de `cli.json`.
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (dès sa publication dans le registre)
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+Pour désinstaller, remplacez `add` par `remove` dans la commande utilisée. Pour mettre à jour, retirez l’ancienne entrée et installez la nouvelle version.
+
+**Terminal uniquement :** au lieu de ces commandes, ajoutez `"opencode-tidy@0.2.1"` à `plugins` dans `~/.config/opencode/cli.json`. Retirez cette entrée pour désinstaller.
+
+### Installation locale
+
+1. Décompressez le [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) dans un dossier permanent ou clonez cette version. Les deux fichiers compilés sont inclus. Aucune installation avec npm n’est nécessaire.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Dans ce dossier, lancez l’installateur (Node.js 24 ou plus récent). Choisissez Desktop, le terminal ou les deux, vérifiez l’aperçu et confirmez.
@@ -90,7 +110,7 @@ Pour réinitialiser la liste locale, fermez les deux clients, sauvegardez le fic
 
 Si le fichier est endommagé, Tidy garde la dernière liste valide et vous prévient. Utilisez **Restaurer les préférences Tidy depuis la sauvegarde** dans **Gérer les projets** ou `/recover-tidy` : la dernière liste enregistrée par Tidy (`projects.json.bak`) est restaurée et le fichier endommagé est conservé sous `projects.json.damaged.<id>`. Ces fichiers contiennent aussi des chemins. Si `projects.json.lock` subsiste, Tidy réessaie brièvement puis vous demande de fermer les autres clients.
 
-Pour désinstaller l’extension, retirez son chemin des deux configurations. Les préférences peuvent subsister, mais le filtrage cesse.
+Pour désinstaller une copie locale, retirez son chemin des deux configurations. Les préférences peuvent subsister, mais le filtrage cesse.
 
 ## Compatibilité et limites
 

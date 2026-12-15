@@ -13,6 +13,24 @@ visibility or preference formats in an issue before implementation.
 Use Node.js 24 and run `npm ci --ignore-scripts`, then `npm test`.
 Edit `src/`. Commit the two generated entrypoints alongside source changes.
 The build is deterministic and bundles only local modules.
+Use `npm run build:plugins` to rebuild without tests. A script named `build`
+would trigger npm's Git dependency preparation inside OpenCode.
+
+### Native packages
+
+After testing, run `npm run pack:plugin` with Node.js 24 and npm. This builds
+the entrypoints and packs a temporary directory, leaving the checkout private.
+Inspect `opencode-tidy-<version>.tgz`: only `package.json`, `README.md`,
+`LICENSE`, `gui-experimental.cjs` and `tui.mjs` belong there. Creating the
+archive does not publish it. Only the reviewed archive from the tagged commit
+is eligible for a separately authorized npm release. Never publish the checkout.
+
+Test Git and npm separately in fresh profiles using a disposable repository
+and registry. For each, run `opencode plugin add <package>` and check for a
+single global entry. Open **Manage projects** and check `/manage-projects`
+without adding a second entry to `cli.json`. Run `opencode plugin remove
+<package>` with the same specifier and verify removal. Test terminal-only
+loading separately with just the `cli.json` entry.
 
 `test.mjs` covers the simulated Desktop UI. `release.test.mjs` covers
 preferences, locales, path handling, terminal integration, session cleanup and

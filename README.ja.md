@@ -30,12 +30,32 @@
 
 *この設定で一覧から `sandbox` を削除しても、ファイルと会話は保持されます。*
 
-## インストール · v0.2.0
+## インストール · v0.2.1
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルが両方とも含まれているため、npm でのインストールは不要です。
+### デスクトップとターミナル
+
+次のコマンドの**どちらか一方**を実行します。OpenCode は `opencode.json(c)` のグローバル設定 1 件で両方のクライアントを有効にします。ローカル版から切り替える場合は、先に `opencode.json(c)` と `cli.json` から以前のパスを削除してください。
+
+**GitHub**
+```sh
+opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (レジストリでの公開後)
+```sh
+opencode plugin add opencode-tidy@0.2.1
+```
+
+アンインストールするには、使用したコマンドの `add` を `remove` に置き換えます。更新時は古い設定項目を削除し、新しいバージョンをインストールします。
+
+**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.2.1"` を追加します。アンインストールするにはこの項目を削除します。
+
+### ローカルインストール
+
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルが両方とも含まれているため、npm でのインストールは不要です。
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. そのフォルダーでインストーラーを実行します（Node.js 24 以降）。Desktop、端末、または両方を選び、プレビューを確認して確定します。
@@ -90,7 +110,7 @@
 
 ファイルが破損した場合、Tidy は最後の有効な一覧を保持して警告します。**プロジェクトの管理** の **バックアップから Tidy の設定を復元** または `/recover-tidy` を使うと、Tidy が最後に保存した一覧（`projects.json.bak`）を復元し、破損したファイルを `projects.json.damaged.<id>` として残します。これらのファイルにもパスが含まれます。`projects.json.lock` が残る場合、Tidy は少し再試行した後、他のクライアントを閉じるよう案内します。
 
-アンインストールするには、両方の設定からプラグインのパスを削除します。設定が残ってもフィルターは停止します。
+ローカル版をアンインストールするには、両方の設定からプラグインのパスを削除します。設定が残ってもフィルターは停止します。
 
 ## 互換性と制限
 

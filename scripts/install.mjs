@@ -107,7 +107,11 @@ const same = (a, b) => {
 // A plugins entry that loads some copy of OpenCode Tidy, or null.
 function tidyEntry(entry, configDir) {
   if (typeof entry !== "string") return null
-  if (/^opencode-tidy(?:@.*)?$/.test(entry)) return { entry }
+  // A named Git dependency can point to a fork. Match the repository itself,
+  // not just the name before "@", and leave subdirectory packages alone.
+  if (/^opencode-tidy(?:@[^:/\\#@]+)?$/.test(entry)) return { entry }
+  const git = entry.replace(/^opencode-tidy@/, "")
+  if (/^(?:github:|(?:git\+)?https:\/\/github\.com\/|git\+ssh:\/\/git@github\.com\/)itsfinidi\/opencode-tidy(?:\.git)?(?:#(?!.*::path:).+)?$/i.test(git)) return { entry }
   let path
   try {
     if (entry.startsWith("file:")) path = fileURLToPath(entry)
@@ -149,14 +153,17 @@ function edit(text, configDir, pluginDir) {
   }
   const array = found[0].value
   if (array.kind !== "array") fail('"plugins" is not a list')
-  const strings = array.items.filter(item => typeof item.value === "string")
-  if (strings.some(item => { const t = tidyEntry(item.value, configDir); return t?.path && same(t.path, pluginDir) })) {
-    return { action: "none", text }
+  const copies = []
+  for (const item of array.items) {
+    const spec = item.kind === "object" ? item.entries.find(e => e.key === "package")?.value : item
+    const copy = tidyEntry(spec?.value, configDir)
+    if (copy) copies.push({ ...copy, start: spec.start, end: spec.end })
   }
-  const copies = strings.filter(item => tidyEntry(item.value, configDir))
-  if (copies.length > 1) fail(`several OpenCode Tidy copies are listed: ${copies.map(c => c.value).join(", ")}`)
+  if (copies.length > 1) fail("several OpenCode Tidy copies are listed")
   if (copies.length === 1) {
-    return { action: "replace", previous: copies[0].value, text: splice(text, copies[0].start, copies[0].end, literal) }
+    const { entry, path, start, end } = copies[0]
+    if (path && same(path, pluginDir)) return { action: "none", text }
+    return { action: "replace", previous: entry, text: splice(text, start, end, literal) }
   }
   // Insert right after "[" so comments inside an empty list survive.
   if (!array.items.length) return { action: "update", text: splice(text, array.start + 1, array.start + 1, literal) }
@@ -184,13 +191,30 @@ function checkPlugin(pluginDir) {
   fail(`${pluginDir} is not an OpenCode Tidy folder`)
 }
 
-// Reads the configuration once and describes every change without writing.
+// The global package also supplies the terminal. Do not mix it with a
+// different copy in cli.json when only one file was selected for editing.
+function checkOtherClient(configDir, plugin, client) {
+  const names = client === "terminal" ? ["opencode.json", "opencode.jsonc"] : ["cli.json"]
+  for (const name of names) {
+    const file = join(configDir, name)
+    if (!existsSync(file)) continue
+    try {
+      const preview = edit(readFileSync(file, "utf8"), configDir, plugin)
+      if (preview.action === "replace") fail("another Tidy copy is configured; select both clients or remove it first")
+    } catch (error) {
+      fail(`${file}: ${error.message}`)
+    }
+  }
+}
+
+// Reads the configuration and describes every change without writing.
 export function planInstall(configDir, pluginDir, clients) {
   const plugin = resolve(pluginDir)
   const entry = process.platform === "win32" ? plugin.replaceAll("\\", "/") : plugin
   const plan = { pluginDir: entry, changes: [], errors: [] }
   try { checkPlugin(plugin) } catch (error) { plan.errors.push(error.message); return plan }
-  for (const client of new Set(clients)) {
+  const selected = new Set(clients)
+  for (const client of selected) {
     let file
     try {
       if (client === "desktop") {
@@ -200,6 +224,7 @@ export function planInstall(configDir, pluginDir, clients) {
       } else if (client === "terminal") {
         file = join(configDir, "cli.json")
       } else fail(`unknown client "${client}"`)
+      if (selected.size === 1) checkOtherClient(configDir, entry, client)
       const before = existsSync(file) ? readFileSync(file) : null
       const text = before ? before.toString("utf8") : ""
       const schema = client === "desktop" ? `\n  "$schema": "https://opencode.ai/config.json",` : ""
@@ -219,6 +244,9 @@ export function planInstall(configDir, pluginDir, clients) {
 export function applyInstall(plan, io = { rename: renameSync }) {
   if (plan.errors.length) fail(plan.errors.join("\n"))
   const pending = plan.changes.filter(change => change.action !== "none")
+  if (pending.length && plan.changes.length === 1) {
+    checkOtherClient(dirname(pending[0].file), plan.pluginDir, pending[0].client)
+  }
   for (const change of pending) {
     const current = existsSync(change.file) ? readFileSync(change.file) : null
     const unchanged = current === null ? change.before === null : change.before !== null && current.equals(change.before)
