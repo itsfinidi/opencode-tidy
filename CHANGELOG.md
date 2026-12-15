@@ -15,21 +15,25 @@
   Tidy silently stops hiding sessions and project hiding keeps working. A list
   already on screen when Desktop starts may show hidden sessions until it
   refreshes.
-- Turning the plugin off shows every session again without a reload.
+- Turning the plugin off shows every session again without a reload. After
+  turning it on again, a list that Desktop refreshed in between may stay
+  unfiltered until it is reopened.
 
 ### Compatibility
 
 Linux, OpenCode Desktop 2.5.1, disposable profile and sample projects:
 
-- Real client: Home, Home search, Search sessions, the palette, an open tab of a
-  hidden project's session and a visible project inside a hidden folder.
+- Real client: Home, Home search, Search sessions, the palette, the Inbox, an
+  open tab of a hidden project's session and a visible project inside a hidden
+  folder.
   Hiding and restoring while Home, Search sessions or the Inbox were on screen,
-  and restoring with Home search open. Turning the plugin off, on and reloading it with the Inbox
-  on screen.
+  and restoring with Home search open. Turning the plugin off, on and reloading
+  it with the Inbox on screen.
 - Not exercised: other Desktop lists that use the same function (the customize
   sidebar, recently closed tabs, project browsing, the composer).
-- Simulated only: matching by project, protected tabs, several servers,
-  reconnects and unsupported Desktop versions.
+- Simulated only, as edge cases: sessions of unknown or archived projects, a
+  folder with two project IDs, worktree folders, a session that is current but
+  not in a tab, several servers, reconnects and unsupported Desktop versions.
 
 Windows and macOS: automated tests only.
 
