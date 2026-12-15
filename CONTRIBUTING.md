@@ -45,11 +45,16 @@ loading separately with just the `cli.json` entry.
 
 For upgrades, start from the previous release. A disposable profile can point
 npm at a loopback registry (`npm_config_registry`) and Git at a local mirror
-(`url.<mirror>.insteadOf` in a private `GIT_CONFIG_GLOBAL`), with outbound
-HTTP(S) sent to a closed local proxy. Check that pinned entries (`@0.2.1`,
-`#v0.2.1`) stay put until removed and added again, that `opencode plugin update`
-moves an unpinned npm entry, and that hidden projects survive. Run the
-service on a free port, never the default one, and stop it afterwards.
+(`url.<mirror>.insteadOf` in a private `GIT_CONFIG_GLOBAL`). Send outbound
+HTTP(S) to a local proxy that refuses every host except `codeload.github.com`,
+which it must answer with an HTTP error such as 404 (behind a throwaway CA
+trusted through `NODE_EXTRA_CA_CERTS`). npm tries that tarball first for
+`github:` specifiers and clones the mirror only after an HTTP error; with a
+closed proxy port the install fails with `ECONNREFUSED`. Check that pinned
+entries (`@0.2.1`, `#v0.2.1`) stay put until removed and added again, that
+`opencode plugin update` moves an unpinned npm entry, and that hidden projects
+survive. Run the service on a free port, never the default one, and stop it
+afterwards.
 
 `test.mjs` covers the simulated Desktop UI. `release.test.mjs` covers
 preferences, locales, path handling, terminal integration, session cleanup,
