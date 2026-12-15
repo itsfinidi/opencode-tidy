@@ -7,6 +7,7 @@ import { join } from "node:path"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
+import { createVisibility } from "./src/visibility.cjs"
 import cleanupModule from "./src/cleanup.cjs"
 import { planInstall, applyInstall } from "./scripts/install.mjs"
 import terminal, { setupTerminal } from "./tui.mjs"
@@ -298,6 +299,18 @@ function memoryPrefs(initial = []) {
     external(next) { paths = [...next]; notify?.() },
   }
 }
+
+test("observing an agent restore invalidates the client's pending undo", async t => {
+  const dir = state(t)
+  const prefs = createPreferences(join(dir, "prefs"))
+  const path = core.normalize(dir)
+  const undo = core.createUndo()
+  undo.record([], prefs.change({ remove: [path], restore: [] }), [path])
+  assert.deepEqual(undo.keys(), [path])
+  await createVisibility({ preferences: prefs }).run({ action: "restore", target: dir })
+  undo.observe(prefs.read())
+  assert.deepEqual(undo.keys(), [])
+})
 
 test("terminal undo restores only its own last successful hide", async () => {
   const rows = ["/work/a","/work/b"].map(canonical => ({canonical}))

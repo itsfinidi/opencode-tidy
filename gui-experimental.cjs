@@ -377,7 +377,7 @@ const { createPreferences } = (() => {
 const module = { exports: {} }
 "use strict"
 
-// Only Desktop's main process and the local TUI access the preferences file.
+// Shared by local clients and the visibility engine.
 function createPreferences(directory) {
   const fs = require("node:fs")
   const { join } = require("node:path")
@@ -441,9 +441,12 @@ function createPreferences(directory) {
     try { fs.renameSync(temp, backup) }
     catch (error) { fs.unlinkSync(temp); throw error }
   }
-  function change({ remove, restore }) {
+  function change({ remove, restore, expected }) {
     return commit(ownsLock => {
       const previous = read()
+      if (expected && (previous.length !== expected.length || previous.some((path, i) => path !== expected[i]))) {
+        throw Object.assign(new Error("Preferences changed"), { code: "TIDY_CONFLICT" })
+      }
       const next = new Set(previous)
       for (const path of remove) next.add(path)
       for (const path of restore) next.delete(path)
