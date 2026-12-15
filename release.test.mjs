@@ -83,7 +83,8 @@ test("the packed server and helper work outside the checkout without the reposit
   const ctx = { app: {}, options: {}, skill: domain, tool: domain,
     location: { directory: work, project: { id: "p1", directory: work, canonical: work } } }
   const prefs = preferences.createPreferences(join(home, ".opencode-tidy"))
-  const stop = await setupServer(ctx, { preferences: prefs, argv: ["bun", "opencode", "serve", "--service"] })
+  const stop = await setupServer(ctx, { preferences: prefs, argv: ["bun", "opencode", "serve", "--service"], env: {},
+    serviceConfig: () => JSON.stringify({ port: 4096, password: "sample" }) })
   const skill = added.find(entry => entry.id === "opencode-tidy"), tool = added.find(entry => entry.name === "tidy_visibility")
   // The ESM loader reports the real path, such as /private/var on macOS.
   assert.equal(skill.path, realpathSync(join(unpacked, "skills", "opencode-tidy", "SKILL.md")))

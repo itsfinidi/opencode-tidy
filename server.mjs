@@ -4,7 +4,8 @@ import * as node_path from "node:path"
 import * as node_os from "node:os"
 import * as node_crypto from "node:crypto"
 import { readFileSync } from "node:fs"
-import { isAbsolute } from "node:path"
+import { homedir } from "node:os"
+import { isAbsolute, join } from "node:path"
 import { fileURLToPath } from "node:url"
 const visibility = (() => {
 const module = { exports: {} }
@@ -311,28 +312,70 @@ function readSkill() {
   } catch {}
 }
 
-// OpenCode 2.5.1 runs the background service as `serve --service` and a
-// terminal's private server as `serve --stdio`, both as the local user. Any
-// other host (a network `serve`, an embedded SDK, a remote workspace or
-// machine location) cannot be tied to this computer's ~/.opencode-tidy.
-export function localHost(argv, location) {
-  const args = Array.isArray(argv) ? argv.slice(1) : []
-  const served = args.includes("serve") && (args.includes("--service") || args.includes("--stdio"))
-  const directory = location?.directory
-  return served && !location?.workspaceID && typeof directory === "string" && isAbsolute(directory)
-    && !/^[^/\\]{2,}:/.test(directory)
+// Tidy's preferences belong to the person at this computer. The tool runs only
+// where OpenCode 2.5.1 can be reached from this computer alone:
+// - the background service (`serve --service`, as Desktop and the terminal
+//   start it) whose service.json binds loopback and has remote pairing off.
+//   2.5.1 binds `hostname` from that file, default 127.0.0.1, and turns remote
+//   access on by adding `remote`. Missing, unreadable or unknown → denied.
+// - a terminal's private server (`serve --stdio`), unless started over SSH.
+// Port forwarding, tunnels or other relays outside OpenCode cannot be
+// detected; results still describe this computer's preferences only.
+const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"])
+const SERVICE_KEYS = new Set(["disabled", "remote", "remoteAccepted", "hostname", "port", "password", "cors", "env"])
+const SSH = ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]
+
+export function serviceConfigPath(env = process.env) {
+  return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode", "service.json")
 }
 
-export async function setupServer(ctx, { preferences, argv = process.argv, skill = readSkill() } = {}) {
+function serverMode(argv) {
+  if (!Array.isArray(argv) || argv[2] !== "serve") return
+  const rest = argv.slice(3)
+  if (rest.length === 1 && rest[0] === "--service") return "service"
+  if (rest[0] === "--stdio" && (rest.length === 1 || (rest.length === 3 && rest[1] === "--port" && /^\d+$/.test(rest[2])))) {
+    return "stdio"
+  }
+}
+
+function loopbackService(text) {
+  let config
+  try { config = JSON.parse(text) } catch { return false }
+  if (!config || typeof config !== "object" || Array.isArray(config)) return false
+  if (Object.keys(config).some(name => !SERVICE_KEYS.has(name)) || config.remote !== undefined) return false
+  if (config.hostname !== undefined && !(typeof config.hostname === "string" && LOOPBACK.has(config.hostname.toLowerCase()))) {
+    return false
+  }
+  // The service applies `env` to itself; one that moves the config directory
+  // would make this file ambiguous.
+  const vars = config.env ?? {}
+  if (!vars || typeof vars !== "object" || Array.isArray(vars)) return false
+  return !Object.keys(vars).some(name => /^(?:HOME|USERPROFILE|XDG_CONFIG_HOME)$/i.test(name))
+}
+
+export function localHost({ argv, location, env, serviceConfig }) {
+  const directory = location?.directory
+  if (location?.workspaceID || typeof directory !== "string" || !isAbsolute(directory) || /^[^/\\]{2,}:/.test(directory)) {
+    return false
+  }
+  const mode = serverMode(argv)
+  if (mode === "stdio") return !SSH.some(name => env?.[name])
+  if (mode !== "service") return false
+  try { return loopbackService(String(serviceConfig())) } catch { return false }
+}
+
+export async function setupServer(ctx, { preferences, argv = process.argv, env = process.env,
+  serviceConfig = () => readFileSync(serviceConfigPath(env), "utf8"), skill = readSkill() } = {}) {
   const location = ctx.location
-  const local = localHost(argv, location)
+  // Checked on every call: the service configuration can change while loaded.
+  const local = () => localHost({ argv, location, env, serviceConfig })
   const current = location?.project
   // Trusted catalog: this location's own project metadata only. No sessions.
-  const projects = local && current && current.id !== "global" && typeof current.canonical === "string"
+  const projects = current && current.id !== "global" && typeof current.canonical === "string"
     && isAbsolute(current.canonical) ? [{ worktree: current.canonical }] : []
   let engine
   async function execute(request) {
-    const value = local
+    const value = local()
       ? await (engine ??= visibility.createVisibility({ preferences: preferences ?? storage.createPreferences(), projects }))
         .run({ action: request?.action, target: request?.target })
       : { status: "unsupported-host", paths: [], count: 0 }

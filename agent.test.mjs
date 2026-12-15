@@ -203,6 +203,9 @@ test("Windows restores a stored UNC identity without probing the filesystem", as
 // Native server part. The context is a fake OpenCode 2.5.1 plugin context that
 // records every domain the plugin touches; only skill and tool are expected.
 const service = ["bun", "/$bunfs/root/opencode", "serve", "--service"]
+// A loopback background service: OpenCode 2.5.1 service.json without hostname or remote.
+const sampleConfig = () => JSON.stringify({ port: 4096, password: "sample" })
+const host = { argv: service, env: {}, serviceConfig: sampleConfig }
 function serverContext(location, existing = []) {
   const added = { skill: [], tool: [] }, disposed = [], touched = new Set()
   const domain = kind => ({
@@ -249,7 +252,7 @@ test("server registers one tool and the shared skill, and disposes both on unloa
   const { setupServer } = await import("./server.mjs")
   const { a, b, dir, preferences } = fixture(t)
   const { ctx, added, disposed, touched } = serverContext(project(a))
-  const stop = await setupServer(ctx, { preferences, argv: service })
+  const stop = await setupServer(ctx, { preferences, ...host })
   assert.equal(added.tool.length, 1)
   assert.equal(added.skill.length, 1)
   const [tool] = added.tool, [skill] = added.skill
@@ -285,7 +288,7 @@ test("server keeps an already registered opencode-tidy skill and the Global proj
   const { preferences } = fixture(t)
   const existing = [{ id: "opencode-tidy", name: "opencode-tidy", path: "/skills/opencode-tidy/SKILL.md", content: "standalone" }]
   const { ctx, added } = serverContext(project("/", "global"), existing)
-  await setupServer(ctx, { preferences, argv: service })
+  await setupServer(ctx, { preferences, ...host })
   assert.deepEqual(added.skill, [])
   assert.equal(added.tool.length, 1)
   assert.deepEqual(await call(added.tool[0], { action: "hide", target: "Global" }), result("not-found"))
@@ -307,7 +310,7 @@ test("server denies every action without touching preferences on hosts it cannot
   for (const [argv, location] of cases) {
     const { calls, preferences } = spy()
     const { ctx, added } = serverContext(location)
-    await setupServer(ctx, { preferences, argv })
+    await setupServer(ctx, { preferences, argv, env: {}, serviceConfig: sampleConfig })
     const [tool] = added.tool
     for (const input of [{ action: "list" }, { action: "hide", target: a }, { action: "restore", target: "alpha" }]) {
       assert.deepEqual(await call(tool, input), result("unsupported-host"), JSON.stringify(argv))
@@ -316,7 +319,7 @@ test("server denies every action without touching preferences on hosts it cannot
   }
   const { calls, preferences } = spy(fixture(t).preferences)
   const { ctx, added } = serverContext(project(a))
-  await setupServer(ctx, { preferences, argv: stdio })
+  await setupServer(ctx, { preferences, argv: stdio, env: {}, serviceConfig: sampleConfig })
   assert.deepEqual(await call(added.tool[0], { action: "list" }), result("listed"))
   assert.ok(calls.includes("read"))
 })
@@ -329,8 +332,72 @@ test("a failed tool registration leaves no skill behind", async t => {
     if (key === "tool") return { transform: async () => { throw new Error("registry closed") } }
     return target[key]
   } })
-  await assert.rejects(setupServer(broken, { preferences, argv: service }), /registry closed/)
+  await assert.rejects(setupServer(broken, { preferences, ...host }), /registry closed/)
   assert.deepEqual(disposed, ["skill"])
+})
+
+test("server allows only a loopback background service or the terminal's own stdio server", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a } = fixture(t)
+  const stdio = ["bun", "/$bunfs/root/opencode", "serve", "--stdio", "--port", "0"]
+  const config = value => () => typeof value === "string" ? value : JSON.stringify(value)
+  const failing = code => () => { throw Object.assign(new Error(code), { code }) }
+  const allowed = [
+    ["service, no hostname", service, {}, config({ port: 4096, password: "sample" })],
+    ["service, 127.0.0.1", service, {}, config({ hostname: "127.0.0.1", password: "sample" })],
+    ["service, ::1", service, {}, config({ hostname: "::1", password: "sample" })],
+    ["service, localhost", service, {}, config({ hostname: "localhost", remoteAccepted: true, cors: ["http://localhost:3000"], env: { OPENCODE_LOG_LEVEL: "DEBUG" }, password: "sample" })],
+    ["plain stdio", ["bun", "/$bunfs/root/opencode", "serve", "--stdio"], {}, failing("EACCES")],
+    ["stdio with port", stdio, { LANG: "C" }, failing("ENOENT")],
+  ]
+  const denied = [
+    ["hostname 0.0.0.0", service, {}, config({ hostname: "0.0.0.0", password: "sample" })],
+    ["hostname LAN address", service, {}, config({ hostname: "192.0.2.10", password: "sample" })],
+    ["empty hostname", service, {}, config({ hostname: "", password: "sample" })],
+    ["remote pairing", service, {}, config({ remote: { route: "0123456789abcdef" }, password: "sample" })],
+    ["legacy remote flag", service, {}, config({ remote: true, password: "sample" })],
+    ["unreadable config", service, {}, failing("EACCES")],
+    ["missing config", service, {}, failing("ENOENT")],
+    ["damaged config", service, {}, config("{")],
+    ["config not an object", service, {}, config("[]")],
+    ["unknown config key", service, {}, config({ tunnel: "on", password: "sample" })],
+    ["config moves the config directory", service, {}, config({ env: { XDG_CONFIG_HOME: "/elsewhere" } })],
+    ["serve not the subcommand", ["bun", "/$bunfs/root/opencode", "run", "serve", "--service"], {}, sampleConfig],
+    ["flags before serve", ["bun", "/$bunfs/root/opencode", "--service", "serve"], {}, sampleConfig],
+    ["explicit hostname flag", [...service, "--hostname", "127.0.0.1"], {}, sampleConfig],
+    ["serve without mode", ["bun", "/$bunfs/root/opencode", "serve"], {}, sampleConfig],
+    ["stdio over SSH_CONNECTION", stdio, { SSH_CONNECTION: "192.0.2.1 5000 192.0.2.2 22" }, sampleConfig],
+    ["stdio over SSH_CLIENT", stdio, { SSH_CLIENT: "192.0.2.1 5000 22" }, sampleConfig],
+    ["stdio over SSH_TTY", stdio, { SSH_TTY: "/dev/pts/3" }, sampleConfig],
+  ]
+  for (const [name, argv, env, serviceConfig] of denied) {
+    const { calls, preferences } = spy()
+    const { ctx, added } = serverContext(project(a))
+    await setupServer(ctx, { preferences, argv, env, serviceConfig })
+    for (const input of [{ action: "list" }, { action: "hide", target: a }, { action: "restore", target: "alpha" }]) {
+      assert.deepEqual(await call(added.tool[0], input), result("unsupported-host"), name)
+    }
+    assert.deepEqual(calls, [], name)
+  }
+  for (const [name, argv, env, serviceConfig] of allowed) {
+    const { calls, preferences } = spy(fixture(t).preferences)
+    const { ctx, added } = serverContext(project(a))
+    await setupServer(ctx, { preferences, argv, env, serviceConfig })
+    assert.deepEqual(await call(added.tool[0], { action: "list" }), result("listed"), name)
+    assert.ok(calls.includes("read"), name)
+  }
+})
+
+test("the service configuration is checked again on every call", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, preferences } = fixture(t)
+  let text = sampleConfig()
+  const { ctx, added } = serverContext(project(a))
+  await setupServer(ctx, { preferences, argv: service, env: {}, serviceConfig: () => text })
+  assert.deepEqual(await call(added.tool[0], { action: "hide", target: a }), result("hidden", id(a)))
+  text = JSON.stringify({ hostname: "0.0.0.0", password: "sample" })
+  assert.deepEqual(await call(added.tool[0], { action: "restore", target: a }), result("unsupported-host"))
+  assert.deepEqual(preferences.read(), [id(a)])
 })
 
 // Standalone helper: JSON on stdin only, isolated home, no shell.

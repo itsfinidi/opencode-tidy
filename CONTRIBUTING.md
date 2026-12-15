@@ -41,6 +41,26 @@ the installer. After committing,
 run `npm test` again and check
 `git diff --exit-code -- gui-experimental.cjs tui.mjs server.mjs skills/opencode-tidy/tidy.mjs`.
 
+### Agent tool locality
+
+The server part's `tidy_visibility` tool changes the preferences of the
+computer running OpenCode. It answers `unsupported-host`, without reading or
+writing preferences, unless OpenCode runs as:
+
+- the background service (`serve --service`) whose
+  `$XDG_CONFIG_HOME/opencode/service.json` (or `~/.config/opencode/service.json`)
+  exists, binds loopback (`hostname` unset, `127.0.0.1`, `::1` or `localhost`)
+  and has no `remote` entry (`opencode pair --remote` adds one); or
+- a terminal's private server (`serve --stdio`) without `SSH_CONNECTION`,
+  `SSH_CLIENT` or `SSH_TTY`.
+
+Workspaces, other machines, plain `opencode serve`, unknown keys and unreadable
+files are denied. The file is checked on every call. Port forwarding, SSH or
+other tunnels and relays outside OpenCode cannot be detected: a person reaching
+a loopback service that way changes that computer's preferences, not their own
+screen. Guides must say so. The standalone helper always uses the preferences
+of the computer where it runs.
+
 ## Manual checks
 
 Use a separate profile with disposable projects for manual checks:

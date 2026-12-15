@@ -64,7 +64,7 @@ that result arrives.
 | `inaccessible` | The folder could not be checked; nothing changed. |
 | `conflict` | Preferences changed meanwhile; nothing was applied. List again, show the new paths and ask again. |
 | `storage-error` | Tidy's preferences could not be read or saved; nothing changed. Suggest Tidy's recovery command in Desktop or `/recover-tidy` in the terminal. |
-| `unsupported-host` | This OpenCode server cannot be verified as running on the same computer as Tidy's preferences, so nothing was read or changed. Suggest **Manage projects** in Desktop or `/manage-projects` in the terminal on that computer. |
+| `unsupported-host` | Nothing was read or changed. The native tool works only in OpenCode's background service when it listens on this computer alone (loopback, remote access off), or in a terminal's own server not started over SSH. Suggest **Manage projects** in Desktop or `/manage-projects` in the terminal on the computer whose projects should change. |
 
 ## Rules
 
@@ -84,9 +84,11 @@ that result arrives.
   and the terminal hide or show the project only where the OpenCode Tidy
   plugin is installed and active on that same computer and connected to its
   local OpenCode. Desktop updates within a few seconds; in the terminal, reopen
-  the Ctrl+O project picker. With the standalone helper, say only that the
-  preferences changed, and explain that Desktop or the terminal reflect it
-  only while the OpenCode Tidy plugin is active there.
+  the Ctrl+O project picker. Tidy cannot detect port forwarding or tunnels set
+  up outside OpenCode, so never claim the person's own screen changed if they
+  may be connected from another computer. With the standalone helper, say only
+  that the preferences changed, and explain that Desktop or the terminal
+  reflect it only while the OpenCode Tidy plugin is active there.
 - **No deletion.** Never delete, archive or move sessions, conversations,
   projects or files, by any tool, shell command or API. If asked, explain that
   hiding keeps everything, and that optional session cleanup exists only in
