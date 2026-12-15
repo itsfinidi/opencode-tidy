@@ -1,7 +1,7 @@
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -872,6 +872,37 @@ test("all ten guides document installation, undo, recovery and optional cleanup 
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
   }
+})
+
+test("all ten guides share commands and links and document 0.3.x chat use, the skill ZIP and pinned upgrades", () => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8"))
+  const guides = readdirSync(".").filter(name => /^README(\.[a-z]{2})?\.md$/.test(name))
+  assert.equal(guides.length, 10)
+  const fenced = text => [...text.matchAll(/```[^\n]*\n[\s\S]*?```/g)].map(match => match[0])
+  const links = text => [...text.matchAll(/\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"/g)].map(match => match[1] ?? match[2])
+  const shared = text => links(text).filter(link => !link.startsWith("docs/screenshots/"))
+  const english = readFileSync("README.md", "utf8")
+  const zip = `opencode-tidy-skill-${version}.zip`
+  for (const guide of guides) {
+    const text = readFileSync(guide, "utf8")
+    assert.deepEqual(fenced(text), fenced(english), `${guide}: code blocks`)
+    assert.deepEqual(shared(text), shared(english), `${guide}: links`)
+    for (const link of links(text).filter(link => !/^(https?:|#|mailto:)/.test(link))) {
+      assert.ok(existsSync(link.split("#")[0]), `${guide}: ${link}`)
+    }
+    for (const needle of [`· v${version}`, "opencode plugin add opencode-tidy\n", `opencode plugin add github:itsfinidi/opencode-tidy#v${version}\n`,
+      "opencode plugin remove opencode-tidy@0.2.1\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1\n",
+      "opencode plugin update opencode-tidy\n", `https://github.com/itsfinidi/opencode-tidy/releases/download/v${version}/${zip}`,
+      "~/.config/opencode/skills/opencode-tidy/", "~/.opencode-tidy/backups/", "tidy-snapshot-", "Ctrl+O", "tidy_visibility",
+      "`opencode-tidy`"]) {
+      assert.ok(text.includes(needle), `${guide}: ${needle}`)
+    }
+    // Older versions are named only in prose and in the pinned entries people must remove.
+    const pinned = /opencode plugin remove (?:opencode-tidy@0\.2\.1|github:itsfinidi\/opencode-tidy#v0\.2\.1)\n/g
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-2]\.\d/, guide)
+  }
+  assert.ok(readFileSync("CHANGELOG.md", "utf8").startsWith(
+    `# Changelog\n\n## [${version}](https://github.com/itsfinidi/opencode-tidy/releases/tag/v${version}) — `))
 })
 
 test("attached or explicitly configured servers never enter local setup", t => {

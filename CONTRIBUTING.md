@@ -28,6 +28,14 @@ Inspect `opencode-tidy-<version>.tgz`: only `package.json`, `README.md`,
 archive does not publish it. Only the reviewed archive from the tagged commit
 is eligible for a separately authorized npm release. Never publish the checkout.
 
+`npm run pack:skill` builds `opencode-tidy-skill-<version>.zip` in the current
+directory for manual skill installs. It holds only `SKILL.md`, `tidy.mjs` and
+`LICENSE` at its root, stored with sorted names and a fixed 1980 timestamp, so
+two builds of the same files are byte-identical. It is a separate GitHub
+release asset; the npm archive never includes it. Check it with `unzip -l`,
+extract it into a fresh `~/.config/opencode/skills/opencode-tidy/` and confirm
+OpenCode lists one `opencode-tidy` skill from that folder.
+
 Test Git and npm separately in fresh profiles using a disposable repository
 and registry. For each, run `opencode plugin add <package>` and check for a
 single global entry. Open **Manage projects** and check `/manage-projects`
@@ -35,11 +43,20 @@ without adding a second entry to `cli.json`. Run `opencode plugin remove
 <package>` with the same specifier and verify removal. Test terminal-only
 loading separately with just the `cli.json` entry.
 
+For upgrades, start from the previous release. A disposable profile can point
+npm at a loopback registry (`npm_config_registry`) and Git at a local mirror
+(`url.<mirror>.insteadOf` in a private `GIT_CONFIG_GLOBAL`), with outbound
+HTTP(S) sent to a closed local proxy. Check that pinned entries (`@0.2.1`,
+`#v0.2.1`) stay put until removed and added again, that `opencode plugin update`
+moves an unpinned npm entry, and that hidden projects survive. Run the
+service on a free port, never the default one, and stop it afterwards.
+
 `test.mjs` covers the simulated Desktop UI. `release.test.mjs` covers
-preferences, locales, path handling, terminal integration, session cleanup and
-the installer. `agent.test.mjs` covers the visibility engine, agent previews,
-portable copies, diagnostics, the native tool and the standalone helper. After committing,
-run `npm test` again and check
+preferences, locales, path handling, terminal integration, session cleanup,
+the installer, both release archives and the parity of the ten guides.
+`agent.test.mjs` covers the visibility engine, agent previews, portable
+copies, diagnostics, the native tool and the standalone helper. After
+committing, run `npm test` again and check
 `git diff --exit-code -- gui-experimental.cjs tui.mjs server.mjs skills/opencode-tidy/tidy.mjs`.
 
 ### Agent tool locality
@@ -50,8 +67,9 @@ writing preferences, unless OpenCode runs as:
 
 - the background service (`serve --service`) whose
   `$XDG_CONFIG_HOME/opencode/service.json` (or `~/.config/opencode/service.json`)
-  exists, binds loopback (`hostname` unset, `127.0.0.1`, `::1` or `localhost`)
-  and has no `remote` entry (`opencode pair --remote` adds one); or
+  exists, binds loopback (`hostname` unset, `127.0.0.1`, `::1` or `localhost`),
+  has no `remote` entry (`opencode pair --remote` adds one) and whose `env`
+  does not set `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME`; or
 - a terminal's private server (`serve --stdio`) without `SSH_CONNECTION`,
   `SSH_CLIENT` or `SSH_TTY`.
 
@@ -61,6 +79,10 @@ other tunnels and relays outside OpenCode cannot be detected: a person reaching
 a loopback service that way changes that computer's preferences, not their own
 screen. Guides must say so. The standalone helper always uses the preferences
 of the computer where it runs.
+
+Only `src/preferences.cjs` writes `projects.json`. `src/previews.cjs`
+(`previews.json`, pending confirmations) and `src/backups.cjs` (`backups/`)
+write their own files, and only inside the preferences directory.
 
 ## Manual checks
 

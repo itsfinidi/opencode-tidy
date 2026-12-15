@@ -30,32 +30,48 @@
 
 *이 상태에서 `sandbox`를 목록에서 제거해도 파일과 대화는 유지됩니다.*
 
-## 설치 · v0.2.1
+## 설치 · v0.3.0
 
-### 데스크톱 및 터미널
+### 데스크톱, 터미널 및 채팅
 
-다음 명령 중 **하나만** 실행하세요. OpenCode는 `opencode.json(c)`의 전역 항목 하나로 두 클라이언트를 모두 활성화합니다. 로컬 설치에서 전환할 때는 먼저 `opencode.json(c)`와 `cli.json`에서 기존 경로를 제거하세요.
+다음 명령 중 **하나만** 실행하세요. `opencode.json(c)`의 전역 항목 하나로 두 클라이언트와 에이전트의 채팅 도구가 모두 활성화됩니다. 로컬 설치에서 전환할 때는 먼저 `opencode.json(c)`와 `cli.json`에서 기존 경로를 제거하세요.
 
-**GitHub**
+**[npm](https://www.npmjs.com/package/opencode-tidy)**
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+opencode plugin add opencode-tidy
 ```
 
-**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (레지스트리에 게시된 후)
+**GitHub** (이 릴리스에 고정)
 ```sh
-opencode plugin add opencode-tidy@0.2.1
+opencode plugin add github:itsfinidi/opencode-tidy#v0.3.0
 ```
 
-제거하려면 사용한 명령에서 `add`를 `remove`로 바꾸세요. 업데이트하려면 기존 항목을 제거하고 새 버전을 설치하세요.
+제거하려면 사용한 명령에서 `add`를 `remove`로 바꾸세요. npm 항목은 업데이트할 때까지 설치된 버전에 머무릅니다:
 
-**터미널만 사용:** 위 명령 대신 `~/.config/opencode/cli.json`의 `plugins`에 `"opencode-tidy@0.2.1"`을 추가하세요. 제거하려면 이 항목을 삭제하세요.
+```sh
+opencode plugin update opencode-tidy
+```
+
+GitHub 항목을 새 릴리스로 바꾸려면 항목을 제거하고 새 태그를 추가하세요.
+
+**0.2.1에서 업그레이드:** 버전이 고정된 항목은 업데이트되지 않습니다. `opencode plugin list`로 항목을 확인하고 해당 명령으로 제거한 다음, 위의 설치 명령 중 하나를 실행하세요. 숨긴 프로젝트는 그대로 유지됩니다.
+
+```sh
+opencode plugin remove opencode-tidy@0.2.1
+```
+
+```sh
+opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**터미널만 사용:** 위 명령 대신 `~/.config/opencode/cli.json`의 `plugins`에 `"opencode-tidy@0.3.0"`을 추가하세요. 제거하려면 이 항목을 삭제하고, 업그레이드하려면 바꾸세요. 이렇게 하면 터미널 명령만 추가됩니다. 채팅을 사용하려면 독립 실행형 스킬도 설치하세요(**에이전트와 채팅** 참고).
 
 ### 로컬 설치
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일 두 개가 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.0.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일이 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
 
    ```sh
-   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.3.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 해당 폴더에서 설치 프로그램을 실행하세요(Node.js 24 이상). Desktop, 터미널 또는 둘 다를 선택하고 미리보기를 확인한 후 확정하세요.
@@ -102,19 +118,55 @@ opencode plugin add opencode-tidy@0.2.1
 
 실행 중이거나 열려 있는 세션이 있거나, 다른 폴더에 속한 세션이 있거나, 전체 목록을 읽을 수 없으면 Tidy는 아무것도 삭제하지 않습니다. Global, 원격 서버, 워크트리가 있는 프로젝트에서는 사용할 수 없습니다.
 
+## 에이전트와 채팅
+
+플러그인은 OpenCode 에이전트에 `tidy_visibility` 도구와 `opencode-tidy` 스킬을 제공합니다. 로컬 설치 프로그램의 Desktop 항목을 포함해 `opencode.json(c)`의 모든 Tidy 항목이 이를 추가합니다. 평소 말투로 요청하세요. 예:
+
+- “숨긴 프로젝트가 뭐야?”
+- “이 프로젝트 숨겨 줘” 또는 “/work/sandbox 숨겨 줘”
+- “sandbox 다시 보여 줘” 또는 “숨긴 프로젝트 모두 복원해 줘”
+- “더 이상 없는 숨긴 폴더가 있어?”
+- “숨긴 프로젝트 사본 저장해 줘” 또는 “tidy-20261215-103000.json 가져와 줘”
+
+알아 둘 점:
+
+- **이름:** 플러그인이 있으면 에이전트는 지금 채팅 중인 프로젝트와 숨긴 목록을 알고 있습니다. 다른 프로젝트는 절대 경로를 알려 주세요. 이름이 여러 프로젝트와 일치하면 모두 보여 주고 어느 것인지 묻습니다. Tidy는 프로젝트를 찾으려고 대화를 읽지 않습니다. Global은 직접 언급할 때만 포함됩니다.
+- **확인:** 프로젝트 하나는 바로 변경됩니다. 여러 프로젝트, 없는 폴더, 가져오기의 경우 에이전트가 먼저 모든 경로와 개수를 보여 주고, 별도 메시지로 동의할 때까지 기다립니다. 거절하면 아무것도 바뀌지 않습니다. 그사이 목록이 바뀌거나 10분이 지나도 아무것도 바뀌지 않으며, 에이전트가 새 미리 보기를 보여 줍니다.
+- **실행 취소:** 채팅으로 한 변경은 **마지막 숨기기 실행 취소**나 `/undo-hide`에 포함되지 않습니다. 대신 반대 작업을 요청하세요. 숨긴 것을 복원하거나 다시 숨기면 됩니다. Tidy의 다른 기능처럼 에이전트도 세션이나 파일을 삭제하지 않습니다.
+- **화면 표시:** Desktop은 몇 초 안에 업데이트됩니다. 터미널에서는 **Ctrl+O**를 다시 여세요. 둘 다 같은 컴퓨터에서 플러그인이 활성화되어 있어야 합니다.
+- **없는 폴더:** 검사는 숨긴 폴더를 있음, 없음, 접근 불가, 불확실(연결이 끊긴 드라이브나 네트워크 공유)로 나눕니다. 항목을 스스로 제거하지 않습니다. 요청하면 미리 보기 후 없는 항목만 복원합니다.
+- **사본:** 사본은 `~/.opencode-tidy/backups/`에 `tidy-<날짜>-<시간>.json`으로 저장되며 덮어쓰지 않습니다. 다른 컴퓨터의 사본을 쓰려면 원래 이름 그대로 이 폴더에 넣고 가져오기를 요청하세요. 가져오기는 경로를 추가하기만 하며, 그 전에 현재 목록을 `tidy-snapshot-<날짜>-<시간>.json`으로 저장합니다. Windows에서 만든 사본은 Windows에서만, Linux나 macOS의 사본은 해당 시스템에서만 사용할 수 있습니다.
+- **개인정보:** 채팅에 쓴 내용과 에이전트가 보여 주는 경로는 대화의 나머지 부분처럼 모델 제공업체로 전송됩니다. Tidy 자체는 네트워크 요청을 보내지 않습니다.
+- **작동 환경:** 이 도구는 OpenCode 백그라운드 서비스가 이 컴퓨터에서만 수신 대기할 때(기본값)나 터미널 전용 서버에서만 작동합니다. 원격 액세스(`opencode pair --remote`), 다른 수신 주소, 워크스페이스, SSH로 시작한 서버에서는 거부하고 아무것도 바꾸지 않습니다. 그때는 해당 컴퓨터에서 **프로젝트 관리**나 `/manage-projects`를 사용하세요. Tidy는 OpenCode 밖에서 설정한 포트 포워딩이나 터널을 감지할 수 없습니다. 이를 거친 변경은 내 컴퓨터가 아니라 OpenCode를 실행하는 컴퓨터에 적용됩니다.
+
+### 독립 실행형 스킬
+
+플러그인이 없을 때, 예를 들어 터미널 전용 설치에서는 스킬만 추가할 수 있습니다. Node.js 24 이상이 필요합니다. [opencode-tidy-skill-0.3.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.0/opencode-tidy-skill-0.3.0.zip)을 내려받아 `SKILL.md`가 폴더 바로 아래에 오도록 `~/.config/opencode/skills/opencode-tidy/`에 압축을 푸세요(Linux 및 macOS, 그다음 Windows PowerShell):
+
+```sh
+mkdir -p ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
+```
+
+```powershell
+Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+```
+
+`XDG_CONFIG_HOME`을 설정했다면 대신 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`를 사용하세요. OpenCode는 재시작 없이 스킬을 인식합니다. 에이전트는 포함된 도우미 `tidy.mjs`를 셸 도구로 Node.js에서 실행하므로, OpenCode가 명령마다 허락을 구할 수 있습니다. 도우미는 실행되는 컴퓨터의 설정을 바꿉니다. 플러그인도 설치되어 있으면 이 사본이 플러그인의 스킬을 대신하고, 에이전트는 계속 플러그인의 도구를 사용합니다. 업데이트하려면 폴더 내용을 새 ZIP으로 바꾸세요. 스킬을 제거하려면 폴더를 삭제하세요.
+
 ## 환경설정 및 복구
 
-같은 계정의 로컬 클라이언트는 `~/.opencode-tidy/projects.json`을 공유합니다. 경로가 평문으로 저장되므로 공개하지 마세요. Desktop은 원격 선택 사항을 별도로 저장합니다. 업데이트 후 Desktop을 먼저 열면 파일이 없을 때 저장된 설정으로 초기화합니다. 기존 파일이 우선합니다.
+같은 계정의 로컬 클라이언트는 `~/.opencode-tidy/projects.json`을 공유합니다. 경로가 평문으로 저장되므로 공개하지 마세요. 채팅으로 만든 `backups/`의 사본과 `previews.json`의 대기 중인 확인에도 경로가 들어 있습니다. Desktop은 원격 선택 사항을 별도로 저장합니다. 업데이트 후 Desktop을 먼저 열면 파일이 없을 때 저장된 설정으로 초기화합니다. 기존 파일이 우선합니다.
 
 로컬 선택을 초기화하려면 두 클라이언트를 닫고 파일을 백업한 후 내용을 `[]`로 바꾸세요. 비정상 종료 후 `projects.json.lock`이 남았다면 두 클라이언트를 모두 닫은 상태에서만 옮기세요.
 
 파일이 손상되면 Tidy는 마지막으로 유효한 목록을 유지하고 경고합니다. **프로젝트 관리**에서 **백업에서 Tidy 설정 복원** 버튼을 사용하거나 `/recover-tidy`를 실행하면 Tidy가 마지막으로 저장한 목록(`projects.json.bak`)을 복원하고 손상된 파일을 `projects.json.damaged.<id>`로 보관합니다. 이 파일들에도 경로가 들어 있습니다. `projects.json.lock`이 남아 있으면 Tidy가 잠시 재시도한 후 다른 클라이언트를 닫으라고 안내합니다.
 
-로컬 사본을 제거하려면 두 설정에서 플러그인 경로를 삭제하세요. 환경설정은 남아 있을 수 있지만 필터링은 중지됩니다.
+로컬 사본을 제거하려면 두 설정에서 플러그인 경로를 삭제하세요. 환경설정과 사본은 `~/.opencode-tidy/`에 남지만 필터링은 중지됩니다.
 
 ## 호환성 및 제한 사항
 
-수동 확인: Linux(Desktop 및 터미널 2.5.1), Windows(Desktop 2.5.1, 터미널 2.4.2 및 2.5.1). macOS는 자동 테스트만 설정했습니다. 테스트는 클라이언트를 모의 실행하며 전체 인터페이스를 다루지 않습니다. 실행 취소, 세션 삭제, 복구, 설치 프로그램은 Linux(Desktop 및 터미널 2.5.1)에서 일회용 프로필로 직접 확인하기도 했습니다. Windows와 macOS는 현재 모의 테스트로만 확인했습니다.
+수동 확인: Linux(Desktop 및 터미널 2.5.1), Windows(Desktop 2.5.1, 터미널 2.4.2 및 2.5.1). macOS는 자동 테스트만 설정했습니다. 테스트는 클라이언트를 모의 실행하며 전체 인터페이스를 다루지 않습니다. 실행 취소, 세션 삭제, 복구, 설치 프로그램은 Linux(Desktop 및 터미널 2.5.1)에서 일회용 프로필로 직접 확인하기도 했습니다. Windows와 macOS는 현재 모의 테스트로만 확인했습니다. 채팅(0.3.0): 도구와 독립 실행형 도우미로 목록 보기, 숨기기, 복원을 Desktop 및 터미널의 **Ctrl+O**와 함께 Linux(2.5.1)에서 일회용 프로필로 직접 확인했으며, npm과 GitHub를 통한 0.2.1에서의 업그레이드도 로컬 레지스트리와 Git 미러로 확인했습니다. 확인을 거치는 일괄 작업, 사본, 없는 폴더 검사는 자동 테스트만 있으며, Windows와 macOS의 새 기능도 모두 자동 테스트만 있습니다.
 
 Desktop은 UI 선택자에 의존하며 폴더 조회를 일시적으로 가로챕니다. 업데이트나 취소 후 복원에 실패하면 다시 시도하거나 로컬 명령을 사용하세요. 이름이 모호한 항목은 계속 표시될 수 있습니다. 터미널은 메모리의 공유 목록을 필터링하므로 로컬 서버를 사용하세요. 원격 연결과 워크트리는 충분히 검증되지 않았습니다.
 

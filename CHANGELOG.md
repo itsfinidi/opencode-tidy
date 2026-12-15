@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.3.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.3.0) — Manage visibility by chatting with the agent
+
+- Ask OpenCode's agent which projects are hidden, or to hide or restore them.
+  The plugin's server part adds the `tidy_visibility` tool and the
+  `opencode-tidy` skill. For setups without the plugin, the release also ships
+  `opencode-tidy-skill-0.3.0.zip`: the same skill with a bundled Node.js helper.
+- Several projects, missing folders and imports are previewed first. The agent
+  shows the exact paths and count and applies them only after a separate yes.
+  Previews are single-use, expire after 10 minutes and are refused if the list
+  changed meanwhile.
+- Check hidden folders that no longer exist. Missing, inaccessible and
+  uncertain folders are reported separately and nothing is removed by itself.
+  Windows network shares are never contacted.
+- Save dated copies of the hidden list in `~/.opencode-tidy/backups/` and merge
+  them back later or on another computer with the same kind of system. Copies
+  are never overwritten, and an import saves the previous list first.
+- The tool refuses to act unless OpenCode runs as this computer's background
+  service listening only locally, or as the terminal's own server outside SSH.
+  Port forwarding and tunnels set up outside OpenCode cannot be detected.
+- What you write in chat and the paths the agent shows go to your model
+  provider. Tidy itself makes no network requests, never reads conversations
+  and never deletes sessions or files from chat.
+- npm is now the main installation: `opencode plugin add opencode-tidy`.
+  Entries pinned to `@0.2.1` or `#v0.2.1` never update; remove them and install
+  again.
+
+### Compatibility
+
+Linux, OpenCode 2.5.1, disposable profile and sample projects:
+
+- Real clients: the native tool (called through a Code Mode automation, without
+  a model) and the standalone helper listed, hid and restored a project.
+  Desktop updated live and the terminal showed the change after reopening Ctrl+O.
+  An exposed service configuration was refused.
+- Upgrades from 0.2.1 with a loopback npm registry and a local Git mirror: pinned
+  npm and GitHub entries replaced, an unpinned npm entry updated with
+  `opencode plugin update`, the tool and skill registered, the standalone ZIP
+  loaded from `~/.config/opencode/skills/opencode-tidy/`. The user interface
+  was not rechecked after these upgrades.
+- Simulated only: previews and confirmation, batches, copies and imports, the
+  missing-folder check, lock contention and damaged files.
+- Agent behaviour with the skill was rehearsed in scripted scenarios (Global,
+  ambiguity, confirmation, names as data). No complete conversation between a
+  model and the real tool was recorded.
+
+Windows and macOS: automated tests only.
+
 ## [0.2.1](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.2.1) — Native installation
 
 - Install one package for Desktop and the terminal with `opencode plugin add`.

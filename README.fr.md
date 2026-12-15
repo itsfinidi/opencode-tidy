@@ -30,32 +30,48 @@ Projet terminé, historique à garder ? Cette extension non officielle d’OpenC
 
 *Avec ces réglages, retirer `sandbox` de la liste conserve ses fichiers et ses conversations.*
 
-## Installation · v0.2.1
+## Installation · v0.3.0
 
-### Desktop et terminal
+### Desktop, terminal et chat
 
-Choisissez **une seule commande**. OpenCode active les deux clients avec une entrée globale dans `opencode.json(c)`. Si vous utilisiez une copie locale, retirez d’abord son chemin de `opencode.json(c)` et de `cli.json`.
+Choisissez **une seule commande**. Une entrée globale dans `opencode.json(c)` active les deux clients et l’outil de chat de l’agent. Si vous utilisiez une copie locale, retirez d’abord son chemin de `opencode.json(c)` et de `cli.json`.
 
-**GitHub**
+**[npm](https://www.npmjs.com/package/opencode-tidy)**
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.2.1
+opencode plugin add opencode-tidy
 ```
 
-**[npm](https://www.npmjs.com/package/opencode-tidy/v/0.2.1)** (dès sa publication dans le registre)
+**GitHub** (figé sur cette version)
 ```sh
-opencode plugin add opencode-tidy@0.2.1
+opencode plugin add github:itsfinidi/opencode-tidy#v0.3.0
 ```
 
-Pour désinstaller, remplacez `add` par `remove` dans la commande utilisée. Pour mettre à jour, retirez l’ancienne entrée et installez la nouvelle version.
+Pour désinstaller, remplacez `add` par `remove` dans la commande utilisée. L’entrée npm reste sur la version installée jusqu’à ce que vous la mettiez à jour :
 
-**Terminal uniquement :** au lieu de ces commandes, ajoutez `"opencode-tidy@0.2.1"` à `plugins` dans `~/.config/opencode/cli.json`. Retirez cette entrée pour désinstaller.
+```sh
+opencode plugin update opencode-tidy
+```
+
+Pour passer une entrée GitHub à une version plus récente, retirez-la puis ajoutez la nouvelle étiquette.
+
+**Mise à jour depuis 0.2.1 :** les entrées figées sur une version ne sont jamais mises à jour. Vérifiez la vôtre avec `opencode plugin list`, retirez-la avec la commande correspondante, puis lancez l’une des commandes d’installation ci-dessus. Vos projets masqués sont conservés.
+
+```sh
+opencode plugin remove opencode-tidy@0.2.1
+```
+
+```sh
+opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
+```
+
+**Terminal uniquement :** au lieu de ces commandes, ajoutez `"opencode-tidy@0.3.0"` à `plugins` dans `~/.config/opencode/cli.json`. Retirez cette entrée pour désinstaller ; remplacez-la pour mettre à jour. Seules les commandes du terminal sont alors ajoutées. Pour le chat, installez aussi la skill autonome (voir **Discuter avec l’agent**).
 
 ### Installation locale
 
-1. Décompressez le [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.2.1.zip) dans un dossier permanent ou clonez cette version. Les deux fichiers compilés sont inclus. Aucune installation avec npm n’est nécessaire.
+1. Décompressez le [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.0.zip) dans un dossier permanent ou clonez cette version. Tous les fichiers compilés sont inclus. Aucune installation avec npm n’est nécessaire.
 
    ```sh
-   git clone --branch v0.2.1 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.3.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Dans ce dossier, lancez l’installateur (Node.js 24 ou plus récent). Choisissez Desktop, le terminal ou les deux, vérifiez l’aperçu et confirmez.
@@ -102,19 +118,55 @@ Désactivé par défaut. Pour **un seul projet local**, cochez **Supprimer aussi
 
 Tidy ne supprime rien si une session est en cours ou ouverte, si une session appartient à un autre dossier ou s’il ne peut pas lire la liste complète. L’option n’est pas disponible pour Global, les serveurs distants et les projets avec worktrees.
 
+## Discuter avec l’agent
+
+Le plugin donne à l’agent d’OpenCode l’outil `tidy_visibility` et la skill `opencode-tidy`. Toute entrée Tidy dans `opencode.json(c)` les ajoute, y compris l’entrée Desktop de l’installateur local. Demandez avec vos propres mots, par exemple :
+
+- « Quels projets sont masqués ? »
+- « Masque ce projet » ou « Masque /work/sandbox »
+- « Réaffiche sandbox » ou « Restaure tous les projets masqués »
+- « Quels dossiers masqués n’existent plus ? »
+- « Enregistre une copie de mes projets masqués » ou « Importe tidy-20261215-103000.json »
+
+À quoi s’attendre :
+
+- **Noms :** avec le plugin, l’agent connaît le projet dans lequel vous discutez et la liste des projets masqués. Pour tout autre projet, indiquez son chemin absolu. Si un nom correspond à plusieurs projets, il les affiche tous et vous demande lequel. Tidy ne lit jamais vos conversations pour trouver des projets. Global n’est inclus que si vous le nommez.
+- **Confirmation :** un seul projet change immédiatement. Pour plusieurs projets, des dossiers manquants ou une importation, l’agent affiche d’abord chaque chemin et le total, puis attend votre accord dans un message séparé. Si vous refusez, rien ne change. Si la liste change entre-temps ou si 10 minutes passent, rien ne change non plus et l’agent affiche un nouvel aperçu.
+- **Annuler :** les changements faits dans le chat ne font pas partie de **Annuler le dernier masquage** ni de `/undo-hide`. Demandez plutôt l’inverse : restaurer ce qui a été masqué, ou le masquer à nouveau. Comme le reste de Tidy, l’agent ne supprime jamais de sessions ni de fichiers.
+- **À l’écran :** Desktop se met à jour en quelques secondes. Dans le terminal, rouvrez **Ctrl+O**. Les deux ont besoin du plugin actif sur le même ordinateur.
+- **Dossiers manquants :** la vérification classe les dossiers masqués en présents, manquants, inaccessibles et incertains (un disque déconnecté ou un partage réseau). Elle ne retire jamais d’entrée d’elle-même. Sur demande, seuls les manquants sont restaurés, après un aperçu.
+- **Copies :** les copies sont enregistrées dans `~/.opencode-tidy/backups/` sous la forme `tidy-<date>-<heure>.json` et ne sont jamais écrasées. Pour utiliser une copie venant d’un autre ordinateur, placez-la dans ce dossier sous son nom d’origine et demandez de l’importer. Une importation ne fait qu’ajouter des chemins et enregistre d’abord votre liste actuelle sous `tidy-snapshot-<date>-<heure>.json`. Les copies faites sous Windows ne fonctionnent que sous Windows ; celles de Linux ou macOS, uniquement sur ces systèmes.
+- **Confidentialité :** ce que vous écrivez dans le chat et les chemins affichés par l’agent sont envoyés à votre fournisseur de modèle, comme le reste de la conversation. Tidy lui-même n’effectue aucune requête réseau.
+- **Où cela fonctionne :** l’outil ne fonctionne que dans le service d’arrière-plan d’OpenCode tant qu’il n’écoute que sur cet ordinateur (par défaut), ou dans le serveur propre du terminal. Avec l’accès distant (`opencode pair --remote`), une autre adresse d’écoute, un workspace ou un serveur lancé via SSH, il refuse et ne change rien ; utilisez alors **Gérer les projets** ou `/manage-projects` sur place. Tidy ne peut pas détecter les redirections de ports ni les tunnels créés en dehors d’OpenCode. Par leur biais, les changements s’appliquent à l’ordinateur qui exécute OpenCode, pas au vôtre.
+
+### Skill autonome
+
+Sans le plugin, par exemple avec une installation pour le terminal uniquement, vous pouvez ajouter la skill seule. Elle nécessite Node.js 24 ou plus récent. Téléchargez [opencode-tidy-skill-0.3.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.0/opencode-tidy-skill-0.3.0.zip) et extrayez-le dans `~/.config/opencode/skills/opencode-tidy/`, de sorte que `SKILL.md` se trouve directement dans ce dossier (Linux et macOS, puis Windows PowerShell) :
+
+```sh
+mkdir -p ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
+```
+
+```powershell
+Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+```
+
+Si vous définissez `XDG_CONFIG_HOME`, utilisez plutôt `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. OpenCode prend en compte la skill sans redémarrage. L’agent exécute avec Node.js l’assistant `tidy.mjs` fourni via son outil shell ; OpenCode peut donc demander votre accord avant chaque commande. L’assistant modifie les préférences de l’ordinateur sur lequel il s’exécute. Si le plugin est aussi installé, cette copie remplace la skill du plugin et l’agent utilise toujours l’outil du plugin. Pour mettre à jour, remplacez le contenu du dossier par un ZIP plus récent. Pour retirer la skill, supprimez le dossier.
+
 ## Préférences et récupération
 
-Les clients locaux du même compte partagent `~/.opencode-tidy/projects.json`. Les chemins y sont en clair : gardez ce fichier privé. Desktop conserve les choix distants séparément. Après une mise à jour, ouvrez d’abord Desktop pour initialiser le fichier manquant à partir des préférences enregistrées. Un fichier existant est prioritaire.
+Les clients locaux du même compte partagent `~/.opencode-tidy/projects.json`. Les chemins y sont en clair : gardez ce fichier privé. Les copies faites depuis le chat dans `backups/` et les confirmations en attente dans `previews.json` contiennent aussi des chemins. Desktop conserve les choix distants séparément. Après une mise à jour, ouvrez d’abord Desktop pour initialiser le fichier manquant à partir des préférences enregistrées. Un fichier existant est prioritaire.
 
 Pour réinitialiser la liste locale, fermez les deux clients, sauvegardez le fichier puis remplacez son contenu par `[]`. Ne déplacez un verrou `projects.json.lock` résiduel qu’une fois les deux clients fermés.
 
 Si le fichier est endommagé, Tidy garde la dernière liste valide et vous prévient. Utilisez **Restaurer les préférences Tidy depuis la sauvegarde** dans **Gérer les projets** ou `/recover-tidy` : la dernière liste enregistrée par Tidy (`projects.json.bak`) est restaurée et le fichier endommagé est conservé sous `projects.json.damaged.<id>`. Ces fichiers contiennent aussi des chemins. Si `projects.json.lock` subsiste, Tidy réessaie brièvement puis vous demande de fermer les autres clients.
 
-Pour désinstaller une copie locale, retirez son chemin des deux configurations. Les préférences peuvent subsister, mais le filtrage cesse.
+Pour désinstaller une copie locale, retirez son chemin des deux configurations. Les préférences et les copies restent dans `~/.opencode-tidy/`, mais le filtrage cesse.
 
 ## Compatibilité et limites
 
-Vérifications manuelles : Linux (Desktop et terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 et 2.5.1). macOS : uniquement des tests automatisés configurés. Ils simulent les clients sans tester toute l’interface. L’annulation, la suppression des sessions, la récupération et l’installateur ont aussi été vérifiés à la main sous Linux (Desktop et terminal 2.5.1) avec un profil jetable ; sous Windows et macOS, uniquement par des tests simulés pour l’instant.
+Vérifications manuelles : Linux (Desktop et terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 et 2.5.1). macOS : uniquement des tests automatisés configurés. Ils simulent les clients sans tester toute l’interface. L’annulation, la suppression des sessions, la récupération et l’installateur ont aussi été vérifiés à la main sous Linux (Desktop et terminal 2.5.1) avec un profil jetable ; sous Windows et macOS, uniquement par des tests simulés pour l’instant. Chat (0.3.0) : lister, masquer et restaurer avec l’outil et avec l’assistant autonome, ainsi que Desktop et **Ctrl+O** dans le terminal, ont été vérifiés à la main sous Linux (2.5.1) avec un profil jetable, de même que les mises à jour depuis 0.2.1 via npm et GitHub avec un registre et un miroir Git locaux. Les lots confirmés, les copies et la vérification des dossiers manquants n’ont que des tests automatisés, comme toutes les nouveautés sous Windows et macOS.
 
 Desktop dépend de sélecteurs d’interface et intercepte brièvement la recherche de dossier. Après une mise à jour ou une annulation, réessayez la restauration ou utilisez la commande locale. Les noms ambigus peuvent rester visibles. Le terminal filtre une liste partagée en mémoire : utilisez un serveur local. Connexions distantes et worktrees restent à vérifier intégralement.
 
