@@ -24,13 +24,13 @@
 
 ---
 
-完了したプロジェクトの履歴を残したいときに使える、OpenCode の非公式プラグインです。ホーム、新規セッションのプロジェクト選択画面、設定 → プロジェクト、ローカル端末の一覧を絞り込みます。セッションは引き続き検索できます。非表示にしても**アクセスは制限されません**。 プロジェクトのセッション削除は別の任意の手順で、既定ではオフです。
+完了したプロジェクトの履歴を残したいときに使える、OpenCode の非公式プラグインです。ホーム、新規セッションのプロジェクト選択画面、設定 → プロジェクト、ローカル端末の一覧を絞り込みます。Desktop では、非表示にしたプロジェクトのセッションもホームと最近のセッション一覧から消えますが、文字を入力して検索すれば見つかります。非表示にしても**アクセスは制限されません**。 プロジェクトのセッション削除は別の任意の手順で、既定ではオフです。
 
 ![プロジェクト管理画面で sandbox を選択し、セッションの完全削除は未選択](docs/screenshots/en.png)
 
 *この設定で一覧から `sandbox` を削除しても、ファイルと会話は保持されます。*
 
-## インストール · v0.3.0
+## インストール · v0.3.1
 
 ### デスクトップ、ターミナル、チャット
 
@@ -43,7 +43,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (このリリースに固定)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.3.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.3.1
 ```
 
 アンインストールするには、使用したコマンドの `add` を `remove` に置き換えます。npm の設定項目は、更新するまでインストールしたバージョンのままです：
@@ -64,14 +64,14 @@ opencode plugin remove opencode-tidy@0.2.1
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 ```
 
-**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.3.0"` を追加します。アンインストールするにはこの項目を削除し、更新するには置き換えます。この方法で追加されるのはターミナルのコマンドだけです。チャットを使うには、独立したスキルもインストールしてください（**エージェントとのチャット** を参照）。
+**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.3.1"` を追加します。アンインストールするにはこの項目を削除し、更新するには置き換えます。この方法で追加されるのはターミナルのコマンドだけです。チャットを使うには、独立したスキルもインストールしてください（**エージェントとのチャット** を参照）。
 
 ### ローカルインストール
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルがすべて含まれているため、npm でのインストールは不要です。
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.1.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルがすべて含まれているため、npm でのインストールは不要です。
 
    ```sh
-   git clone --branch v0.3.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.3.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. そのフォルダーでインストーラーを実行します（Node.js 24 以降）。Desktop、端末、または両方を選び、プレビューを確認して確定します。
@@ -103,7 +103,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 
 ### Desktop
 
-**設定 → プロジェクトの管理**を開き、名前、パス、サーバーで検索します。一つ以上の項目を選び、**一覧から削除**を押します。復元するには**プロジェクトを追加**で元のフォルダーを選び直します。 **直前の非表示を取り消す** で直前に削除したプロジェクトを戻せます。
+**設定 → プロジェクトの管理**を開き、名前、パス、サーバーで検索します。一つ以上の項目を選び、**一覧から削除**を押します。復元するには**プロジェクトを追加**で元のフォルダーを選び直します。 **直前の非表示を取り消す** で直前に削除したプロジェクトを戻せます。非表示にしたプロジェクトのセッションも、ホーム、ホームの検索、受信トレイ（Inbox）、セッション検索とコマンドパレットの最近のセッションから消え、プロジェクトを復元すると戻ります。タブで開いているセッションは一覧に残ります。セッション検索やコマンドパレットで文字を入力して検索すると見つかる場合があります。非表示は削除ではありません。
 
 ### Terminal
 
@@ -141,15 +141,15 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 
 ### 独立したスキル
 
-プラグインがない場合（ターミナルのみのインストールなど）は、スキルだけを追加できます。Node.js 24 以降が必要です。[opencode-tidy-skill-0.3.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.0/opencode-tidy-skill-0.3.0.zip) をダウンロードし、`SKILL.md` がフォルダーの直下に来るように `~/.config/opencode/skills/opencode-tidy/` に展開します（Linux と macOS、その次に Windows PowerShell）：
+プラグインがない場合（ターミナルのみのインストールなど）は、スキルだけを追加できます。Node.js 24 以降が必要です。[opencode-tidy-skill-0.3.1.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.1/opencode-tidy-skill-0.3.1.zip) をダウンロードし、`SKILL.md` がフォルダーの直下に来るように `~/.config/opencode/skills/opencode-tidy/` に展開します（Linux と macOS、その次に Windows PowerShell）：
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.3.1.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 このフォルダーは Linux でのみ確認済みで、macOS と Windows では未確認です。`XDG_CONFIG_HOME` を設定している場合は、代わりに `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/` を使います。OpenCode は再起動しなくてもスキルを認識します。エージェントは同梱のヘルパー `tidy.mjs` を shell ツール経由で Node.js で実行するため、OpenCode がコマンドごとに許可を求めることがあります。ヘルパーは実行したコンピューターの設定を変更します。SSH で開いたシェルでは何も変更しません。プラグインもインストールされている場合、このコピーがプラグインのスキルの代わりに使われ、エージェントは引き続きプラグインのツールを使います。更新するには、フォルダーを削除してから、新しい ZIP で上のコマンドをもう一度実行します。スキルを削除するには、フォルダーを削除します。
@@ -166,9 +166,9 @@ Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\open
 
 ## 互換性と制限
 
-手動確認済み：Linux（Desktop と端末 2.5.1）、Windows（Desktop 2.5.1、端末 2.4.2 と 2.5.1）。macOS は自動テストの設定のみです。テストではクライアントを模擬しており、画面全体は検証していません。 取り消し、セッションの削除、復元、インストーラーは、Linux（Desktop と端末 2.5.1）で使い捨てのプロファイルを使って手動でも確認しました。Windows と macOS は現時点で模擬テストのみです。 チャット（0.3.0）：Linux（2.5.1）で使い捨てのプロファイルを使い、ツールをモデルを介さずに直接呼び出し、独立したヘルパーを手動で実行しました。一覧表示、非表示、復元の結果は Desktop に反映され、ターミナルでは **Ctrl+O** を開き直すと反映されました。npm と GitHub による 0.2.1 からの更新も、ローカルのレジストリと Git ミラーで確認済みです。モデルとの実際の会話はテストしていません。エージェントの動作は台本に沿ったシナリオで試しただけです。プレビューと確認、コピー、存在しないフォルダーの確認は模擬的な自動テストのみで、Windows と macOS の新機能もすべて同様です。
+手動確認済み：Linux（Desktop と端末 2.5.1）、Windows（Desktop 2.5.1、端末 2.4.2 と 2.5.1）。macOS は自動テストの設定のみです。テストではクライアントを模擬しており、画面全体は検証していません。 取り消し、セッションの削除、復元、インストーラーは、Linux（Desktop と端末 2.5.1）で使い捨てのプロファイルを使って手動でも確認しました。Windows と macOS は現時点で模擬テストのみです。 チャット（0.3.0）：Linux（2.5.1）で使い捨てのプロファイルを使い、ツールをモデルを介さずに直接呼び出し、独立したヘルパーを手動で実行しました。一覧表示、非表示、復元の結果は Desktop に反映され、ターミナルでは **Ctrl+O** を開き直すと反映されました。npm と GitHub による 0.2.1 からの更新も、ローカルのレジストリと Git ミラーで確認済みです。モデルとの実際の会話はテストしていません。エージェントの動作は台本に沿ったシナリオで試しただけです。プレビューと確認、コピー、存在しないフォルダーの確認は模擬的な自動テストのみで、Windows と macOS の新機能もすべて同様です。セッションの非表示（0.3.1）：Linux（Desktop 2.5.1）で使い捨てプロファイルを使い、ホーム、ホームの検索、セッション検索、コマンドパレット、受信トレイ、開いているタブ、非表示フォルダー内の表示中プロジェクトを手動で確認しました。非表示と復元はホーム、セッション検索、受信トレイの表示中に、復元はホームの検索を開いた状態で確認し、プラグインのオフ・オン・再読み込みは受信トレイの表示中に確認しました。同じ仕組みを使う他のセッション一覧は試していません。Windows と macOS は自動テストのみです。
 
-Desktop は画面のセレクターに依存し、フォルダー検索を一時的に仲介します。更新やキャンセル後に復元できない場合は再試行するか、ローカルコマンドを使ってください。同名の項目が表示されたままになることがあります。端末はメモリ内の共有リストを絞り込むので、ローカルサーバーを使ってください。リモート接続とワークツリーは十分に検証されていません。
+Desktop は画面のセレクターに依存し、フォルダー検索を一時的に仲介します。更新やキャンセル後に復元できない場合は再試行するか、ローカルコマンドを使ってください。同名の項目が表示されたままになることがあります。端末はメモリ内の共有リストを絞り込むので、ローカルサーバーを使ってください。リモート接続とワークツリーは十分に検証されていません。セッションの非表示は Desktop の内部関数に依存します。将来の OpenCode で変わった場合、セッションはそのまま一覧に残ります。Desktop の起動時にすでに表示されている一覧には、更新されるまで表示されることがあります。Tidy をオフにしてから再びオンにした場合、その間に Desktop が更新した一覧は、開き直すまで絞り込まれないことがあります。端末では、すべてのプロジェクトを対象にした `/sessions` と **Ctrl+O** のセッションに引き続き表示されます。
 
 [Desktop API](https://opencode.ai/docs/build/plugins/gui/) · [Terminal API](https://opencode.ai/docs/build/plugins/cli/)
 

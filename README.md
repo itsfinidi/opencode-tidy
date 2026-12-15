@@ -24,13 +24,13 @@
 
 ---
 
-Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. Sessions stay searchable. Hiding a project does **not** restrict access. Deleting a project's sessions is a separate, optional step, off by default.
+Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. In Desktop, a hidden project's sessions also leave Home and the recent session lists, but a typed search still finds them. Hiding a project does **not** restrict access. Deleting a project's sessions is a separate, optional step, off by default.
 
 ![Manage projects: sandbox selected, permanent session deletion unchecked](docs/screenshots/en.png)
 
 *With these settings, removing `sandbox` from the list keeps its files and conversations.*
 
-## Install · v0.3.0
+## Install · v0.3.1
 
 ### Desktop, terminal and chat
 
@@ -43,7 +43,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (pinned to this release)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.3.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.3.1
 ```
 
 To uninstall, replace `add` with `remove` in the command you used. The npm entry stays on the version it installed until you update it:
@@ -64,14 +64,14 @@ opencode plugin remove opencode-tidy@0.2.1
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 ```
 
-**Terminal only:** Instead of running either command, add `"opencode-tidy@0.3.0"` to `plugins` in `~/.config/opencode/cli.json`. Remove that entry to uninstall; replace it to upgrade. This adds the terminal commands only. To chat, also install the standalone skill (see **Chat with the agent**).
+**Terminal only:** Instead of running either command, add `"opencode-tidy@0.3.1"` to `plugins` in `~/.config/opencode/cli.json`. Remove that entry to uninstall; replace it to upgrade. This adds the terminal commands only. To chat, also install the standalone skill (see **Chat with the agent**).
 
 ### Local alternative
 
-1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.0.zip) to a permanent folder or clone the release. All entrypoints are included; no npm install is needed.
+1. Extract the [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.1.zip) to a permanent folder or clone the release. All entrypoints are included; no npm install is needed.
 
    ```sh
-   git clone --branch v0.3.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.3.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. In that folder, run the installer (Node.js 24 or newer). Choose Desktop, the terminal or both, review the preview and confirm.
@@ -103,7 +103,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 
 ### Desktop
 
-Open **Settings → Manage projects**. Search by name, path or server. Select one or more rows and click **Remove from list**. To undo, choose **Add project** and select the original folder. **Undo last hide** brings back the projects from your last removal.
+Open **Settings → Manage projects**. Search by name, path or server. Select one or more rows and click **Remove from list**. To undo, choose **Add project** and select the original folder. **Undo last hide** brings back the projects from your last removal. The sessions of hidden projects also disappear from Home, Home search, the Inbox and the recent sessions of **Search sessions** and the command palette, and come back when you restore the project. Sessions open in a tab stay listed. A typed search in Search sessions or the palette can still find them: hiding is not deleting.
 
 ### Terminal
 
@@ -141,15 +141,15 @@ What to expect:
 
 ### Standalone skill
 
-Without the plugin, for example with a terminal-only install, you can add just the skill. It needs Node.js 24 or newer. Download [opencode-tidy-skill-0.3.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.0/opencode-tidy-skill-0.3.0.zip) and extract it into `~/.config/opencode/skills/opencode-tidy/`, so that `SKILL.md` sits directly in that folder (Linux and macOS, then Windows PowerShell):
+Without the plugin, for example with a terminal-only install, you can add just the skill. It needs Node.js 24 or newer. Download [opencode-tidy-skill-0.3.1.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.1/opencode-tidy-skill-0.3.1.zip) and extract it into `~/.config/opencode/skills/opencode-tidy/`, so that `SKILL.md` sits directly in that folder (Linux and macOS, then Windows PowerShell):
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.3.1.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 This folder was checked on Linux only; on macOS and Windows it has not been verified. If you set `XDG_CONFIG_HOME`, use `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/` instead. OpenCode picks up the skill without a restart. The agent runs the included `tidy.mjs` helper with Node.js through its shell tool, so OpenCode may ask before each command. The helper changes the preferences of the computer it runs on and changes nothing in a shell opened over SSH. With the plugin also installed, this copy replaces the plugin's skill and the agent still uses the plugin's tool. To update, delete the folder, then run the commands above again with the newer ZIP. To remove the skill, delete the folder.
@@ -166,9 +166,9 @@ To uninstall a local copy, remove its path from both configurations. Preferences
 
 ## Compatibility and limits
 
-Manual checks: Linux (Desktop and terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 and 2.5.1). macOS: automated CI configuration only. Tests simulate clients; they don't exercise the full UI. Undo, session deletion, recovery and the installer were also checked by hand on Linux (Desktop and terminal 2.5.1) with a disposable profile; on Windows and macOS only by simulated tests so far. Chat (0.3.0): on Linux (2.5.1) with a disposable profile, the tool was called directly, without a model, and the standalone helper was run by hand; listing, hiding and restoring showed up in Desktop and, after reopening **Ctrl+O**, in the terminal. Upgrades from 0.2.1 through npm and GitHub were checked with a local registry and Git mirror. No conversation with a model was tested: agent behaviour was only rehearsed in scripted scenarios. Previews and confirmation, copies and the missing-folder check have simulated automated tests only, as does everything new on Windows and macOS.
+Manual checks: Linux (Desktop and terminal 2.5.1), Windows (Desktop 2.5.1, terminal 2.4.2 and 2.5.1). macOS: automated CI configuration only. Tests simulate clients; they don't exercise the full UI. Undo, session deletion, recovery and the installer were also checked by hand on Linux (Desktop and terminal 2.5.1) with a disposable profile; on Windows and macOS only by simulated tests so far. Chat (0.3.0): on Linux (2.5.1) with a disposable profile, the tool was called directly, without a model, and the standalone helper was run by hand; listing, hiding and restoring showed up in Desktop and, after reopening **Ctrl+O**, in the terminal. Upgrades from 0.2.1 through npm and GitHub were checked with a local registry and Git mirror. No conversation with a model was tested: agent behaviour was only rehearsed in scripted scenarios. Previews and confirmation, copies and the missing-folder check have simulated automated tests only, as does everything new on Windows and macOS. Hiding sessions (0.3.1): checked by hand on Linux (Desktop 2.5.1) with a disposable profile in Home, Home search, Search sessions, the palette, the Inbox, an open tab and a visible project inside a hidden folder. Hiding and restoring were checked while Home, Search sessions or the Inbox were on screen, restoring with Home search open, and turning the plugin off, on and reloading it with the Inbox on screen. Other session lists that use the same mechanism were not exercised; Windows and macOS have automated tests only.
 
-Desktop relies on UI selectors and temporarily intercepts folder lookup. Updates or cancellation can affect restoration; retry or use the local command. Ambiguous names may stay visible. The terminal filters a shared in-memory list; use a local server. Remote connections and worktrees are not fully verified.
+Desktop relies on UI selectors and temporarily intercepts folder lookup. Updates or cancellation can affect restoration; retry or use the local command. Ambiguous names may stay visible. The terminal filters a shared in-memory list; use a local server. Remote connections and worktrees are not fully verified. To hide sessions, Desktop relies on an internal function; if a future OpenCode changes it, sessions simply stay listed. A list already on screen when Desktop starts may show them until it refreshes. After turning Tidy off and on again, a list that Desktop refreshed in between may stay unfiltered until you reopen it. In the terminal, `/sessions` with all projects and the sessions in **Ctrl+O** still list them.
 
 [Desktop API](https://opencode.ai/docs/build/plugins/gui/) · [Terminal API](https://opencode.ai/docs/build/plugins/cli/)
 

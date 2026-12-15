@@ -24,13 +24,13 @@
 
 ---
 
-Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non ufficiale per OpenCode filtra la schermata iniziale, la scelta del progetto nelle nuove sessioni, Impostazioni → Progetti e il terminale locale. Le sessioni restano ricercabili. Nascondere un progetto **non limita l’accesso**. Eliminare le sessioni di un progetto è un passaggio separato, facoltativo e disattivato per impostazione predefinita.
+Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non ufficiale per OpenCode filtra la schermata iniziale, la scelta del progetto nelle nuove sessioni, Impostazioni → Progetti e il terminale locale. In Desktop le sessioni di un progetto nascosto spariscono anche dalla schermata iniziale e dagli elenchi delle sessioni recenti, ma una ricerca digitata le trova ancora. Nascondere un progetto **non limita l’accesso**. Eliminare le sessioni di un progetto è un passaggio separato, facoltativo e disattivato per impostazione predefinita.
 
 ![Gestione progetti: sandbox selezionato, casella per eliminare definitivamente le sessioni non selezionata](docs/screenshots/en.png)
 
 *Con queste impostazioni, se rimuovi `sandbox` dalla lista, i file e le conversazioni restano disponibili.*
 
-## Installazione · v0.3.0
+## Installazione · v0.3.1
 
 ### Desktop, terminale e chat
 
@@ -43,7 +43,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (fissato a questa versione)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.3.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.3.1
 ```
 
 Per disinstallare, sostituisci `add` con `remove` nel comando usato. La voce npm resta sulla versione installata finché non la aggiorni:
@@ -64,14 +64,14 @@ opencode plugin remove opencode-tidy@0.2.1
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 ```
 
-**Solo terminale:** al posto dei comandi, aggiungi `"opencode-tidy@0.3.0"` a `plugins` in `~/.config/opencode/cli.json`. Rimuovi la voce per disinstallare; sostituiscila per aggiornare. Così si aggiungono solo i comandi del terminale. Per la chat, installa anche la skill autonoma (vedi **Chattare con l’agente**).
+**Solo terminale:** al posto dei comandi, aggiungi `"opencode-tidy@0.3.1"` a `plugins` in `~/.config/opencode/cli.json`. Rimuovi la voce per disinstallare; sostituiscila per aggiornare. Così si aggiungono solo i comandi del terminale. Per la chat, installa anche la skill autonoma (vedi **Chattare con l’agente**).
 
 ### Installazione locale
 
-1. Estrai lo [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.0.zip) in una cartella permanente o clona questa versione. Tutti i file compilati sono inclusi. Non serve installare dipendenze con npm.
+1. Estrai lo [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.1.zip) in una cartella permanente o clona questa versione. Tutti i file compilati sono inclusi. Non serve installare dipendenze con npm.
 
    ```sh
-   git clone --branch v0.3.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.3.1 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. In quella cartella esegui il programma di installazione (Node.js 24 o successivo). Scegli Desktop, il terminale o entrambi, controlla l’anteprima e conferma.
@@ -103,7 +103,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 
 ### Desktop
 
-Apri **Impostazioni → Gestisci progetti**. Cerca per nome, percorso o server. Seleziona uno o più progetti e premi **Rimuovi dall’elenco**. Per ripristinarli, usa **Aggiungi progetto** e seleziona di nuovo la cartella originale. **Annulla l’ultimo occultamento** ripristina i progetti rimossi per ultimi.
+Apri **Impostazioni → Gestisci progetti**. Cerca per nome, percorso o server. Seleziona uno o più progetti e premi **Rimuovi dall’elenco**. Per ripristinarli, usa **Aggiungi progetto** e seleziona di nuovo la cartella originale. **Annulla l’ultimo occultamento** ripristina i progetti rimossi per ultimi. Anche le sessioni dei progetti nascosti spariscono dalla schermata iniziale, dalla ricerca della schermata iniziale, dalla posta in arrivo (Inbox) e dalle sessioni recenti della ricerca sessioni e della tavolozza dei comandi, e tornano quando ripristini il progetto. Le sessioni aperte in una scheda restano nell’elenco. Una ricerca digitata nella ricerca sessioni o nella tavolozza può ancora trovarle: nascondere non è eliminare.
 
 ### Terminal
 
@@ -141,15 +141,15 @@ Cosa aspettarsi:
 
 ### Skill autonoma
 
-Senza il plugin, per esempio con un’installazione solo per il terminale, puoi aggiungere solo la skill. Richiede Node.js 24 o successivo. Scarica [opencode-tidy-skill-0.3.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.0/opencode-tidy-skill-0.3.0.zip) ed estrailo in `~/.config/opencode/skills/opencode-tidy/`, in modo che `SKILL.md` si trovi direttamente in quella cartella (Linux e macOS, poi Windows PowerShell):
+Senza il plugin, per esempio con un’installazione solo per il terminale, puoi aggiungere solo la skill. Richiede Node.js 24 o successivo. Scarica [opencode-tidy-skill-0.3.1.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.1/opencode-tidy-skill-0.3.1.zip) ed estrailo in `~/.config/opencode/skills/opencode-tidy/`, in modo che `SKILL.md` si trovi direttamente in quella cartella (Linux e macOS, poi Windows PowerShell):
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.3.1.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 Questa cartella è stata verificata solo su Linux; su macOS e Windows non è stata verificata. Se imposti `XDG_CONFIG_HOME`, usa invece `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. OpenCode rileva la skill senza riavvio. L’agente esegue con Node.js l’helper `tidy.mjs` incluso tramite il suo strumento shell, quindi OpenCode può chiedere conferma prima di ogni comando. L’helper modifica le preferenze del computer su cui viene eseguito e non cambia nulla in una shell aperta tramite SSH. Se è installato anche il plugin, questa copia sostituisce la skill del plugin e l’agente continua a usare lo strumento del plugin. Per aggiornare, elimina la cartella, poi esegui di nuovo i comandi qui sopra con lo ZIP più recente. Per rimuovere la skill, elimina la cartella.
@@ -166,9 +166,9 @@ Per disinstallare una copia locale, rimuovi il percorso del plugin da entrambe l
 
 ## Compatibilità e limiti
 
-Verifiche manuali: Linux (Desktop e terminale 2.5.1), Windows (Desktop 2.5.1, terminale 2.4.2 e 2.5.1). Per macOS sono configurati solo test automatici, che simulano i client senza coprire tutta l’interfaccia. Annullamento, eliminazione delle sessioni, ripristino e programma di installazione sono stati verificati anche a mano su Linux (Desktop e terminale 2.5.1) con un profilo usa e getta; su Windows e macOS per ora solo con test simulati. Chat (0.3.0): su Linux (2.5.1), con un profilo usa e getta, lo strumento è stato chiamato direttamente, senza modello, e l’helper autonomo è stato eseguito a mano; elencare, nascondere e ripristinare si sono riflessi in Desktop e, dopo aver riaperto **Ctrl+O**, nel terminale. Gli aggiornamenti dalla 0.2.1 tramite npm e GitHub sono stati verificati con un registro e un mirror Git locali. Nessuna conversazione con un modello è stata testata: il comportamento dell’agente è stato solo provato in scenari predefiniti. Anteprime e conferma, copie e controllo delle cartelle mancanti hanno solo test automatici simulati, come tutte le novità su Windows e macOS.
+Verifiche manuali: Linux (Desktop e terminale 2.5.1), Windows (Desktop 2.5.1, terminale 2.4.2 e 2.5.1). Per macOS sono configurati solo test automatici, che simulano i client senza coprire tutta l’interfaccia. Annullamento, eliminazione delle sessioni, ripristino e programma di installazione sono stati verificati anche a mano su Linux (Desktop e terminale 2.5.1) con un profilo usa e getta; su Windows e macOS per ora solo con test simulati. Chat (0.3.0): su Linux (2.5.1), con un profilo usa e getta, lo strumento è stato chiamato direttamente, senza modello, e l’helper autonomo è stato eseguito a mano; elencare, nascondere e ripristinare si sono riflessi in Desktop e, dopo aver riaperto **Ctrl+O**, nel terminale. Gli aggiornamenti dalla 0.2.1 tramite npm e GitHub sono stati verificati con un registro e un mirror Git locali. Nessuna conversazione con un modello è stata testata: il comportamento dell’agente è stato solo provato in scenari predefiniti. Anteprime e conferma, copie e controllo delle cartelle mancanti hanno solo test automatici simulati, come tutte le novità su Windows e macOS. Sessioni nascoste (0.3.1): verificato a mano su Linux (Desktop 2.5.1) con un profilo usa e getta nella schermata iniziale, nella sua ricerca, nella ricerca sessioni, nella tavolozza, nella posta in arrivo, in una scheda aperta e con un progetto visibile dentro una cartella nascosta. Occultamento e ripristino sono stati verificati con la schermata iniziale, la ricerca sessioni o la posta in arrivo a schermo, il ripristino con la ricerca della schermata iniziale aperta, e la disattivazione, la riattivazione e il ricaricamento del plugin con la posta in arrivo a schermo. Gli altri elenchi di sessioni che usano lo stesso meccanismo non sono stati provati; Windows e macOS solo con test automatici.
 
-Desktop usa selettori dell’interfaccia e intercetta brevemente la ricerca delle cartelle. Se il ripristino non riesce dopo un aggiornamento o un annullamento, riprova o usa il comando locale. I nomi ambigui possono restare visibili. Il terminale filtra un elenco condiviso in memoria: usa un server locale. Connessioni remote e worktree non sono stati verificati a fondo.
+Desktop usa selettori dell’interfaccia e intercetta brevemente la ricerca delle cartelle. Se il ripristino non riesce dopo un aggiornamento o un annullamento, riprova o usa il comando locale. I nomi ambigui possono restare visibili. Il terminale filtra un elenco condiviso in memoria: usa un server locale. Connessioni remote e worktree non sono stati verificati a fondo. Per nascondere le sessioni, Desktop si basa su una funzione interna; se una futura versione di OpenCode la cambia, le sessioni restano semplicemente in elenco. Un elenco già a schermo all’avvio di Desktop può mostrarle finché non si aggiorna. Dopo aver disattivato e riattivato Tidy, un elenco che Desktop ha aggiornato nel frattempo può restare non filtrato finché non lo riapri. Nel terminale, `/sessions` con tutti i progetti e le sessioni di **Ctrl+O** le mostrano ancora.
 
 [Desktop API](https://opencode.ai/docs/build/plugins/gui/) · [Terminal API](https://opencode.ai/docs/build/plugins/cli/)
 

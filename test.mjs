@@ -6,14 +6,18 @@ import { JSDOM } from "jsdom"
 import * as gui from "@opencode/plugin/gui"
 import * as effect from "effect"
 
-function windowFor(value = [], locale = "es-ES", bridge) {
+// Node loads Solid's server build, which never re-runs effects. A test can swap
+// in a stub to drive createKeyed by hand.
+let guiModule = gui
+
+function windowFor(value = [], locale = "es-ES", bridge, customize) {
   const { document } = new JSDOM().window
   const exports = {}
   const file = "./gui-experimental.cjs"
   if (existsSync(file)) runInNewContext(readFileSync(file, "utf8"), {
     exports, document, queueMicrotask, setTimeout, clearTimeout, MutationObserver: document.defaultView.MutationObserver,
     MouseEvent: document.defaultView.MouseEvent,
-    require: id => ({ "@opencode/plugin/gui": gui, effect })[id]
+    require: id => ({ "@opencode/plugin/gui": guiModule, effect })[id]
   })
   const commands = {
     async manage() {
@@ -40,6 +44,7 @@ function windowFor(value = [], locale = "es-ES", bridge) {
     },
     ui: { SettingsLayout: ({ children }) => children }
   }
+  customize?.(app)
   app.stop = exports.default?.setup(app)
   return { app, commands, state, document }
 }
@@ -480,4 +485,291 @@ test("filtra Ajustes y el selector nativo, salta ocultos y revierte al desactiva
   app.stop()
   assert.equal(card.style.display, "")
   assert.equal(list.firstChild.style.display, "")
+})
+
+// Desktop 2.5.1 sends Home, Search sessions, the palette and the Inbox through
+// the internal data.session.apply of each server. Sample data only.
+const session = (id, projectID, directory) => ({ id, projectID, location: { directory }, time: { created: 1, updated: 1 } })
+const sampleProject = (id, canonical, archived) =>
+  ({ id, canonical, sandboxes: [], time: archived ? { active: 1, archived } : { active: 1 } })
+const ids = rows => rows.map(row => row.id)
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
+
+function sessionWindow(hiddenKeys, { projects = {}, open = [], current, original, listed, bridge, storage } = {}) {
+  const servers = ["sidecar", "remote"]
+  const refs = {}
+  for (const server of servers) {
+    const list = projects[server] || []
+    refs[server] = {
+      id: server, name: server,
+      data: {
+        // Desktop's own apply returns a copy without the sessions deleted meanwhile.
+        session: { apply: original || (rows => rows.filter(row => !row.deleted)) },
+        project: { list: () => list.filter(p => !p.time.archived) },
+      },
+      client: { project: { list: async input => input?.archived ? list : list.filter(p => !p.time.archived) } },
+    }
+  }
+  const value = hiddenKeys.map(([server, path]) => JSON.stringify([server, path]))
+  const window = windowFor(value, "en", bridge, app => {
+    if (storage) app.storage = storage
+    app.servers = {
+      list: () => listed ? [...listed] : Object.keys(refs),
+      get: id => !listed || listed.has(id) ? refs[id] : undefined,
+    }
+    app.sessions = {
+      list: () => open.map(([server, id]) => ({ id, key: `${server}\n${id}`, server: refs[server] })),
+      current: () => current && { id: current[1], key: current.join("\n"), server: refs[current[0]] },
+    }
+  })
+  return { ...window, refs }
+}
+
+test("Desktop session lists drop the sessions of hidden projects by project ID and per server", async () => {
+  const projects = {
+    sidecar: [sampleProject("pa", "/work/alpha"), sampleProject("pb", "/work/beta"), sampleProject("po", "/work/old", 5)],
+    remote: [sampleProject("rb", "/work/beta")],
+  }
+  const { app, refs } = sessionWindow([["sidecar", "/work/beta"], ["sidecar", "/work/old"]], { projects })
+  await settle()
+  const rows = [session("1", "pa", "/work/alpha"), session("2", "pb", "/work/beta"),
+    session("3", "pb", "/tmp/worktrees/beta-feature"), session("4", "po", "/work/old/sub"),
+    session("5", "pa", "/work/alpha/src")]
+  const result = refs.sidecar.data.session.apply(rows)
+  assert.deepEqual(ids(result), ["1", "5"])
+  assert.equal(result[0], rows[0])
+  assert.equal(result[1], rows[4])
+  const remote = [session("r1", "rb", "/work/beta")]
+  assert.deepEqual(refs.remote.data.session.apply(remote), remote)
+  app.stop()
+})
+
+test("Desktop keeps visible projects inside hidden folders and never hides by path prefix", async () => {
+  const projects = { sidecar: [sampleProject("pb", "/work/beta"), sampleProject("pn", "/work/beta/nested"),
+    sampleProject("t1", "/work/twin"), sampleProject("t2", "/work/twin")] }
+  const { app, refs } = sessionWindow([["sidecar", "/work/beta"], ["sidecar", "/work/twin"]], { projects })
+  await settle()
+  const rows = [session("n", "pn", "/work/beta/nested"), session("u1", "unknown", "/work/beta"),
+    session("u2", "unknown", "/work/beta/other"), session("a1", "t1", "/work/twin"),
+    session("a2", "t2", "/tmp/worktrees/twin")]
+  // Unknown project: exact folder only. Two IDs for one folder: never guess by ID.
+  assert.deepEqual(ids(refs.sidecar.data.session.apply(rows)), ["n", "u2", "a2"])
+  app.stop()
+})
+
+test("Desktop never drops a session open in a tab or currently shown, including single lookups", async () => {
+  const projects = { sidecar: [sampleProject("pb", "/work/beta")], remote: [sampleProject("pb", "/work/beta")] }
+  const { app, refs } = sessionWindow([["sidecar", "/work/beta"]],
+    { projects, open: [["sidecar", "2"], ["remote", "4"]], current: ["sidecar", "3"] })
+  await settle()
+  const rows = ["2", "3", "4"].map(id => session(id, "pb", "/work/beta"))
+  const result = refs.sidecar.data.session.apply(rows)
+  assert.deepEqual(result, rows.slice(0, 2))
+  assert.deepEqual(refs.sidecar.data.session.apply([rows[0]]), [rows[0]])
+  assert.equal(refs.sidecar.data.session.apply([rows[0]])[0], rows[0])
+  assert.deepEqual(refs.sidecar.data.session.apply([rows[2]]), [])
+  app.stop()
+})
+
+test("Desktop hides and restores sessions live without reinstalling the wrapper", async () => {
+  const projects = { sidecar: [sampleProject("pa", "/work/alpha"), sampleProject("pb", "/work/beta")] }
+  const { app, refs, state, commands, document } = sessionWindow([], { projects })
+  const wrapper = refs.sidecar.data.session.apply
+  const rows = [session("1", "pa", "/work/alpha"), session("2", "pb", "/work/beta")]
+  assert.deepEqual(wrapper(rows), rows)
+  await commands.manage()
+  const beta = [...document.querySelectorAll("label")].find(l => l.textContent.includes("/work/beta") &&
+    l.textContent.includes("sidecar"))
+  beta.querySelector("input").click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar", "/work/beta"])])
+  assert.deepEqual(ids(wrapper(rows)), ["1"])
+  ;[...document.querySelectorAll("button")].find(b => b.textContent === "Undo last hide").click()
+  await settle()
+  assert.deepEqual(state.value, [])
+  assert.deepEqual(wrapper(rows), rows)
+  assert.equal(refs.sidecar.data.session.apply, wrapper)
+  app.stop()
+})
+
+test("Desktop installs on servers that appear later and restores only its own wrapper on unload", async () => {
+  const keyed = []
+  guiModule = { ...gui, createKeyed: (source, fn, options) => keyed.push({ source, fn, options }) }
+  // A server can be listed only after setup, for example before the interface mounts.
+  const listed = new Set(["sidecar"])
+  let window
+  try {
+    window = sessionWindow([["sidecar", "/work/beta"], ["remote", "/work/beta"]], { listed,
+      projects: { sidecar: [sampleProject("pb", "/work/beta")], remote: [sampleProject("pb", "/work/beta")] } })
+  } finally {
+    guiModule = gui
+  }
+  const { app, refs } = window
+  const rows = [session("1", "pb", "/work/beta")]
+  const original = { remote: refs.remote.data.session.apply }
+  assert.equal(keyed.length, 1)
+  assert.deepEqual(original.remote(rows), rows)
+  keyed[0].fn(keyed[0].source())
+  listed.add("remote")
+  keyed[0].fn(keyed[0].source())
+  keyed[0].fn(keyed[0].source())
+  await settle()
+  const wrapped = refs.remote.data.session.apply
+  assert.deepEqual(refs.sidecar.data.session.apply(rows), [])
+  assert.deepEqual(wrapped(rows), [])
+  // Someone else replaced the sidecar's apply after us: leave theirs, and ours stops filtering.
+  const ours = refs.sidecar.data.session.apply
+  const foreign = function (rows) { return ours.call(this, rows) }
+  refs.sidecar.data.session.apply = foreign
+  app.stop()
+  await settle()
+  assert.equal(refs.sidecar.data.session.apply, foreign)
+  assert.deepEqual(foreign(rows), rows)
+  assert.notEqual(wrapped, original.remote)
+  assert.equal(refs.remote.data.session.apply, original.remote)
+  assert.deepEqual(wrapped(rows), rows)
+})
+
+test("Desktop skips session lists it cannot wrap and keeps hiding projects", async () => {
+  const fixed = rows => rows
+  const shapes = {
+    none: undefined,
+    missing: {},
+    number: { apply: 42 },
+    frozen: Object.freeze({ apply: fixed }),
+    readonly: Object.defineProperty({}, "apply", { value: fixed, writable: false, enumerable: true }),
+    getter: Object.defineProperty({}, "apply", { get: () => fixed, enumerable: true }),
+  }
+  const { app, state, commands, document } = windowFor([], "en", undefined, app => {
+    app.servers = {
+      list: () => Object.keys(shapes),
+      get: id => ({ id, name: id, data: shapes[id] && { session: shapes[id] },
+        client: { project: { list: async () => [sampleProject("p" + id, "/work/" + id)] } } }),
+    }
+  })
+  for (const [id, shape] of Object.entries(shapes)) {
+    if (shape && "apply" in shape) assert.equal(shape.apply, id === "number" ? 42 : fixed)
+  }
+  assert.deepEqual(Object.keys(shapes.missing), [])
+  await commands.manage()
+  document.querySelector("input[type=checkbox]").click()
+  document.querySelector("button[type=submit]").click()
+  await settle()
+  assert.equal(state.value.length, 1)
+  assert.doesNotThrow(() => app.stop())
+  await settle()
+  assert.equal(shapes.frozen.apply, fixed)
+  assert.deepEqual(Object.keys(shapes.missing), [])
+})
+
+test("Desktop passes results that are not lists through unchanged", async () => {
+  const value = { pending: true }
+  let next
+  const { app, refs } = sessionWindow([["sidecar", "/work/beta"]],
+    { projects: { sidecar: [sampleProject("pb", "/work/beta")] }, original: () => next })
+  await settle()
+  for (next of [undefined, null, value, "text"]) assert.equal(refs.sidecar.data.session.apply([]), next)
+  app.stop()
+})
+
+test("Desktop unload re-runs session lists that read the hidden projects", async () => {
+  const memory = { version: 0 }
+  let bumps = 0
+  const storage = { memory: (name, { initial }) => [Object.assign(memory, { ...initial, ...memory }),
+    mutate => { mutate(memory); bumps++ }] }
+  const original = rows => rows.slice()
+  const { app, refs } = sessionWindow([["sidecar", "/work/beta"]],
+    { projects: { sidecar: [sampleProject("pb", "/work/beta")] }, original, storage })
+  await settle()
+  const rows = [session("1", "pb", "/work/beta")]
+  assert.deepEqual(refs.sidecar.data.session.apply(rows), [])
+  const before = bumps
+  app.stop()
+  await settle()
+  assert.equal(refs.sidecar.data.session.apply, original)
+  // A mounted list that tracked the counter runs again and gets every session.
+  assert.ok(bumps > before)
+})
+
+test("Desktop restores session lists first even if another part fails to unload", async () => {
+  const original = rows => rows.slice()
+  const bridge = {
+    on() { return () => { throw new Error("unsubscribe failed") } },
+    async initialize() { return { paths: ["/work/beta"], error: "" } },
+  }
+  const { app, refs } = sessionWindow([["sidecar", "/work/beta"]],
+    { projects: { sidecar: [sampleProject("pb", "/work/beta")] }, original, bridge })
+  await settle()
+  assert.notEqual(refs.sidecar.data.session.apply, original)
+  assert.throws(() => app.stop(), /unsubscribe failed/)
+  await settle()
+  assert.equal(refs.sidecar.data.session.apply, original)
+})
+
+test("Desktop keeps one wrapper per server across reconnects and unlisting", async () => {
+  const keyed = []
+  guiModule = { ...gui, createKeyed: (source, fn) => keyed.push({ source, fn }) }
+  const original = rows => rows.slice()
+  let window
+  try {
+    window = sessionWindow([["sidecar", "/work/beta"], ["remote", "/work/beta"]], { original,
+      projects: { sidecar: [sampleProject("pb", "/work/beta")], remote: [sampleProject("pb", "/work/beta")] } })
+  } finally {
+    guiModule = gui
+  }
+  const { app, refs } = window
+  const rerun = () => keyed[0].fn(keyed[0].source())
+  const rows = [session("1", "pb", "/work/beta")]
+  const old = refs.sidecar.data.session
+  assert.deepEqual(old.apply(rows), [])
+  // A reconnected server gets new data: wrap it, and unwrap the replaced one.
+  const fresh = rows => rows.slice()
+  refs.sidecar.data = { ...refs.sidecar.data, session: { apply: fresh } }
+  rerun()
+  assert.notEqual(refs.sidecar.data.session.apply, fresh)
+  assert.deepEqual(refs.sidecar.data.session.apply(rows), [])
+  assert.equal(old.apply, original)
+  // A server that is no longer listed is unwrapped too.
+  const remote = refs.remote.data.session
+  const listed = app.servers.list
+  app.servers.list = () => listed().filter(id => id !== "remote")
+  rerun()
+  assert.equal(remote.apply, original)
+  app.stop()
+  await settle()
+  assert.equal(refs.sidecar.data.session.apply, fresh)
+})
+
+test("Desktop wraps the original when a reload sets up before the old wrapper is restored", async () => {
+  const memory = { version: 0 }
+  let reads = 0
+  const counter = { get version() { reads++; return memory.version } }
+  const storage = { memory: () => [counter, mutate => mutate(memory)] }
+  const original = rows => rows.slice()
+  const hiddenBeta = [["sidecar", "/work/beta"]]
+  const projects = { sidecar: [sampleProject("pb", "/work/beta")] }
+  const first = sessionWindow(hiddenBeta, { projects, original, storage })
+  await settle()
+  const { refs } = first
+  const rows = [session("1", "pb", "/work/beta")]
+  const stale = refs.sidecar.data.session.apply
+  first.app.stop()
+  // A list that re-runs during unload still reads the counter through it.
+  const before = reads
+  assert.deepEqual(stale(rows), rows)
+  assert.ok(reads > before)
+  // The next instance sets up at once, before the old restore runs.
+  const second = windowFor(hiddenBeta.map(k => JSON.stringify(k)), "en", undefined, app => {
+    app.servers = first.app.servers
+    app.sessions = first.app.sessions
+    app.storage = storage
+  })
+  await settle()
+  const fresh = refs.sidecar.data.session.apply
+  assert.notEqual(fresh, stale)
+  assert.deepEqual(fresh(rows), [])
+  second.app.stop()
+  await settle()
+  assert.equal(refs.sidecar.data.session.apply, original)
 })
