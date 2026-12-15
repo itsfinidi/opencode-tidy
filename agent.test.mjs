@@ -122,8 +122,9 @@ test("noncanonical interior separators cannot create a second identity", async t
   assert.deepEqual(preferences.read(), [])
 })
 
-test("Windows rejects explicit and catalog UNC hides without a probe or preference write", async () => {
-  const probes = [], writes = []
+// Simulated Windows: win32 path rules, a fake filesystem and in-memory preferences.
+function simulatedWindows(stored = [], projects = []) {
+  const probes = [], writes = [], state = { hidden: [...stored] }
   const modules = {
     "node:path": win32,
     "node:fs": { lstatSync(path) {
@@ -136,16 +137,63 @@ test("Windows rejects explicit and catalog UNC hides without a probe or preferen
   runInNewContext(readFileSync(new URL("./src/visibility.cjs", import.meta.url), "utf8"), {
     module, process: { platform: "win32" }, require: id => modules[id],
   })
-  const worktree = "\\\\server\\share\\project"
-  const { run } = module.exports.createVisibility({
-    preferences: { read: () => [], retry: fn => fn(), change: update => writes.push(update) },
-    projects: [{ worktree, name: "Team" }],
-  })
-  const statuses = []
-  for (const target of [worktree, "//server/share/project", "Team", "project"]) {
-    statuses.push((await run({ action: "hide", target })).status)
+  const preferences = {
+    read: () => [...state.hidden],
+    retry: fn => fn(),
+    change(update) {
+      writes.push(structuredClone(update))
+      const next = new Set(state.hidden)
+      for (const path of update.remove) next.add(path)
+      for (const path of update.restore) next.delete(path)
+      state.hidden = [...next]
+    },
+  }
+  const engine = module.exports.createVisibility({ preferences, projects })
+  // Results come from the vm realm; clone them so deepEqual compares plain data.
+  const run = async request => structuredClone(await engine.run(request))
+  return { run, probes, writes, state }
+}
+
+const share = "\\\\server\\share\\project"
+
+test("Windows rejects explicit and catalog UNC hides without a probe or preference write", async () => {
+  for (const stored of [[], ["//server/share/project"], ["//server/share/other"]]) {
+    const { run, probes, writes, state } = simulatedWindows(stored, [{ worktree: share, name: "Team" }])
+    const statuses = []
+    for (const target of [share, "//server/share/project", "Team", "project"]) {
+      statuses.push((await run({ action: "hide", target })).status)
+    }
+    assert.deepEqual(probes, [])
+    assert.deepEqual(writes, [])
+    assert.deepEqual(state.hidden, stored)
+    assert.deepEqual(statuses, ["invalid", "invalid", "not-found", "not-found"])
+  }
+})
+
+test("Windows keeps a stored UNC identity listable without breaking unrelated drive projects", async () => {
+  const unc = "//server/share/project", drive = "c:/work/app"
+  const { run, probes, writes, state } = simulatedWindows([unc, drive])
+  assert.deepEqual(await run({ action: "list" }), result("listed", unc, drive))
+  assert.deepEqual(await run({ action: "restore", target: "C:\\Work\\App" }), result("restored", drive))
+  assert.deepEqual(await run({ action: "hide", target: "C:\\Work\\Other" }), result("hidden", "c:/work/other"))
+  assert.deepEqual(probes, ["c:/work/other"])
+  assert.equal(writes.length, 2)
+  assert.deepEqual(state.hidden, [unc, "c:/work/other"])
+})
+
+test("Windows restores a stored UNC identity without probing the filesystem", async () => {
+  for (const target of [share, "\\\\SERVER\\Share\\Project\\", "//server/share/project", "project"]) {
+    const { run, probes, writes, state } = simulatedWindows(["//server/share/project", "c:/work/app"])
+    assert.deepEqual(await run({ action: "restore", target }), result("restored", "//server/share/project"))
+    const again = target === "project" ? result("not-found") : result("already-visible", "//server/share/project")
+    assert.deepEqual(await run({ action: "restore", target }), again)
+    assert.deepEqual(probes, [])
+    assert.deepEqual(writes, [{ expected: ["//server/share/project", "c:/work/app"], remove: [], restore: ["//server/share/project"] }])
+    assert.deepEqual(state.hidden, ["c:/work/app"])
+  }
+  const { run, probes } = simulatedWindows([], [])
+  for (const target of ["//?/c:/work", "//server", "\\\\server\\", "//server//share"]) {
+    assert.deepEqual(await run({ action: "restore", target }), result("invalid"))
   }
   assert.deepEqual(probes, [])
-  assert.deepEqual(writes, [])
-  assert.deepEqual(statuses, ["invalid", "invalid", "not-found", "not-found"])
 })

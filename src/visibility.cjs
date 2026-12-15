@@ -8,25 +8,32 @@ function result(status, paths = []) {
   return { status, paths, count: paths.length }
 }
 
+// Windows network shares are valid stored identities, but never probed for hides.
+function unc(path) {
+  return process.platform === "win32" && /^[/\\]{2}/.test(path)
+}
+
 function absolute(path) {
   if (typeof path !== "string" || path.includes("\0")) return false
   if (path === "/") return true
   if (!isAbsolute(path)) return false
   const value = process.platform === "win32" ? path.replaceAll("\\", "/") : path
   if (process.platform === "win32") {
-    if (!/^[a-z]:\//i.test(value)) return false
+    // Drive paths or //server/share; device namespaces such as //?/ are rejected.
+    if (!/^(?:[a-z]:\/|\/\/[^/?]+\/[^/])/i.test(value)) return false
   } else if (value.startsWith("//")) return false
   return !value.slice(1).includes("//") && !value.split("/").some(part => part === "." || part === "..")
 }
 
 function resolveTarget(action, target, projects, hidden) {
-  if (absolute(target)) return result("resolved", [normalize(target)])
+  const hide = action === "hide"
+  if (absolute(target)) return hide && unc(target) ? result("invalid") : result("resolved", [normalize(target)])
   if (typeof target !== "string" || !target.trim() || /[/\\\0]/.test(target) || target === "." || target === "..") {
     return result("invalid")
   }
   const matches = new Set()
   for (const { worktree, name } of projects) {
-    if (worktree === "/" || !absolute(worktree)) continue
+    if (worktree === "/" || !absolute(worktree) || (hide && unc(worktree))) continue
     if (name === target || basename(worktree) === target) matches.add(normalize(worktree))
   }
   if (action === "restore") {
@@ -55,6 +62,7 @@ function createVisibility({ preferences, projects = [] }) {
     // Keep the original selection and snapshot across lock retries.
     return preferences.retry(() => {
       if (hide && path !== "/") {
+        if (unc(path)) return result("invalid")
         const directory = /^[a-z]:$/.test(path) ? path + "/" : path
         try {
           if (!lstatSync(directory).isDirectory()) return result("not-found")
