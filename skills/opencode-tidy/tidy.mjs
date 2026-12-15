@@ -306,13 +306,13 @@ function probe(path) {
 }
 
 // Read-only diagnostics. A folder that cannot be found on a volume that may be
-// disconnected is uncertain, never missing.
+// disconnected, or on a Windows network share, is uncertain, never missing.
 const REMOVABLE = { darwin: ["/Volumes"], win32: [] }[process.platform] ?? ["/media", "/run/media", "/mnt"]
 
 function volumeAbsent(path, mounts) {
   if (process.platform === "win32") {
-    const root = /^[a-z]:/i.test(path) ? path.slice(0, 2) + "/" : /^\/\/[^/]+\/[^/]+/.exec(path)?.[0]
-    if (!root) return false
+    if (!/^[a-z]:/i.test(path)) return false
+    const root = path.slice(0, 2) + "/"
     try { fs.statSync(root); return false } catch { return true }
   }
   const mount = mounts.find(root => path.startsWith(root + "/"))
@@ -328,6 +328,9 @@ function volumeAbsent(path, mounts) {
 }
 
 function classify(path, mounts) {
+  // Checking a network share could contact any host, and may stall while
+  // holding the preferences lock. Shares are never probed.
+  if (unc(path)) return "uncertain"
   const directory = /^[a-z]:$/.test(path) ? path + "/" : path
   let code
   try {
@@ -414,13 +417,19 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
     const list = request.targets
     if (!Array.isArray(list) || !list.length || list.length > 1000) return result("invalid")
     const chosen = []
+    // Resolve every target first: a rejected entry (such as a network share)
+    // stops the batch before any folder is probed.
     for (const target of list) {
       if (typeof target !== "string") return result("invalid")
       const selection = resolveTarget(operation, target, projects, hidden)
       if (selection.status !== "resolved") return result(selection.status, selection.paths, { target })
-      const problem = operation === "hide" && probe(selection.paths[0])
-      if (problem) return result(problem, [], { target })
       chosen.push(selection.paths[0])
+    }
+    if (operation === "hide") {
+      for (const [i, path] of chosen.entries()) {
+        const problem = probe(path)
+        if (problem) return result(problem, [], { target: list[i] })
+      }
     }
     const hide = operation === "hide", unique = [...new Set(chosen)]
     const unchanged = unique.filter(path => hidden.has(path) === hide)
@@ -447,11 +456,11 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
 
   // Everything is checked again under the preferences lock. Any difference
   // spends the token and writes nothing.
-  function confirm(token) {
+  async function confirm(token) {
     const store = pending()
     if (!store.valid(token)) return result("invalid")
     let outcome
-    return preferences.retry(() => preferences.change({ plan(previous) {
+    await preferences.retry(() => preferences.change({ plan(previous) {
       const entry = store.take(token)
       if (!entry) throw coded("TIDY_UNKNOWN")
       if (now() > entry.expires) throw coded("TIDY_EXPIRED")
@@ -472,7 +481,8 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
       outcome = result("applied", targets, { operation, ...extra })
       return ADDS.has(operation) ? { remove: targets, restore: [] }
         : { remove: [], restore: previous.filter(path => targets.includes(normalize(path))) }
-    } })).then(() => outcome)
+    } }))
+    return outcome
   }
 
   async function cancel(token) {

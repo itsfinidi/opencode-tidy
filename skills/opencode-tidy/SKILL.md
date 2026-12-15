@@ -103,6 +103,8 @@ of hidden paths (Global is not checked). It never changes or purges anything.
 - `missing`: the folder no longer exists.
 - `inaccessible`: it exists or may exist but could not be checked (permissions).
 - `uncertain`: it may be on a disconnected drive or volume. Not proof it is gone.
+  Windows network shares (`\\server\share\...`) are always uncertain: Tidy
+  never contacts them.
 
 "Remove the ones that no longer exist", "quita los que ya no existen" or
 "limpia los que faltan" means taking those entries off the hidden list. That

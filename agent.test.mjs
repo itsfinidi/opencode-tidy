@@ -10,6 +10,8 @@ import { runInNewContext } from "node:vm"
 import core from "./src/core.cjs"
 import { createPreferences } from "./src/preferences.cjs"
 import { createVisibility } from "./src/visibility.cjs"
+import previewStore from "./src/previews.cjs"
+import copyStore from "./src/backups.cjs"
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "tidy-agent-"))
@@ -126,7 +128,9 @@ test("noncanonical interior separators cannot create a second identity", async t
 })
 
 // Simulated Windows: win32 path rules, a fake filesystem and in-memory preferences.
-function simulatedWindows(stored = [], projects = [], folders) {
+// Previews and copies use real files in `directory`; only visibility.cjs runs
+// with the fake filesystem, so every probe of a project path is counted.
+function simulatedWindows(stored = [], projects = [], folders, directory) {
   const probes = [], writes = [], state = { hidden: [...stored] }
   const modules = {
     "node:path": win32,
@@ -139,6 +143,8 @@ function simulatedWindows(stored = [], projects = [], folders) {
       throw Object.assign(new Error("missing"), { code: "ENOENT" })
     } },
     "./core.cjs": core,
+    "./previews.cjs": previewStore,
+    "./backups.cjs": copyStore,
   }
   const module = { exports: {} }
   runInNewContext(readFileSync(new URL("./src/visibility.cjs", import.meta.url), "utf8"), {
@@ -147,11 +153,15 @@ function simulatedWindows(stored = [], projects = [], folders) {
   const preferences = {
     read: () => [...state.hidden],
     retry: fn => fn(),
+    exclusive: fn => fn(),
+    directory,
     change(update) {
-      writes.push(structuredClone(update))
+      const { plan, ...record } = update
+      if (plan) Object.assign(record, plan([...state.hidden]))
+      writes.push(structuredClone(record))
       const next = new Set(state.hidden)
-      for (const path of update.remove) next.add(path)
-      for (const path of update.restore) next.delete(path)
+      for (const path of record.remove) next.add(path)
+      for (const path of record.restore) next.delete(path)
       state.hidden = [...next]
     },
   }
@@ -205,15 +215,67 @@ test("Windows restores a stored UNC identity without probing the filesystem", as
   assert.deepEqual(probes, [])
 })
 
-test("Windows diagnostics treat an absent drive or unreachable share as uncertain", async () => {
-  const folders = new Set(["c:/", "c:/work/here", "//server/share"])
-  const stored = ["c:/work/here", "c:/work/gone", "e:/usb/demo", "//server/share/gone", "//other/share/demo"]
-  const { run, writes, state } = simulatedWindows(stored, [], folders)
+const uncProbes = probes => probes.filter(path => /^[/\\]{2}/.test(path))
+
+test("Windows diagnostics never probe network shares and treat them as uncertain", async () => {
+  const folders = new Set(["c:/", "c:/work/here", "//server/share", "//server/share/project"])
+  const stored = ["c:/work/here", "c:/work/gone", "e:/usb/demo", "//server/share/gone", "\\\\other\\share\\demo",
+    "//server/share/project"]
+  const { run, probes, writes, state } = simulatedWindows(stored, [], folders)
   const report = await run({ action: "diagnose" })
   assert.deepEqual([report.present, report.missing, report.uncertain, report.inaccessible],
-    [["c:/work/here"], ["c:/work/gone", "//server/share/gone"], ["e:/usb/demo", "//other/share/demo"], []])
+    [["c:/work/here"], ["c:/work/gone"], ["e:/usb/demo", "//server/share/gone", "//other/share/demo", "//server/share/project"], []])
+  assert.deepEqual(uncProbes(probes), [])
   assert.deepEqual(writes, [])
   assert.deepEqual(state.hidden, stored)
+})
+
+test("Windows restore-missing previews and applies without network shares or share probes", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "tidy-win-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const folders = new Set(["c:/", "//server/share"])
+  const stored = ["//server/share/gone", "c:/work/gone", "\\\\server\\share\\old"]
+  const { run, probes, writes, state } = simulatedWindows(stored, [], folders, directory)
+  const preview = await run({ action: "preview", operation: "restore-missing" })
+  assert.deepEqual([preview.status, preview.paths], ["preview", ["c:/work/gone"]])
+  const applied = await run({ action: "apply", token: preview.token })
+  assert.deepEqual([applied.status, applied.paths], ["applied", ["c:/work/gone"]])
+  assert.deepEqual(state.hidden, ["//server/share/gone", "\\\\server\\share\\old"])
+  assert.equal(writes.length, 1)
+  assert.deepEqual(uncProbes(probes), [])
+})
+
+test("Windows hide-list batches reject a network share before probing anything", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "tidy-win-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const catalog = [{ worktree: "\\\\server\\share\\team", name: "Team" }]
+  for (const unc of ["\\\\server\\share\\project", "//server/share/project"]) {
+    const { run, probes, writes } = simulatedWindows([], catalog, new Set(), directory)
+    assert.deepEqual(await run({ action: "preview", operation: "hide", targets: ["C:\\Work\\App", unc] }),
+      { status: "invalid", paths: [], count: 0, target: unc })
+    assert.deepEqual(await run({ action: "preview", operation: "hide", targets: ["C:\\Work\\App", "Team"] }),
+      { status: "not-found", paths: [], count: 0, target: "Team" })
+    assert.deepEqual(probes, [])
+    assert.deepEqual(writes, [])
+  }
+  assert.ok(!existsSync(join(directory, "previews.json")))
+})
+
+test("Windows imports merge network share identities without any probe", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "tidy-win-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  mkdirSync(join(directory, "backups"))
+  const name = "tidy-20261214-090000.json"
+  writeFileSync(join(directory, "backups", name), JSON.stringify({ format: "opencode-tidy-export", version: 1, kind: "export",
+    created: "2026-12-14T09:00:00.000Z", platform: "win32", paths: ["\\\\Server\\Share\\Project", "c:/work/app"] }))
+  const { run, probes, writes, state } = simulatedWindows(["c:/work/app"], [], new Set(), directory)
+  const preview = await run({ action: "preview", operation: "import", name })
+  assert.deepEqual([preview.status, preview.paths, preview.duplicates], ["preview", ["//server/share/project"], ["c:/work/app"]])
+  const applied = await run({ action: "apply", token: preview.token })
+  assert.deepEqual([applied.status, applied.paths, applied.total], ["applied", ["//server/share/project"], 2])
+  assert.deepEqual(state.hidden, ["c:/work/app", "//server/share/project"])
+  assert.equal(writes.length, 1)
+  assert.deepEqual(probes, [])
 })
 
 // Native server part. The context is a fake OpenCode 2.5.1 plugin context that
