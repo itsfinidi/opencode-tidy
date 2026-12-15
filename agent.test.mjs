@@ -838,8 +838,12 @@ test("diagnostics are read-only and keep missing, inaccessible and uncertain apa
   // chmod cannot deny access on Windows, so the locked folder stays present there.
   const reachable = !privileged && !posix ? [denied] : []
   assert.deepEqual(report.present, [present, linked, ...reachable].map(id))
-  assert.deepEqual(report.missing, [gone, file, broken].map(id))
-  assert.deepEqual(report.uncertain, [absent, empty].map(id))
+  // Mount folders are a POSIX notion; on Windows only an absent drive letter is
+  // uncertain, so the simulated volumes count as missing there.
+  const volumes = [absent, empty]
+  const missing = [gone, file, broken, ...(posix ? [] : volumes)].map(id)
+  assert.deepEqual(report.missing, missing)
+  assert.deepEqual(report.uncertain, posix ? volumes.map(id) : [])
   assert.deepEqual(report.inaccessible, privileged || !posix ? [] : [id(denied)])
   assert.equal(bytes(), before)
   assert.deepEqual(readdirSync(dir).sort(), files)
@@ -847,10 +851,10 @@ test("diagnostics are read-only and keep missing, inaccessible and uncertain apa
   // "Remove the ones that no longer exist" restores only the missing entries.
   const preview = await run({ action: "preview", operation: "restore-missing" })
   assert.deepEqual(only(preview, ["operation", "paths", "count"]),
-    { operation: "restore-missing", paths: [gone, file, broken].map(id), count: 3 })
+    { operation: "restore-missing", paths: missing, count: missing.length })
   assert.equal(bytes(), before)
   assert.equal((await run({ action: "apply", token: tokenOf(preview) })).status, "applied")
-  assert.deepEqual(preferences.read(), stored.filter(path => ![gone, file, broken].map(id).includes(path)))
+  assert.deepEqual(preferences.read(), stored.filter(path => !missing.includes(path)))
   // A missing folder that comes back makes the pending preview stale.
   preferences.change({ remove: [id(gone)], restore: [] })
   const again = tokenOf(await run({ action: "preview", operation: "restore-missing" }))
