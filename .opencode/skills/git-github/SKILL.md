@@ -5,7 +5,7 @@ description: Use when working on OpenCode Tidy branches, commits, GitHub issues,
 
 # Git and GitHub · OpenCode Tidy
 
-Users install through npm, a GitHub tag or the standalone skill ZIP. The checkout stays private (`private: true`); npm receives a separately packed, allowlisted tarball. The reviewed source, generated entrypoints, documentation, tag, npm tarball and skill ZIP must describe the same build.
+Users install through npm, a GitHub tag, the local installer (`node scripts/install.mjs` from the release source ZIP or a clone) or the standalone skill ZIP. The checkout stays private (`private: true`); npm receives a separately packed, allowlisted tarball. The reviewed source, generated entrypoints, documentation, tag, npm tarball and skill ZIP must describe the same build.
 
 | Work | Branch from `main` | Example commit |
 | --- | --- | --- |
@@ -24,8 +24,8 @@ Users install through npm, a GitHub tag or the standalone skill ZIP. The checkou
 
 ## Release example: 0.1.0 → 0.1.1
 
-- On the release branch update `package.json`, both root version fields in `package-lock.json`, `CHANGELOG.md` and the version, clone command and ZIP URL in all ten READMEs. Keep `private: true`. Prepare release notes from this version's changelog section.
-- After merge, check out the exact `origin/main` commit that passed all three CI jobs. In a clean checkout run the install and test commands above, require a clean working tree and check both clients with disposable projects. Record what was actually tested.
+- On the release branch update `package.json`, both root version fields in `package-lock.json` and `CHANGELOG.md`. In all ten READMEs update every versioned item: the `Install · v0.1.1` heading, the `github:itsfinidi/opencode-tidy#v0.1.1` pin, the terminal-only `opencode-tidy@0.1.1` entry, the source ZIP URL and `git clone --branch v0.1.1` command, and the skill ZIP name (`opencode-tidy-skill-0.1.1.zip`) in its download URL and the `unzip` and `Expand-Archive` commands. Decide whether the pinned upgrade entries to remove (`@<previous>`, `#v<previous>`) change. `release.test.mjs` checks only some of these, so read the README diff for the rest. Keep `private: true`. Prepare release notes from this version's changelog section.
+- After merge, check out the exact `origin/main` commit that passed all three CI jobs. In a clean checkout run the install and test commands above, require a clean working tree and check both clients with disposable projects. In that disposable profile, also run the native `tidy_visibility` tool once (such as `{"action":"list"}`) and the standalone helper once with the same request on stdin, never against real preferences. Record what was actually tested.
 - Verify the target SHA, remote and version with the maintainer. Pending CI or missing authorization means **stop before tagging**. Check for an existing local or remote tag; investigate any collision without moving it.
 - From the verified checkout, with release authorization and reviewed notes saved outside the checkout:
 
