@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.3.1](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.3.1) — Hide the sessions of hidden projects in Desktop
+
+- Desktop now also hides the sessions of hidden projects in Home, Home search,
+  the Inbox and the recent sessions of Search sessions and the command palette,
+  and shows them again when the project is restored. Lists on screen update
+  right away. A visible project inside a hidden folder keeps its sessions.
+- Sessions open in a tab stay listed and keep working.
+- A typed search in Search sessions or the palette can still find hidden
+  sessions: hiding is not deleting.
+- In the terminal, `/sessions` with all projects and the sessions in Ctrl+O
+  still list them.
+- This relies on an internal Desktop function. If a future OpenCode changes it,
+  Tidy silently stops hiding sessions and project hiding keeps working. A list
+  already on screen when Desktop starts may show hidden sessions until it
+  refreshes.
+- Turning the plugin off shows every session again without a reload.
+
+### Compatibility
+
+Linux, OpenCode Desktop 2.5.1, disposable profile and sample projects:
+
+- Real client: Home, Home search, Search sessions, the palette, an open tab of a
+  hidden project's session and a visible project inside a hidden folder.
+  Hiding and restoring while Home, Search sessions or the Inbox were on screen,
+  and restoring with Home search open. Turning the plugin off, on and reloading it with the Inbox
+  on screen.
+- Not exercised: other Desktop lists that use the same function (the customize
+  sidebar, recently closed tabs, project browsing, the composer).
+- Simulated only: matching by project, protected tabs, several servers,
+  reconnects and unsupported Desktop versions.
+
+Windows and macOS: automated tests only.
+
 ## [0.3.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.3.0) — Manage visibility by chatting with the agent
 
 - Ask OpenCode's agent which projects are hidden, or to hide or restore them.

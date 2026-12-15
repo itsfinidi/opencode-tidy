@@ -1,6 +1,6 @@
 {
   "name": "opencode-tidy",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "repository": "github:itsfinidi/opencode-tidy",
   "description": "OpenCode Tidy — hide projects without touching files. Conversations stay unless you choose to delete them.",
   "license": "MIT",
