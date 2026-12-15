@@ -1,4 +1,5 @@
 import test from "node:test"
+import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -20,6 +21,34 @@ function state(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
+
+test("Git install needs no preparation and the npm archive ships only prebuilt clients and public docs", t => {
+  const root = import.meta.dirname
+  const read = path => JSON.parse(readFileSync(path, "utf8"))
+  const pkg = read(join(root, "package.json"))
+  const lock = read(join(root, "package-lock.json"))
+  assert.equal(pkg.version, lock.version)
+  assert.equal(pkg.version, lock.packages[""].version)
+  assert.equal(pkg.private, true)
+  for (const hook of ["build", "prepare", "prepack", "preinstall", "install", "postinstall"]) {
+    assert.ok(!(hook in pkg.scripts), `Git installs must not trigger ${hook}`)
+  }
+  const dir = state(t)
+  execFileSync(process.execPath, [join(root, "scripts/pack.mjs")], { cwd: dir })
+  const archive = join(dir, `opencode-tidy-${pkg.version}.tgz`)
+  execFileSync("tar", ["-xzf", archive, "-C", dir])
+  const unpacked = join(dir, "package")
+  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "tui.mjs"])
+  const manifest = read(join(unpacked, "package.json"))
+  assert.equal(manifest.name, "opencode-tidy")
+  assert.equal(manifest.version, pkg.version)
+  assert.ok(!manifest.private && !manifest.scripts && !manifest.devDependencies)
+  assert.deepEqual(manifest.exports, pkg.exports)
+  for (const part of ["./gui-experimental", "./tui"]) {
+    const file = manifest.exports[part]
+    assert.deepEqual(readFileSync(join(unpacked, file)), readFileSync(join(root, file)))
+  }
+})
 
 test("regional languages, POSIX locales and a complete fallback", () => {
   assert.equal(language("pt_BR.UTF-8"), "pt-BR")
