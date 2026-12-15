@@ -152,7 +152,7 @@ unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
 Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
-Se imposti `XDG_CONFIG_HOME`, usa invece `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. OpenCode rileva la skill senza riavvio. L’agente esegue con Node.js l’helper `tidy.mjs` incluso tramite il suo strumento shell, quindi OpenCode può chiedere conferma prima di ogni comando. L’helper modifica le preferenze del computer su cui viene eseguito. Se è installato anche il plugin, questa copia sostituisce la skill del plugin e l’agente continua a usare lo strumento del plugin. Per aggiornare, elimina la cartella, poi esegui di nuovo i comandi qui sopra con lo ZIP più recente. Per rimuovere la skill, elimina la cartella.
+Questa cartella è stata verificata solo su Linux; su macOS e Windows non è stata verificata. Se imposti `XDG_CONFIG_HOME`, usa invece `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. OpenCode rileva la skill senza riavvio. L’agente esegue con Node.js l’helper `tidy.mjs` incluso tramite il suo strumento shell, quindi OpenCode può chiedere conferma prima di ogni comando. L’helper modifica le preferenze del computer su cui viene eseguito e non cambia nulla in una shell aperta tramite SSH. Se è installato anche il plugin, questa copia sostituisce la skill del plugin e l’agente continua a usare lo strumento del plugin. Per aggiornare, elimina la cartella, poi esegui di nuovo i comandi qui sopra con lo ZIP più recente. Per rimuovere la skill, elimina la cartella.
 
 ## Preferenze e ripristino
 

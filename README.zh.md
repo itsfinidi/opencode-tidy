@@ -152,7 +152,7 @@ unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
 Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
-如果设置了 `XDG_CONFIG_HOME`，请改用 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`。OpenCode 无需重启即可识别该技能。智能体会通过 shell 工具用 Node.js 运行附带的辅助程序 `tidy.mjs`，因此 OpenCode 可能会在每条命令前请求许可。辅助程序会更改其所在计算机上的偏好设置。如果同时安装了插件，此副本会替代插件自带的技能，而智能体仍使用插件的工具。更新时，先删除该文件夹，再用新的 ZIP 重新运行上面的命令。要移除技能，删除该文件夹即可。
+该文件夹仅在 Linux 上验证过，在 macOS 和 Windows 上尚未验证。如果设置了 `XDG_CONFIG_HOME`，请改用 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`。OpenCode 无需重启即可识别该技能。智能体会通过 shell 工具用 Node.js 运行附带的辅助程序 `tidy.mjs`，因此 OpenCode 可能会在每条命令前请求许可。辅助程序会更改其所在计算机上的偏好设置；在通过 SSH 打开的 shell 中，它不做任何更改。如果同时安装了插件，此副本会替代插件自带的技能，而智能体仍使用插件的工具。更新时，先删除该文件夹，再用新的 ZIP 重新运行上面的命令。要移除技能，删除该文件夹即可。
 
 ## 偏好设置和恢复
 

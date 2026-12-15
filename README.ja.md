@@ -152,7 +152,7 @@ unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
 Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
-`XDG_CONFIG_HOME` を設定している場合は、代わりに `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/` を使います。OpenCode は再起動しなくてもスキルを認識します。エージェントは同梱のヘルパー `tidy.mjs` を shell ツール経由で Node.js で実行するため、OpenCode がコマンドごとに許可を求めることがあります。ヘルパーは実行したコンピューターの設定を変更します。プラグインもインストールされている場合、このコピーがプラグインのスキルの代わりに使われ、エージェントは引き続きプラグインのツールを使います。更新するには、フォルダーを削除してから、新しい ZIP で上のコマンドをもう一度実行します。スキルを削除するには、フォルダーを削除します。
+このフォルダーは Linux でのみ確認済みで、macOS と Windows では未確認です。`XDG_CONFIG_HOME` を設定している場合は、代わりに `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/` を使います。OpenCode は再起動しなくてもスキルを認識します。エージェントは同梱のヘルパー `tidy.mjs` を shell ツール経由で Node.js で実行するため、OpenCode がコマンドごとに許可を求めることがあります。ヘルパーは実行したコンピューターの設定を変更します。SSH で開いたシェルでは何も変更しません。プラグインもインストールされている場合、このコピーがプラグインのスキルの代わりに使われ、エージェントは引き続きプラグインのツールを使います。更新するには、フォルダーを削除してから、新しい ZIP で上のコマンドをもう一度実行します。スキルを削除するには、フォルダーを削除します。
 
 ## 設定と復旧
 

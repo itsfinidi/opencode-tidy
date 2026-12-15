@@ -12,13 +12,14 @@
   changed meanwhile.
 - Check hidden folders that no longer exist. Missing, inaccessible and
   uncertain folders are reported separately and nothing is removed by itself.
-  Windows network shares are never contacted.
+  Network share paths (`\\server\share`) are never contacted.
 - Save dated copies of the hidden list in `~/.opencode-tidy/backups/` and merge
   them back later or on another computer with the same kind of system. Copies
   are never overwritten, and an import saves the previous list first.
 - The tool refuses to act unless OpenCode runs as this computer's background
   service listening only locally, or as the terminal's own server outside SSH.
-  Port forwarding and tunnels set up outside OpenCode cannot be detected.
+  The standalone helper refuses in a shell opened over SSH, and the agent is
+  told never to fall back to it after a refusal. Port forwarding and tunnels set up outside OpenCode cannot be detected.
 - What you write in chat and the paths the agent shows go to your model
   provider. Tidy itself makes no network requests, never reads conversations
   and never deletes sessions or files from chat.

@@ -152,7 +152,7 @@ unzip opencode-tidy-skill-0.3.0.zip -d ~/.config/opencode/skills/opencode-tidy
 Expand-Archive opencode-tidy-skill-0.3.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
-`XDG_CONFIG_HOME`을 설정했다면 대신 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`를 사용하세요. OpenCode는 재시작 없이 스킬을 인식합니다. 에이전트는 포함된 도우미 `tidy.mjs`를 셸 도구로 Node.js에서 실행하므로, OpenCode가 명령마다 허락을 구할 수 있습니다. 도우미는 실행되는 컴퓨터의 설정을 바꿉니다. 플러그인도 설치되어 있으면 이 사본이 플러그인의 스킬을 대신하고, 에이전트는 계속 플러그인의 도구를 사용합니다. 업데이트하려면 폴더를 삭제한 다음 새 ZIP으로 위 명령을 다시 실행하세요. 스킬을 제거하려면 폴더를 삭제하세요.
+이 폴더는 Linux에서만 확인했으며 macOS와 Windows에서는 확인하지 않았습니다. `XDG_CONFIG_HOME`을 설정했다면 대신 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`를 사용하세요. OpenCode는 재시작 없이 스킬을 인식합니다. 에이전트는 포함된 도우미 `tidy.mjs`를 셸 도구로 Node.js에서 실행하므로, OpenCode가 명령마다 허락을 구할 수 있습니다. 도우미는 실행되는 컴퓨터의 설정을 바꾸며, SSH로 연 셸에서는 아무것도 바꾸지 않습니다. 플러그인도 설치되어 있으면 이 사본이 플러그인의 스킬을 대신하고, 에이전트는 계속 플러그인의 도구를 사용합니다. 업데이트하려면 폴더를 삭제한 다음 새 ZIP으로 위 명령을 다시 실행하세요. 스킬을 제거하려면 폴더를 삭제하세요.
 
 ## 환경설정 및 복구
 
