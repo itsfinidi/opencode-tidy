@@ -2,7 +2,9 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, win32 } from "node:path"
+import { runInNewContext } from "node:vm"
+import core from "./src/core.cjs"
 import { createPreferences } from "./src/preferences.cjs"
 import { createVisibility } from "./src/visibility.cjs"
 
@@ -118,4 +120,32 @@ test("noncanonical interior separators cannot create a second identity", async t
   const { run, a, preferences } = fixture(t)
   assert.deepEqual(await run({ action: "hide", target: a.replace("alpha", "/alpha") }), result("invalid"))
   assert.deepEqual(preferences.read(), [])
+})
+
+test("Windows rejects explicit and catalog UNC hides without a probe or preference write", async () => {
+  const probes = [], writes = []
+  const modules = {
+    "node:path": win32,
+    "node:fs": { lstatSync(path) {
+      probes.push(path)
+      return { isDirectory: () => true }
+    } },
+    "./core.cjs": core,
+  }
+  const module = { exports: {} }
+  runInNewContext(readFileSync(new URL("./src/visibility.cjs", import.meta.url), "utf8"), {
+    module, process: { platform: "win32" }, require: id => modules[id],
+  })
+  const worktree = "\\\\server\\share\\project"
+  const { run } = module.exports.createVisibility({
+    preferences: { read: () => [], retry: fn => fn(), change: update => writes.push(update) },
+    projects: [{ worktree, name: "Team" }],
+  })
+  const statuses = []
+  for (const target of [worktree, "//server/share/project", "Team", "project"]) {
+    statuses.push((await run({ action: "hide", target })).status)
+  }
+  assert.deepEqual(probes, [])
+  assert.deepEqual(writes, [])
+  assert.deepEqual(statuses, ["invalid", "invalid", "not-found", "not-found"])
 })

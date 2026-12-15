@@ -14,7 +14,7 @@ function absolute(path) {
   if (!isAbsolute(path)) return false
   const value = process.platform === "win32" ? path.replaceAll("\\", "/") : path
   if (process.platform === "win32") {
-    if (!/^(?:[a-z]:\/|\/\/[^/?]+\/[^/]+)/i.test(value)) return false
+    if (!/^[a-z]:\//i.test(value)) return false
   } else if (value.startsWith("//")) return false
   return !value.slice(1).includes("//") && !value.split("/").some(part => part === "." || part === "..")
 }
