@@ -37,7 +37,8 @@ loading separately with just the `cli.json` entry.
 
 `test.mjs` covers the simulated Desktop UI. `release.test.mjs` covers
 preferences, locales, path handling, terminal integration, session cleanup and
-the installer. After committing,
+the installer. `agent.test.mjs` covers the visibility engine, agent previews,
+portable copies, diagnostics, the native tool and the standalone helper. After committing,
 run `npm test` again and check
 `git diff --exit-code -- gui-experimental.cjs tui.mjs server.mjs skills/opencode-tidy/tidy.mjs`.
 

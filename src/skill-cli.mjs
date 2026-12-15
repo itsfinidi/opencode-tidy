@@ -2,7 +2,10 @@
 // {"action":"hide","target":"/work/alpha"}, and prints one JSON result.
 // Project names never appear in arguments, so no shell ever interprets them.
 // It has no project catalog: hides need an absolute path to a local folder.
-// It changes only ~/.opencode-tidy/projects.json on this computer.
+// Previews are shared with the native tool through Tidy's private file, so a
+// preview made by one process can be applied or cancelled by the next.
+// It writes only inside ~/.opencode-tidy on this computer: the preferences,
+// pending previews and copies in backups/.
 import visibility from "./visibility.cjs"
 import storage from "./preferences.cjs"
 
@@ -21,12 +24,13 @@ async function readInput() {
 }
 
 async function main() {
-  if (process.argv.length > 2) return [invalid, 2]
+  // An interactive terminal would wait forever; requests come from a pipe.
+  if (process.argv.length > 2 || process.stdin.isTTY) return [invalid, 2]
   let request
   try { request = JSON.parse(await readInput()) } catch { return [invalid, 2] }
   if (!request || typeof request !== "object" || Array.isArray(request)) return [invalid, 2]
   const { run } = visibility.createVisibility({ preferences: storage.createPreferences(), projects: [] })
-  return [await run({ action: request.action, target: request.target }), 0]
+  return [await run(request), 0]
 }
 
 const [value, code] = await main()

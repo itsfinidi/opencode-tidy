@@ -1,7 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync,
+  unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { isAbsolute, join, win32 } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -125,13 +126,17 @@ test("noncanonical interior separators cannot create a second identity", async t
 })
 
 // Simulated Windows: win32 path rules, a fake filesystem and in-memory preferences.
-function simulatedWindows(stored = [], projects = []) {
+function simulatedWindows(stored = [], projects = [], folders) {
   const probes = [], writes = [], state = { hidden: [...stored] }
   const modules = {
     "node:path": win32,
     "node:fs": { lstatSync(path) {
       probes.push(path)
       return { isDirectory: () => true }
+    }, statSync(path) {
+      probes.push(path)
+      if (folders?.has(path)) return { isDirectory: () => true, dev: 1 }
+      throw Object.assign(new Error("missing"), { code: "ENOENT" })
     } },
     "./core.cjs": core,
   }
@@ -200,6 +205,17 @@ test("Windows restores a stored UNC identity without probing the filesystem", as
   assert.deepEqual(probes, [])
 })
 
+test("Windows diagnostics treat an absent drive or unreachable share as uncertain", async () => {
+  const folders = new Set(["c:/", "c:/work/here", "//server/share"])
+  const stored = ["c:/work/here", "c:/work/gone", "e:/usb/demo", "//server/share/gone", "//other/share/demo"]
+  const { run, writes, state } = simulatedWindows(stored, [], folders)
+  const report = await run({ action: "diagnose" })
+  assert.deepEqual([report.present, report.missing, report.uncertain, report.inaccessible],
+    [["c:/work/here"], ["c:/work/gone", "//server/share/gone"], ["e:/usb/demo", "//other/share/demo"], []])
+  assert.deepEqual(writes, [])
+  assert.deepEqual(state.hidden, stored)
+})
+
 // Native server part. The context is a fake OpenCode 2.5.1 plugin context that
 // records every domain the plugin touches; only skill and tool are expected.
 const service = ["bun", "/$bunfs/root/opencode", "serve", "--service"]
@@ -239,8 +255,20 @@ function spy(preferences) {
     return preferences ? preferences[name](...args) : []
   }
   return { calls, preferences: { read: wrap("read"), change: wrap("change"), retry: wrap("retry"),
-    initialize: wrap("initialize"), recover: wrap("recover"), watch: wrap("watch") } }
+    initialize: wrap("initialize"), recover: wrap("recover"), watch: wrap("watch"), exclusive: wrap("exclusive"),
+    directory: preferences?.directory } }
 }
+// Every batch, backup and diagnostic action is denied on an unverified host too.
+const sampleToken = "tidy_" + "A".repeat(43)
+const batchInputs = [
+  { action: "preview", operation: "restore-all" },
+  { action: "preview", operation: "import", name: "tidy-20261215-103000.json" },
+  { action: "apply", token: sampleToken },
+  { action: "cancel", token: sampleToken },
+  { action: "diagnose" },
+  { action: "export" },
+  { action: "backups" },
+]
 const call = async (tool, input) => {
   const value = await tool.execute(input, { sessionID: "ses_1", agent: "build", messageID: "msg_1", id: "call_1",
     signal: new AbortController().signal, progress: async () => {} })
@@ -258,7 +286,9 @@ test("server registers one tool and the shared skill, and disposes both on unloa
   const [tool] = added.tool, [skill] = added.skill
   assert.equal(tool.name, "tidy_visibility")
   assert.deepEqual(tool.input.required, ["action"])
-  assert.deepEqual(tool.input.properties.action.enum, ["list", "hide", "restore"])
+  assert.deepEqual(tool.input.properties.action.enum,
+    ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups"])
+  assert.deepEqual(tool.input.properties.operation.enum, ["restore-all", "restore", "hide", "restore-missing", "import"])
   assert.equal(tool.input.additionalProperties, false)
   assert.equal(skill.id, "opencode-tidy")
   assert.equal(skill.name, "opencode-tidy")
@@ -312,7 +342,7 @@ test("server denies every action without touching preferences on hosts it cannot
     const { ctx, added } = serverContext(location)
     await setupServer(ctx, { preferences, argv, env: {}, serviceConfig: sampleConfig })
     const [tool] = added.tool
-    for (const input of [{ action: "list" }, { action: "hide", target: a }, { action: "restore", target: "alpha" }]) {
+    for (const input of [{ action: "list" }, { action: "hide", target: a }, { action: "restore", target: "alpha" }, ...batchInputs]) {
       assert.deepEqual(await call(tool, input), result("unsupported-host"), JSON.stringify(argv))
     }
     assert.deepEqual(calls, [])
@@ -334,6 +364,24 @@ test("a failed tool registration leaves no skill behind", async t => {
   } })
   await assert.rejects(setupServer(broken, { preferences, ...host }), /registry closed/)
   assert.deepEqual(disposed, ["skill"])
+})
+
+test("unload disposes every registration even if one dispose fails", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, preferences } = fixture(t)
+  const { ctx, disposed } = serverContext(project(a))
+  const failing = new Proxy(ctx, { get(target, key) {
+    if (key !== "tool") return target[key]
+    return { transform: async callback => {
+      await target.tool.transform(callback)
+      return { dispose: async () => { disposed.push("tool"); throw new Error("already closed") } }
+    } }
+  } })
+  const stop = await setupServer(failing, { preferences, ...host })
+  await assert.rejects(stop(), /already closed/)
+  assert.deepEqual(disposed, ["tool", "skill"])
+  await stop()
+  assert.deepEqual(disposed, ["tool", "skill"])
 })
 
 test("server allows only a loopback background service or the terminal's own stdio server", async t => {
@@ -374,7 +422,7 @@ test("server allows only a loopback background service or the terminal's own std
     const { calls, preferences } = spy()
     const { ctx, added } = serverContext(project(a))
     await setupServer(ctx, { preferences, argv, env, serviceConfig })
-    for (const input of [{ action: "list" }, { action: "hide", target: a }, { action: "restore", target: "alpha" }]) {
+    for (const input of [{ action: "list" }, { action: "hide", target: a }, { action: "restore", target: "alpha" }, ...batchInputs]) {
       assert.deepEqual(await call(added.tool[0], input), result("unsupported-host"), name)
     }
     assert.deepEqual(calls, [], name)
@@ -443,7 +491,402 @@ test("the shared skill states the agent rules and both invocation paths", () => 
   assert.match(front, /^name: opencode-tidy$/m)
   assert.match(front, /^description: Use when /m)
   for (const needle of ["tidy_visibility", "tidy.mjs", "<<'TIDY_REQUEST'", "Global", "unsupported-host",
-    "ambiguous", "conflict", "Ctrl+O", "never", "count"]) {
+    "ambiguous", "conflict", "Ctrl+O", "never", "count", "preview", "apply", "cancel", "restore-all", "restore-missing",
+    "diagnose", "export", "backups", "import", "stale", "expired", "unknown-preview", "busy", "invalid-backup",
+    "/manage-projects", "/restore-project", "/undo-hide", "/recover-tidy"]) {
     assert.ok(body.includes(needle), needle)
   }
+  // Observed failures: the UI has no import, and "remove the missing ones" is not a hide.
+  assert.doesNotMatch(body, /manage[ -]projects[^.\n]*\b(?:import|export|backup|diagnos)/i)
+  assert.match(body, /no longer exist/i)
+})
+
+// Confirmed batches, diagnostics and portable copies. Temporary folders only;
+// a fake clock replaces the 10-minute preview lifetime.
+const posix = process.platform !== "win32"
+const privileged = posix && process.getuid?.() === 0
+const mode = path => statSync(path).mode & 0o777
+const start = new Date(2026, 11, 15, 10, 30, 0).getTime()
+function batch(t, { projects = [] } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "tidy-batch-"))
+  const locked = []
+  t.after(() => {
+    for (const path of locked) chmodSync(path, 0o700)
+    rmSync(root, { recursive: true, force: true })
+  })
+  const dir = join(root, "prefs"), preferences = createPreferences(dir)
+  const time = { now: start }
+  const media = join(root, "media")
+  const engine = createVisibility({ preferences, projects, now: () => time.now, mounts: [media] })
+  const folder = (...parts) => {
+    const path = join(root, ...parts)
+    mkdirSync(path, { recursive: true })
+    return id(path)
+  }
+  const json = join(dir, "projects.json"), pending = join(dir, "previews.json"), copies = join(dir, "backups")
+  const bytes = () => readFileSync(json, "utf8")
+  const deny = (path, value = 0) => { chmodSync(path, value); locked.push(path) }
+  return { root, dir, media, json, pending, copies, bytes, deny, preferences, time, folder, run: engine.run }
+}
+function tokenOf(value) {
+  assert.equal(value.status, "preview", JSON.stringify(value))
+  assert.match(value.token, /^tidy_[A-Za-z0-9_-]{43}$/)
+  return value.token
+}
+const only = (value, keys) => Object.fromEntries(keys.map(key => [key, value[key]]))
+
+test("restore all previews exact paths without Global, and cancel leaves preferences untouched", async t => {
+  const { run, folder, preferences, bytes, pending, dir } = batch(t)
+  const a = folder("work", "a"), b = folder("work", "b")
+  preferences.initialize(["/", a, b])
+  const before = bytes()
+  const preview = await run({ action: "preview", operation: "restore-all" })
+  const token = tokenOf(preview)
+  assert.deepEqual(only(preview, ["operation", "paths", "count"]), { operation: "restore-all", paths: [a, b], count: 2 })
+  assert.equal(preview.expires, new Date(start + 600000).toISOString())
+  assert.equal(bytes(), before)
+  // The pending file is private and never stores the token itself.
+  assert.ok(!readFileSync(pending, "utf8").includes(token))
+  if (posix) {
+    assert.equal(mode(pending), 0o600)
+    assert.equal(mode(dir), 0o700)
+  }
+  assert.deepEqual(await run({ action: "cancel", token }), { status: "cancelled", paths: [a, b], count: 2 })
+  assert.deepEqual(await run({ action: "apply", token }), result("unknown-preview"))
+  assert.deepEqual(await run({ action: "cancel", token }), result("unknown-preview"))
+  assert.equal(bytes(), before)
+  assert.deepEqual(await run({ action: "list" }), result("listed", "/", a, b))
+
+  // Global joins only when explicitly selected.
+  const global = await run({ action: "preview", operation: "restore-all", includeGlobal: true })
+  assert.deepEqual(global.paths, ["/", a, b])
+  assert.deepEqual(only(await run({ action: "apply", token: tokenOf(global) }), ["status", "operation", "paths", "count"]),
+    { status: "applied", operation: "restore-all", paths: ["/", a, b], count: 3 })
+  assert.deepEqual(preferences.read(), [])
+  assert.deepEqual(await run({ action: "preview", operation: "restore-all" }), result("nothing-to-change"))
+})
+
+test("a preview whose list changed before the yes, under the lock or not, writes nothing and stays spent", async t => {
+  const { run, folder, preferences, bytes, dir, time } = batch(t)
+  const a = folder("work", "a"), b = folder("work", "b"), c = folder("work", "c")
+  preferences.initialize([a, b])
+  const token = tokenOf(await run({ action: "preview", operation: "restore-all" }))
+  // Another client hides c meanwhile; the user then says yes.
+  preferences.change({ remove: [c], restore: [] })
+  const changed = bytes()
+  assert.deepEqual(await run({ action: "apply", token }), result("stale"))
+  assert.equal(bytes(), changed)
+  // Changing the list back does not revive the spent token.
+  preferences.change({ remove: [], restore: [c] })
+  assert.deepEqual(await run({ action: "apply", token }), result("unknown-preview"))
+  assert.deepEqual(preferences.read(), [a, b])
+
+  // The change lands after apply has started but before it takes the lock.
+  const racing = { ...preferences, change(update) {
+    preferences.change({ remove: [c], restore: [] })
+    racing.change = preferences.change
+    return preferences.change(update)
+  } }
+  const engine = createVisibility({ preferences: racing, now: () => time.now })
+  const second = tokenOf(await engine.run({ action: "preview", operation: "restore", targets: [a] }))
+  const saved = bytes()
+  assert.deepEqual(await engine.run({ action: "apply", token: second }), result("stale"))
+  assert.deepEqual(preferences.read(), [a, b, c])
+  assert.notEqual(bytes(), saved)
+  assert.deepEqual(readdirSync(dir).filter(name => name.endsWith(".lock")), [])
+})
+
+test("expired, replayed, forged and malformed tokens never write", async t => {
+  const { run, folder, preferences, bytes, time } = batch(t)
+  const a = folder("work", "a")
+  preferences.initialize([a])
+  const before = bytes()
+  const late = tokenOf(await run({ action: "preview", operation: "restore", targets: [a] }))
+  time.now += 600001
+  assert.deepEqual(await run({ action: "apply", token: late }), result("expired"))
+  assert.deepEqual(await run({ action: "apply", token: late }), result("unknown-preview"))
+  for (const token of [undefined, 7, "", "tidy_short", late + "x", "../previews.json"]) {
+    assert.deepEqual(await run({ action: "apply", token }), result("invalid"), String(token))
+    assert.deepEqual(await run({ action: "cancel", token }), result("invalid"), String(token))
+  }
+  assert.deepEqual(await run({ action: "apply", token: sampleToken }), result("unknown-preview"))
+  assert.equal(bytes(), before)
+  const token = tokenOf(await run({ action: "preview", operation: "restore", targets: [a] }))
+  time.now += 599999
+  assert.deepEqual(only(await run({ action: "apply", token }), ["status", "paths", "count"]),
+    { status: "applied", paths: [a], count: 1 })
+  assert.deepEqual(await run({ action: "apply", token }), result("unknown-preview"))
+  assert.deepEqual(preferences.read(), [])
+})
+
+test("explicit batches resolve every target first and reject malformed, traversing or symlinked paths whole", async t => {
+  const { run, folder, preferences, bytes, root, json } = batch(t, { projects: [] })
+  const a = folder("one", "alpha"), b = folder("two", "alpha"), c = folder("work", "c")
+  const link = join(root, "link")
+  symlinkSync(c, link, "dir")
+  const hide = targets => run({ action: "preview", operation: "hide", targets })
+  for (const targets of [[], "x", [a, 5], [a, ""], [a, a.replace("alpha", "./alpha")], [a, c + "/../c"], [a, "relative/x"], [a, "a\0b"]]) {
+    assert.equal((await hide(targets)).status, "invalid", JSON.stringify(targets))
+  }
+  assert.deepEqual(await hide([a, link]), { ...result("not-found"), target: link })
+  assert.deepEqual(await hide([a, join(root, "missing")]), { ...result("not-found"), target: join(root, "missing") })
+  assert.ok(!existsSync(json))
+  const preview = await hide([a, b, a + "/", "/"])
+  assert.deepEqual(only(preview, ["operation", "paths", "count"]), { operation: "hide", paths: [a, b, "/"], count: 3 })
+  assert.deepEqual(only(await run({ action: "apply", token: tokenOf(preview) }), ["status", "paths", "count"]),
+    { status: "applied", paths: [a, b, "/"], count: 3 })
+  assert.deepEqual(preferences.read(), [a, b, "/"])
+  // Names that match several hidden folders are never guessed.
+  assert.deepEqual(await run({ action: "preview", operation: "restore", targets: ["alpha"] }),
+    { ...result("ambiguous", a, b), target: "alpha" })
+  const restore = await run({ action: "preview", operation: "restore", targets: [a, c] })
+  assert.deepEqual(only(restore, ["paths", "count", "unchanged"]), { paths: [a], count: 1, unchanged: [c] })
+  // A folder removed after a hide preview makes that preview stale.
+  const d = folder("work", "d")
+  const pending = tokenOf(await hide([d]))
+  rmSync(d, { recursive: true })
+  const saved = bytes()
+  assert.deepEqual(await run({ action: "apply", token: pending }), result("stale"))
+  assert.equal(bytes(), saved)
+})
+
+test("a busy lock or damaged preferences leave the file and pending previews intact", async t => {
+  const { run, folder, preferences, bytes, json, pending, copies } = batch(t)
+  const a = folder("work", "a"), b = folder("work", "b")
+  preferences.initialize([a])
+  const token = tokenOf(await run({ action: "preview", operation: "restore-all" }))
+  writeFileSync(json + ".lock", "busy")
+  const before = bytes()
+  assert.deepEqual(await run({ action: "apply", token }), result("busy"))
+  assert.deepEqual(await run({ action: "preview", operation: "restore-all" }), result("busy"))
+  assert.deepEqual(await run({ action: "hide", target: b }), result("busy"))
+  assert.equal(bytes(), before)
+  assert.equal(readFileSync(json + ".lock", "utf8"), "busy")
+  unlinkSync(json + ".lock")
+  // The confirmed preview survives a busy lock and still applies once.
+  assert.equal((await run({ action: "apply", token })).status, "applied")
+  preferences.change({ remove: [a], restore: [] })
+  const next = tokenOf(await run({ action: "preview", operation: "restore-all" }))
+  const sample = readFileSync(pending, "utf8")
+  writeFileSync(json, "{")
+  for (const request of [{ action: "apply", token: next }, { action: "preview", operation: "restore-all" },
+    { action: "diagnose" }, { action: "export" }]) {
+    assert.deepEqual(await run(request), result("storage-error"), request.action)
+  }
+  assert.equal(bytes(), "{")
+  assert.equal(readFileSync(pending, "utf8"), sample)
+  assert.ok(!existsSync(copies))
+  // Automatic recovery is independent of previews and copies.
+  assert.deepEqual(preferences.recover(), [a])
+  assert.equal((await run({ action: "apply", token: next })).status, "applied")
+})
+
+test("diagnostics are read-only and keep missing, inaccessible and uncertain apart", async t => {
+  const { run, folder, preferences, bytes, root, media, dir, deny } = batch(t)
+  const present = folder("work", "present"), gone = join(root, "work", "gone")
+  const file = join(root, "work", "file"), broken = join(root, "work", "broken"), linked = join(root, "work", "linked")
+  writeFileSync(file, "keep")
+  symlinkSync(join(root, "work", "nowhere"), broken, "dir")
+  symlinkSync(present, linked, "dir")
+  const denied = join(folder("locked"), "inside")
+  mkdirSync(denied)
+  // Simulated removable media: one volume absent, one mount point empty.
+  const absent = join(media, "usb", "demo"), empty = join(media, "card", "demo")
+  mkdirSync(join(media, "card"), { recursive: true })
+  const stored = ["/", present, gone, file, broken, linked, absent, empty, ...(privileged ? [] : [denied])].map(id)
+  preferences.initialize(stored)
+  if (!privileged && posix) deny(join(root, "locked"))
+  const before = bytes(), files = readdirSync(dir).sort()
+  const report = await run({ action: "diagnose" })
+  assert.equal(report.status, "diagnosed")
+  assert.deepEqual(report.paths, stored.filter(path => path !== "/"))
+  assert.equal(report.count, stored.length - 1)
+  assert.deepEqual(report.present, [present, linked].map(id))
+  assert.deepEqual(report.missing, [gone, file, broken].map(id))
+  assert.deepEqual(report.uncertain, [absent, empty].map(id))
+  assert.deepEqual(report.inaccessible, privileged || !posix ? [] : [id(denied)])
+  assert.equal(bytes(), before)
+  assert.deepEqual(readdirSync(dir).sort(), files)
+
+  // "Remove the ones that no longer exist" restores only the missing entries.
+  const preview = await run({ action: "preview", operation: "restore-missing" })
+  assert.deepEqual(only(preview, ["operation", "paths", "count"]),
+    { operation: "restore-missing", paths: [gone, file, broken].map(id), count: 3 })
+  assert.equal(bytes(), before)
+  assert.equal((await run({ action: "apply", token: tokenOf(preview) })).status, "applied")
+  assert.deepEqual(preferences.read(), stored.filter(path => ![gone, file, broken].map(id).includes(path)))
+  // A missing folder that comes back makes the pending preview stale.
+  preferences.change({ remove: [id(gone)], restore: [] })
+  const again = tokenOf(await run({ action: "preview", operation: "restore-missing" }))
+  mkdirSync(gone)
+  const saved = bytes()
+  assert.deepEqual(await run({ action: "apply", token: again }), result("stale"))
+  assert.equal(bytes(), saved)
+})
+
+test("exports are dated, exclusive, private and never overwrite", async t => {
+  const { run, folder, preferences, copies, time, root } = batch(t)
+  const a = folder("work", "a")
+  preferences.initialize(["/", a])
+  assert.deepEqual(await run({ action: "export" }),
+    { status: "exported", name: "tidy-20261215-103000.json", paths: ["/", a], count: 2 })
+  const first = join(copies, "tidy-20261215-103000.json"), original = readFileSync(first, "utf8")
+  const data = JSON.parse(original)
+  assert.deepEqual(only(data, ["format", "version", "kind", "paths"]),
+    { format: "opencode-tidy-export", version: 1, kind: "export", paths: ["/", a] })
+  writeFileSync(join(copies, "tidy-20261215-103000-2.json"), "someone else's")
+  assert.equal((await run({ action: "export" })).name, "tidy-20261215-103000-3.json")
+  assert.equal(readFileSync(first, "utf8"), original)
+  assert.equal(readFileSync(join(copies, "tidy-20261215-103000-2.json"), "utf8"), "someone else's")
+  if (posix) {
+    assert.equal(mode(first), 0o600)
+    assert.equal(mode(copies), 0o700)
+  }
+  time.now += 1000
+  assert.equal((await run({ action: "export" })).name, "tidy-20261215-103001.json")
+  const listing = await run({ action: "backups" })
+  assert.equal(listing.status, "backups")
+  assert.deepEqual(listing.backups.map(entry => [entry.name, entry.kind, entry.count]), [
+    ["tidy-20261215-103000-2.json", null, null],
+    ["tidy-20261215-103000-3.json", "export", 2],
+    ["tidy-20261215-103000.json", "export", 2],
+    ["tidy-20261215-103001.json", "export", 2],
+  ])
+  assert.equal(listing.count, 4)
+  // A backup folder replaced by a symlink is never followed.
+  const elsewhere = join(root, "elsewhere")
+  mkdirSync(elsewhere)
+  rmSync(copies, { recursive: true })
+  symlinkSync(elsewhere, copies, "dir")
+  assert.deepEqual(await run({ action: "export" }), result("storage-error"))
+  assert.deepEqual(await run({ action: "preview", operation: "import", name: "tidy-20261215-103000.json" }), result("storage-error"))
+  assert.deepEqual(readdirSync(elsewhere), [])
+})
+
+test("imports accept only bare export names and reject malformed copies as a whole", async t => {
+  const { run, folder, preferences, bytes, copies, root, pending } = batch(t)
+  const a = folder("work", "a")
+  preferences.initialize([a])
+  assert.equal((await run({ action: "export" })).status, "exported")
+  const before = bytes()
+  const save = (name, value) => writeFileSync(join(copies, name), typeof value === "string" ? value : JSON.stringify(value))
+  const copy = paths => ({ format: "opencode-tidy-export", version: 1, kind: "export", created: "2026-12-14T10:00:00.000Z", paths })
+  writeFileSync(join(root, "outside.json"), JSON.stringify(copy(["/outside"])))
+  for (const name of [undefined, "", "../outside.json", join(root, "outside.json"), "tidy-20261215-103000.json/",
+    "./tidy-20261215-103000.json", "sub/tidy-20261215-103000.json", "sub\\tidy-20261215-103000.json",
+    "tidy-20261215-103000.json\0", "projects.json", "tidy-1.json", "TIDY-20261215-103000.JSON", "tidy-20261215-103000.json.bak"]) {
+    assert.deepEqual(await run({ action: "preview", operation: "import", name }), result("invalid"), String(name))
+  }
+  assert.deepEqual(await run({ action: "preview", operation: "import", name: "tidy-20260101-000000.json" }), result("not-found"))
+  symlinkSync(join(root, "outside.json"), join(copies, "tidy-20261214-000000.json"))
+  assert.deepEqual(await run({ action: "preview", operation: "import", name: "tidy-20261214-000000.json" }), result("invalid"))
+  const malformed = [
+    "{", "[]", "\uFFFE", Buffer.from([0x7b, 0xff, 0x7d]),
+    { ...copy([a]), format: "other" }, { ...copy([a]), version: 2 }, { ...copy([a]), extra: true },
+    copy([a, "relative"]), copy([a, 5]), copy([a, ""]), copy([a, a + "/../x"]), copy("x"),
+    copy(Array.from({ length: 10001 }, (_, i) => `/work/${i}`)),
+    process.platform === "win32" ? copy([a, "/work/posix"]) : copy([a, "C:\\Work\\App"]),
+  ]
+  for (const [i, value] of malformed.entries()) {
+    const name = `tidy-20261213-0000${String(i).padStart(2, "0")}.json`
+    if (Buffer.isBuffer(value)) writeFileSync(join(copies, name), value)
+    else save(name, value)
+    assert.deepEqual(await run({ action: "preview", operation: "import", name }), result("invalid-backup"), name)
+  }
+  assert.equal(bytes(), before)
+  assert.ok(!existsSync(pending))
+})
+
+test("a valid import merges with duplicates, snapshots the prior list and repeats as a no-op", async t => {
+  const { run, folder, preferences, bytes, copies, json, time } = batch(t)
+  const a = folder("work", "a"), b = join(folder("work"), "b-missing"), c = folder("work", "c")
+  preferences.initialize([a])
+  await run({ action: "export" })
+  const name = "tidy-20261214-090000.json"
+  const write = paths => writeFileSync(join(copies, name), JSON.stringify({ format: "opencode-tidy-export", version: 1,
+    kind: "export", created: "2026-12-14T09:00:00.000Z", platform: "linux", paths }, null, 2))
+  write([a, b, c, c + "/", "/"])
+  const preview = await run({ action: "preview", operation: "import", name })
+  assert.deepEqual(only(preview, ["operation", "name", "paths", "count", "duplicates", "excluded", "total"]),
+    { operation: "import", name, paths: [b, c], count: 2, duplicates: [a, c], excluded: ["/"], total: 3 })
+  // The copy changes between preview and yes: stale, no snapshot, no write.
+  const before = bytes(), names = readdirSync(copies).sort()
+  write([a, b, c, "/work/other"])
+  assert.deepEqual(await run({ action: "apply", token: tokenOf(preview) }), result("stale"))
+  assert.equal(bytes(), before)
+  assert.deepEqual(readdirSync(copies).sort(), names)
+  // Same additions, different bytes (one more duplicate): still stale.
+  write([a, b, c, c + "/", "/"])
+  const same = tokenOf(await run({ action: "preview", operation: "import", name }))
+  write([a, a, b, c, c + "/", "/"])
+  assert.deepEqual(await run({ action: "apply", token: same }), result("stale"))
+  assert.equal(bytes(), before)
+  assert.deepEqual(readdirSync(copies).sort(), names)
+
+  write([a, b, c, c + "/", "/"])
+  time.now += 60000
+  const token = tokenOf(await run({ action: "preview", operation: "import", name }))
+  const applied = await run({ action: "apply", token })
+  assert.deepEqual(only(applied, ["status", "operation", "paths", "count", "duplicates", "excluded", "total", "snapshot"]),
+    { status: "applied", operation: "import", paths: [b, c], count: 2, duplicates: [a, c], excluded: ["/"], total: 3,
+      snapshot: "tidy-snapshot-20261215-103100.json" })
+  assert.deepEqual(preferences.read(), [a, b, c])
+  assert.deepEqual(JSON.parse(readFileSync(join(copies, applied.snapshot), "utf8")).paths, [a])
+  // Repeat import adds nothing and writes nothing.
+  const after = bytes()
+  assert.deepEqual(only(await run({ action: "preview", operation: "import", name }), ["status", "paths", "count", "duplicates", "total"]),
+    { status: "nothing-to-change", paths: [], count: 0, duplicates: [a, b, c], total: 3 })
+  assert.equal(bytes(), after)
+  // Global is merged only when explicitly selected.
+  const global = await run({ action: "preview", operation: "import", name, includeGlobal: true })
+  assert.deepEqual(only(global, ["paths", "excluded", "total"]), { paths: ["/"], excluded: [], total: 4 })
+  // The snapshot itself is importable and never removes entries.
+  assert.equal((await run({ action: "preview", operation: "import", name: applied.snapshot })).status, "nothing-to-change")
+  // Automatic .bak recovery still returns to the last saved list.
+  writeFileSync(json, "[")
+  assert.deepEqual(preferences.recover(), [a, b, c])
+})
+
+test("a failed snapshot leaves preferences unwritten", { skip: !posix || privileged }, async t => {
+  const { run, folder, preferences, bytes, copies, deny } = batch(t)
+  const a = folder("work", "a"), b = folder("work", "b")
+  preferences.initialize([b])
+  await run({ action: "export" })
+  preferences.change({ remove: [], restore: [b] })
+  preferences.change({ remove: [a], restore: [] })
+  const token = tokenOf(await run({ action: "preview", operation: "import", name: "tidy-20261215-103000.json" }))
+  // Readable but not writable: the copy can be checked, the snapshot cannot be saved.
+  deny(copies, 0o500)
+  const before = bytes()
+  assert.deepEqual(await run({ action: "apply", token }), result("storage-error"))
+  assert.equal(bytes(), before)
+  chmodSync(copies, 0o700)
+  assert.deepEqual(readdirSync(copies), ["tidy-20261215-103000.json"])
+})
+
+test("native tool and helper share previews; the helper confirms a preview made by the tool", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { home, run } = helper(t)
+  const a = join(home, "work", "a"), b = join(home, "work", "b")
+  for (const dir of [a, b]) mkdirSync(dir, { recursive: true })
+  const ask = request => JSON.parse(run(JSON.stringify(request)).stdout)
+  assert.equal(ask({ action: "hide", target: a }).status, "hidden")
+  assert.equal(ask({ action: "hide", target: b }).status, "hidden")
+  const preferences = createPreferences(join(home, ".opencode-tidy"))
+  const { ctx, added } = serverContext(project(a))
+  await setupServer(ctx, { preferences, ...host })
+  const [tool] = added.tool
+  const preview = await call(tool, { action: "preview", operation: "restore", targets: ["a", b] })
+  assert.deepEqual(only(preview, ["status", "paths", "count"]), { status: "preview", paths: [id(a), id(b)], count: 2 })
+  // Unknown fields never reach the engine.
+  assert.equal(tool.input.additionalProperties, false)
+  const applied = ask({ action: "apply", token: preview.token })
+  assert.deepEqual(only(applied, ["status", "paths", "count"]), { status: "applied", paths: [id(a), id(b)], count: 2 })
+  assert.deepEqual(await call(tool, { action: "apply", token: preview.token }), result("unknown-preview"))
+  assert.equal(ask({ action: "export" }).status, "exported")
+  const listed = await call(tool, { action: "backups" })
+  assert.equal(listed.count, 1)
+  const spare = ask({ action: "preview", operation: "hide", targets: [a] })
+  assert.deepEqual(await call(tool, { action: "cancel", token: spare.token }), { status: "cancelled", paths: [id(a)], count: 1 })
+  assert.deepEqual(ask({ action: "list" }), result("listed"))
 })
