@@ -107,7 +107,11 @@ const same = (a, b) => {
 // A plugins entry that loads some copy of OpenCode Tidy, or null.
 function tidyEntry(entry, configDir) {
   if (typeof entry !== "string") return null
-  if (/^opencode-tidy(?:@.*)?$/.test(entry)) return { entry }
+  // A named Git dependency can point to a fork. Match the repository itself,
+  // not just the name before "@", and leave subdirectory packages alone.
+  if (/^opencode-tidy(?:@[^:/\\#@]+)?$/.test(entry)) return { entry }
+  const git = entry.replace(/^opencode-tidy@/, "")
+  if (/^(?:github:|(?:git\+)?https:\/\/github\.com\/|git\+ssh:\/\/git@github\.com\/)itsfinidi\/opencode-tidy(?:\.git)?(?:#(?!.*::path:).+)?$/i.test(git)) return { entry }
   let path
   try {
     if (entry.startsWith("file:")) path = fileURLToPath(entry)
@@ -149,14 +153,17 @@ function edit(text, configDir, pluginDir) {
   }
   const array = found[0].value
   if (array.kind !== "array") fail('"plugins" is not a list')
-  const strings = array.items.filter(item => typeof item.value === "string")
-  if (strings.some(item => { const t = tidyEntry(item.value, configDir); return t?.path && same(t.path, pluginDir) })) {
-    return { action: "none", text }
+  const copies = []
+  for (const item of array.items) {
+    const spec = item.kind === "object" ? item.entries.find(e => e.key === "package")?.value : item
+    const copy = tidyEntry(spec?.value, configDir)
+    if (copy) copies.push({ ...copy, start: spec.start, end: spec.end })
   }
-  const copies = strings.filter(item => tidyEntry(item.value, configDir))
-  if (copies.length > 1) fail(`several OpenCode Tidy copies are listed: ${copies.map(c => c.value).join(", ")}`)
+  if (copies.length > 1) fail("several OpenCode Tidy copies are listed")
   if (copies.length === 1) {
-    return { action: "replace", previous: copies[0].value, text: splice(text, copies[0].start, copies[0].end, literal) }
+    const { entry, path, start, end } = copies[0]
+    if (path && same(path, pluginDir)) return { action: "none", text }
+    return { action: "replace", previous: entry, text: splice(text, start, end, literal) }
   }
   // Insert right after "[" so comments inside an empty list survive.
   if (!array.items.length) return { action: "update", text: splice(text, array.start + 1, array.start + 1, literal) }

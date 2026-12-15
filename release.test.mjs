@@ -568,6 +568,31 @@ test("installer adds one entry per selected client, keeps comments and is idempo
   assert.equal(readdirSync(config).filter(name => name.includes("tidy-backup")).length, 2)
 })
 
+test("switching to a local copy replaces only official Git and npm entries, retaining options", t => {
+  const {config, plugin} = installFixture(t)
+  const file = join(config, "opencode.jsonc")
+  const others = ["github:someone/opencode-tidy", "github:itsfinidi/opencode-tidy-extra",
+    "opencode-tidy@git+https://github.com/someone/fork.git", "unrelated"]
+  for (const spec of ["github:itsfinidi/opencode-tidy#v0.2.1", "github:itsfinidi/opencode-tidy",
+    "git+https://github.com/itsfinidi/opencode-tidy.git#main", "opencode-tidy@0.2.1", "opencode-tidy"]) {
+    const plugins = [...others, spec]
+    writeFileSync(file, JSON.stringify({plugins}))
+    const plan = planInstall(config, plugin, ["desktop"])
+    assert.deepEqual(plan.errors, [])
+    assert.deepEqual(JSON.parse(plan.changes[0].after).plugins, [...others, plugin])
+  }
+  const text = '{"plugins":[{/* keep */"package":"opencode-tidy@latest","options":{"compact":true}}]}'
+  writeFileSync(file, text)
+  const plan = planInstall(config, plugin, ["desktop"])
+  assert.equal(plan.changes[0].after, text.replace("opencode-tidy@latest", plugin))
+  applyInstall(plan)
+  assert.equal(planInstall(config, plugin, ["desktop"]).changes[0].action, "none")
+  for (const existing of [plugin, "opencode-tidy"]) {
+    writeFileSync(file, JSON.stringify({plugins: [existing, "github:itsfinidi/opencode-tidy"]}))
+    assert.match(planInstall(config, plugin, ["desktop"]).errors[0], /several/)
+  }
+})
+
 test("installer creates a missing config, replaces one older copy and refuses ambiguous edits", t => {
   const {root, config, plugin} = installFixture(t)
   const old = join(root, "opencode-tidy-0.1.0")
