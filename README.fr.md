@@ -26,9 +26,9 @@
 
 Projet terminé, historique à garder ? Cette extension non officielle d’OpenCode filtre l’accueil, le sélecteur de projet des nouvelles sessions, Paramètres → Projets et le terminal local. Les sessions restent consultables. Masquer un projet **ne limite pas l’accès**. Supprimer les sessions d’un projet est une étape distincte, facultative et désactivée par défaut.
 
-![Gestionnaire avec un dossier fictif sélectionné](docs/screenshots/en.png)
+![Gestionnaire : sandbox sélectionné, case de suppression définitive des sessions décochée](docs/screenshots/en.png)
 
-*Gestionnaire avec un dossier fictif sélectionné*
+*Avec ces réglages, retirer `sandbox` de la liste conserve ses fichiers et ses conversations.*
 
 ## Installation · v0.2.0
 

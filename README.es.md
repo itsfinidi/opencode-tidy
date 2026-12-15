@@ -26,9 +26,9 @@
 
 ¿Terminaste un proyecto pero quieres conservar su historial? Este plugin no oficial de OpenCode filtra Inicio, el selector de proyectos de las sesiones nuevas, Ajustes → Proyectos y la terminal local. Puedes seguir buscando las sesiones. Ocultar un proyecto **no restringe el acceso**. Eliminar las sesiones de un proyecto es un paso aparte, opcional y desactivado por defecto.
 
-![Gestor con una carpeta de ejemplo seleccionada](docs/screenshots/es.png)
+![Gestor con sandbox seleccionado y la casilla de eliminación permanente de sesiones desmarcada](docs/screenshots/es.png)
 
-*Gestor con una carpeta de ejemplo seleccionada*
+*Con esta selección, quitar `sandbox` de la lista conserva sus archivos y conversaciones.*
 
 ## Instalación · v0.2.0
 

@@ -15,7 +15,8 @@ Edit `src/`. Commit the two generated entrypoints alongside source changes.
 The build is deterministic and bundles only local modules.
 
 `test.mjs` covers the simulated Desktop UI. `release.test.mjs` covers
-preferences, locales, path handling and terminal integration. After committing,
+preferences, locales, path handling, terminal integration, session cleanup and
+the installer. After committing,
 run `npm test` again and check `git diff --exit-code -- gui-experimental.cjs tui.mjs`.
 
 ## Manual checks
@@ -28,6 +29,21 @@ Use a separate profile with disposable projects for manual checks:
    then repeat and select the original folder. Check the other project throughout.
 4. Repeat with duplicate names, different languages, and a disconnected server.
 5. In a local TUI, check Ctrl+O before and after each command and reopen Desktop.
+6. Hide a project with the default settings. Use **Undo last hide** in Desktop
+   or `/undo-hide` in the terminal. Check that the project returns with its sessions.
+7. Select one disposable local project. Check that session deletion is off by
+   default. Opt in and verify the folder and total, including archived sessions
+   and subsessions. Cancel and check that nothing changed. Repeat and confirm:
+   only those sessions should disappear. Undo restores visibility, **not deleted
+   sessions**. Verify that files and other projects are intact. With a session
+   open or running, check that deletion is refused.
+8. After saving a valid list, put invalid JSON in the test profile's
+   `.opencode-tidy/projects.json`. Restore from **Manage projects** or
+   `/recover-tidy`. Check the restored list and the saved `projects.json.damaged.<id>`.
+9. Run `node scripts/install.mjs` in the test profile with comments and another
+   plugin in the config. Check the preview, cancel and verify no changes. Repeat
+   and confirm for both clients. Verify backups, preserved entries and comments,
+   then run again and check that no files change.
 
 Report the OS, client version, locale, surface, expected and actual behavior.
 Use fictional paths and redact screenshots. Never attach a database, preferences,

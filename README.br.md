@@ -26,9 +26,9 @@
 
 Terminou um projeto, mas quer guardar o histórico? Este plugin não oficial do OpenCode filtra a tela inicial, o seletor de projetos de novas sessões, Configurações → Projetos e o terminal local. Você ainda pode pesquisar sessões. Ocultar **não restringe o acesso**. Excluir as sessões de um projeto é uma etapa separada, opcional e desativada por padrão.
 
-![Gerenciador com uma pasta de exemplo selecionada](docs/screenshots/en.png)
+![Gerenciador com sandbox selecionado e a opção de excluir permanentemente as sessões desmarcada](docs/screenshots/en.png)
 
-*Gerenciador com uma pasta de exemplo selecionada*
+*Com essa seleção, remover `sandbox` da lista mantém os arquivos e as conversas.*
 
 ## Instalação · v0.2.0
 
