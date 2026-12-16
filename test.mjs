@@ -35,14 +35,17 @@ function windowFor(value = [], locale = "es-ES", bridge, customize) {
       if (registry === gui.TitlebarItem) app.buttons.push(item.label)
       if (registry === gui.Command) app.bindings.push(item.id)
       if (registry === gui.SettingsPage) app.page = item
+      if (registry === gui.Slot) app.slots.push(item)
     },
+    slots: [], toasts: [],
+    toast: { show: options => app.toasts.push(options) },
     servers: {
       list: () => ["sidecar", "remote"],
       get: id => ({ name: id, client: { project: { list: async () =>
         (id === "sidecar" ? ["C:\\a\\demo", "C:\\b\\demo"] : ["C:\\a\\demo"])
           .map(canonical => ({ canonical, time: { active: 1700000000000 } })) } } })
     },
-    ui: { SettingsLayout: ({ children }) => children }
+    ui: { SettingsLayout: ({ children }) => children, MenuItem: props => props }
   }
   customize?.(app)
   app.stop = exports.default?.setup(app)
@@ -929,9 +932,81 @@ test("every dictionary has the new Manage projects strings", async () => {
   const { messages, format } = createRequire(import.meta.url)("./src/i18n.cjs")
   assert.equal(Object.keys(messages).length, 10)
   for (const [name, copy] of Object.entries(messages)) {
-    for (const key of ["filter", "filterAll", "filterUnused", "filterUnusedOne", "filterMissing", "selectAll"])
+    for (const key of ["filter", "filterAll", "filterUnused", "filterUnusedOne", "filterMissing", "selectAll", "menuHide", "menuShow", "menuHidden", "undoShort"])
       assert.ok(copy[key]?.length, `${name}.${key}`)
     assert.ok(copy.filterUnused.includes("{count}") && copy.selectAll.includes("{count}"), name)
     assert.ok(!format(copy.selectAll, { count: 7 }).includes("{"), name)
   }
+})
+
+function menuHarness() {
+  const paths = new Set()
+  const calls = []
+  const bridge = {
+    on() { return () => {} },
+    async initialize() { return { paths: [...paths], error: "" } },
+    async change({ remove, restore }) {
+      calls.push({ remove, restore })
+      for (const p of remove) paths.add(p)
+      for (const p of restore) paths.delete(p)
+      return { paths: [...paths], error: "" }
+    },
+  }
+  const made = windowFor([], "en", bridge)
+  const slot = made.app.slots.find(s => s.at === "session.location.menu")
+  const session = (project = { id: "p1", canonical: "/work/alpha" }, id = "sidecar") => ({ server: { id }, project })
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  return { ...made, paths, calls, slot, session, tick }
+}
+
+test("the project menu hides and shows the session's project on its own server", async () => {
+  const { app, state, slot, session, tick, calls } = menuHarness()
+  assert.ok(slot)
+  const hide = slot.render({ session: session(), screen: {}, shown: true })
+  assert.equal(hide.label, "Hide this project")
+  await hide.onSelect()
+  await tick()
+  assert.equal(calls[0].remove.length, 1)
+  assert.equal(calls[0].restore.length, 0)
+  assert.ok(state.value.some(v => v.includes("sidecar") && v.includes("/work/alpha")))
+  assert.equal(app.toasts.at(-1).title, "Hidden from the list")
+  assert.equal(app.toasts.at(-1).variant, "success")
+  assert.equal(app.toasts.at(-1).actions[0].label, "Undo")
+  const show = slot.render({ session: session(), screen: {}, shown: true })
+  assert.equal(show.label, "Show this project again")
+  assert.equal(slot.render({ session: session(undefined, "remote") }).label, "Hide this project")
+  await show.onSelect()
+  await tick()
+  assert.equal(state.value.length, 0)
+  assert.equal(app.toasts.at(-1).title, "Project restored")
+  app.stop()
+})
+
+test("the menu offers nothing for Global or a session outside a listed project", async () => {
+  const { app, slot, session } = menuHarness()
+  assert.equal(slot.render({ session: session(null) }), null)
+  assert.equal(slot.render({ session: session({ id: "global", canonical: "/" }) }), null)
+  assert.equal(slot.render({ session: session({ id: "p2" }) }), null)
+  app.stop()
+})
+
+test("the menu's Undo restores the hide and does nothing once the project was restored elsewhere", async () => {
+  const { app, slot, session, tick, state, calls } = menuHarness()
+  await slot.render({ session: session() }).onSelect()
+  await tick()
+  await app.toasts.at(-1).actions[0].run()
+  await tick()
+  assert.equal(state.value.length, 0)
+  // Hide again, restore through the menu, then the old toast's Undo must be inert.
+  await slot.render({ session: session() }).onSelect()
+  await tick()
+  const stale = app.toasts.at(-1).actions[0]
+  await slot.render({ session: session() }).onSelect()
+  await tick()
+  const before = calls.length
+  await stale.run()
+  await tick()
+  assert.equal(calls.length, before)
+  assert.equal(state.value.length, 0)
+  app.stop()
 })

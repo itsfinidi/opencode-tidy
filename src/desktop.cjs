@@ -1,5 +1,5 @@
 "use strict"
-const { Plugin, SettingsPage, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
+const { Plugin, SettingsPage, Slot, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 const { key, localPaths, createUndo, normalize, unused } = require("./core.cjs")
 const { messages, language, format } = require("./i18n.cjs")
@@ -897,6 +897,47 @@ exports.default = Plugin.define({
     filter.sessions = sessions
     const stopSync = syncPreferences(ctx, filter)
     const stopWatching = watchAdd(ctx, filter)
+    ctx.add(Slot, {
+      at: "session.location.menu",
+      render(input) {
+        const project = input?.session?.project
+        if (!project || project.id === "global" || !project.canonical) return null
+        const target = key(input.session.server.id, project.canonical)
+        const text = copy(ctx)
+        if (hidden(ctx).has(target)) {
+          return ctx.ui.MenuItem({
+            label: text.menuShow,
+            async onSelect() {
+              const saved = await filter.save([], [target])
+              if (saved) {
+                filter.undo.invalidate()
+                ctx.toast?.show({ title: text.restored, variant: "success" })
+              }
+            }
+          })
+        }
+        return ctx.ui.MenuItem({
+          label: text.menuHide,
+          async onSelect() {
+            const before = [...hidden(ctx)]
+            const saved = await filter.save([target], [])
+            if (!saved) return
+            filter.undo.record(before, [...hidden(ctx)], [target])
+            ctx.toast?.show({
+              title: text.menuHidden,
+              variant: "success",
+              actions: [{
+                label: text.undoShort,
+                async run() {
+                  if (!filter.undo.keys().includes(target)) return
+                  if (await filter.save([], [target])) filter.undo.invalidate()
+                }
+              }]
+            })
+          }
+        })
+      }
+    })
     ctx.add(SettingsPage, {
       id: "opencode-tidy",
       get title() { return copy(ctx).title },
