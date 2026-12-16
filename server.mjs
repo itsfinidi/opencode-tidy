@@ -911,7 +911,7 @@ const input = {
       maxItems: 1000,
       description: "For preview restore or hide: the exact paths or names the person selected.",
     },
-    under: { type: "string", description: "For preview hide instead of targets: an absolute folder; selects its projects from the local copy." },
+    under: { type: "string", description: "For preview hide instead of targets: an absolute folder path (~ is not expanded); selects its projects from the local copy." },
     unusedMonths: { type: "integer", minimum: 1, maximum: 120, description: "For preview hide instead of targets: projects not used for this many months, from a copy saved in the last day." },
     name: { type: "string", description: "For preview import: a bare copy name from backups, such as tidy-20261215-103000.json." },
     includeGlobal: { type: "boolean", description: "Only when the person explicitly selected Global (/)." },

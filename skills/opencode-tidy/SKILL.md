@@ -66,15 +66,16 @@ Batches and imports, always in two steps (preview, then apply):
 - `{"action":"preview","operation":"restore","targets":[...]}` or
   `"operation":"hide"`: an explicit list of paths or exact names.
 - `{"action":"preview","operation":"hide","under":"/tmp"}`: hide every visible
-  project inside an absolute folder, from the local copy. Matching is by whole
-  path components: `/tmp` never matches `/tmpfiles`. Use it for requests like
-  "hide everything under /tmp".
+  project inside an absolute folder, from the local copy. `~` is not expanded:
+  give the full path. Matching is by whole path components: `/tmp` never
+  matches `/tmpfiles`. Use it for requests like "hide everything under /tmp".
 - `{"action":"preview","operation":"hide","unusedMonths":3}`: hide every visible
   project not used for that many calendar months (an integer from 1 to 120).
   Use it for requests like "hide the projects I haven't used in 3 months".
-  Give exactly one of `targets`, `under` or `unusedMonths`. Both selectors
-  skip Global, projects already hidden (`skipped.hidden`) and folders that do
-  not exist now (`skipped.missing`); name the skipped ones when you show the
+  Give exactly one of `targets`, `under` or `unusedMonths`. Neither selector
+  ever includes Global (it is not in the copy, nor in `skipped`). Both skip
+  projects already hidden (`skipped.hidden`) and folders that do not exist now
+  or cannot be read (`skipped.missing`); name the skipped ones when you show the
   preview, which also reports `saved`, the date of the copy it used.
 - `{"action":"preview","operation":"restore-missing"}`: only the hidden
   entries whose folders `diagnose` reports `missing`.
