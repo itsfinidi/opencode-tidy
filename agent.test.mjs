@@ -1175,6 +1175,28 @@ test("bulk selectors reject bad input and keep explicit hides unchanged", async 
   assert.equal((await bare.run({ action: "preview", operation: "hide", targets: [bare.at("w/zz")] })).status, "not-found")
 })
 
+test("restore prefers hidden name matches over visible ones in the copy", async t => {
+  const { at, run, preferences } = copyFixture(t, [{ path: "one/alpha" }, { path: "two/alpha" }], DAYS)
+  preferences.change({ expected: [], remove: [id(at("one/alpha"))], restore: [] })
+  assert.deepEqual(await run({ action: "restore", target: "alpha" }), result("restored", id(at("one/alpha"))))
+  preferences.change({ expected: [], remove: [id(at("one/alpha"))], restore: [] })
+  const batch = await run({ action: "preview", operation: "restore", targets: ["alpha"] })
+  assert.deepEqual([batch.status, batch.paths], ["preview", ids(at, "one/alpha")])
+  // Two hidden matches are still never guessed; with none hidden, nothing changes.
+  preferences.change({ expected: [id(at("one/alpha"))], remove: [id(at("two/alpha"))], restore: [] })
+  assert.equal((await run({ action: "restore", target: "alpha" })).status, "ambiguous")
+  preferences.change({ expected: preferences.read(), remove: [], restore: preferences.read() })
+  assert.equal((await run({ action: "restore", target: "alpha" })).status, "ambiguous")
+})
+
+test("null bulk selectors count as absent", async t => {
+  const { at, run } = copyFixture(t, [{ path: "w/a" }], DAYS)
+  assert.equal((await run({ action: "preview", operation: "hide", under: at("w"), unusedMonths: null })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", under: null, unusedMonths: 1 })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", under: null, targets: [at("w/a")] })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", under: null, unusedMonths: null })).status, "invalid")
+})
+
 test("names resolve through the copy and stay ambiguous on collisions", async t => {
   const { at, run } = copyFixture(t, [{ path: "one/app", name: "Shared" }, { path: "two/app", name: "Solo" },
     { path: "three/x", name: "Solo2" }, { path: "four/y", name: "Shared" }], DAYS)

@@ -265,6 +265,8 @@ function result(status, paths = [], extra) {
   return { status, paths, count: paths.length, ...extra }
 }
 const coded = code => Object.assign(new Error(code), { code })
+// An optional request field sent as null counts as absent.
+const given = value => value !== undefined && value !== null
 
 // Windows network shares are valid stored identities, but never probed for hides.
 function unc(path) {
@@ -294,7 +296,7 @@ function resolveTarget(action, target, projects, hidden) {
   if (typeof target !== "string" || !target.trim() || /[/\\\0]/.test(target) || target === "." || target === "..") {
     return result("invalid")
   }
-  const matches = new Set()
+  let matches = new Set()
   for (const { worktree, name } of projects) {
     if (worktree === "/" || !absolute(worktree) || (hide && unc(worktree))) continue
     if (name === target || basename(worktree) === target) matches.add(normalize(worktree))
@@ -303,6 +305,9 @@ function resolveTarget(action, target, projects, hidden) {
     for (const path of hidden) {
       if (path !== "/" && basename(path) === target) matches.add(path)
     }
+    // A restore means a hidden project: visible namesakes never make it ambiguous.
+    const hiddenMatches = [...matches].filter(path => hidden.has(path))
+    if (hiddenMatches.length) matches = new Set(hiddenMatches)
   }
   if (!matches.size) return result("not-found")
   return result(matches.size === 1 ? "resolved" : "ambiguous", [...matches])
@@ -462,7 +467,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
   // reported, not targeted. Apply re-probes and checks the list again.
   function selectFromCopy(request, hidden) {
     const { under, unusedMonths } = request
-    const byFolder = under !== undefined
+    const byFolder = given(under)
     let prefix
     if (byFolder) {
       if (!absolute(under)) return result("invalid")
@@ -499,9 +504,9 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     if (operation === "restore-all") return { targets: [...hidden].filter(path => path !== "/" || includeGlobal) }
     if (operation === "restore-missing") return { targets: diagnose(previous).missing }
     if (operation === "import") return importPlan(request.name, hidden, includeGlobal)
-    const bulk = operation === "hide" && (request.under !== undefined || request.unusedMonths !== undefined)
+    const bulk = operation === "hide" && (given(request.under) || given(request.unusedMonths))
     if (bulk) {
-      if ([request.targets, request.under, request.unusedMonths].filter(value => value !== undefined).length !== 1) {
+      if ([request.targets, request.under, request.unusedMonths].filter(given).length !== 1) {
         return result("invalid")
       }
       return selectFromCopy(request, hidden)
