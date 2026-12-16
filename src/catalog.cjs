@@ -9,6 +9,8 @@ const core = require("./core.cjs")
 const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
   (isAbsolute(path) || /^[a-z]:(?:\/|$)/.test(path) || path.startsWith("//"))
 
+const SKEW = 5 * 60 * 1000 // clock differences tolerated when judging a copy's date
+
 // Local copy of the project list, so bulk cleanup can still work when the
 // server cannot be reached. One private file in Tidy's directory.
 function createCatalog(directory, now = Date.now) {
@@ -31,7 +33,8 @@ function createCatalog(directory, now = Date.now) {
   }
   function write(entries, saved = now()) {
     const current = load()
-    if (current && current.saved > saved) return false
+    // A copy dated in the future is untrusted and never blocks a refresh.
+    if (current && current.saved > saved && current.saved <= now() + SKEW) return false
     const byPath = new Map()
     for (const entry of entries) {
       if (!entry || typeof entry.path !== "string") continue

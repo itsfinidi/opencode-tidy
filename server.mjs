@@ -356,6 +356,7 @@ const STATUS = { TIDY_CONFLICT: "conflict", TIDY_STALE: "stale", TIDY_EXPIRED: "
 const DAY = 24 * 60 * 60 * 1000
 const COPY_NAMES = 30 * DAY // oldest copy that may resolve names or select by folder
 const COPY_USE = DAY // oldest copy that may select by last use
+const SKEW = 5 * 60 * 1000
 const iso = ms => new Date(ms).toISOString()
 
 function createVisibility({ preferences, projects: known = [], catalog, now = Date.now, mounts = REMOVABLE }) {
@@ -377,7 +378,8 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     }
     return { saved: value.saved, projects: [...seen.values()] }
   }
-  const fresh = (saved, limit) => now() - saved <= limit
+  // A copy dated more than 5 minutes ahead of this clock is never fresh.
+  const fresh = (saved, limit) => saved - now() <= SKEW && now() - saved <= limit
 
   // Names resolve through the host's projects plus a copy of the last 30 days.
   function catalogProjects() {
@@ -816,6 +818,8 @@ return module.exports
 const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
   (isAbsolute(path) || /^[a-z]:(?:\/|$)/.test(path) || path.startsWith("//"))
 
+const SKEW = 5 * 60 * 1000 // clock differences tolerated when judging a copy's date
+
 // Local copy of the project list, so bulk cleanup can still work when the
 // server cannot be reached. One private file in Tidy's directory.
 function createCatalog(directory, now = Date.now) {
@@ -838,7 +842,8 @@ function createCatalog(directory, now = Date.now) {
   }
   function write(entries, saved = now()) {
     const current = load()
-    if (current && current.saved > saved) return false
+    // A copy dated in the future is untrusted and never blocks a refresh.
+    if (current && current.saved > saved && current.saved <= now() + SKEW) return false
     const byPath = new Map()
     for (const entry of entries) {
       if (!entry || typeof entry.path !== "string") continue

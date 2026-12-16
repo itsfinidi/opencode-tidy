@@ -110,6 +110,7 @@ const STATUS = { TIDY_CONFLICT: "conflict", TIDY_STALE: "stale", TIDY_EXPIRED: "
 const DAY = 24 * 60 * 60 * 1000
 const COPY_NAMES = 30 * DAY // oldest copy that may resolve names or select by folder
 const COPY_USE = DAY // oldest copy that may select by last use
+const SKEW = 5 * 60 * 1000
 const iso = ms => new Date(ms).toISOString()
 
 function createVisibility({ preferences, projects: known = [], catalog, now = Date.now, mounts = REMOVABLE }) {
@@ -131,7 +132,8 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     }
     return { saved: value.saved, projects: [...seen.values()] }
   }
-  const fresh = (saved, limit) => now() - saved <= limit
+  // A copy dated more than 5 minutes ahead of this clock is never fresh.
+  const fresh = (saved, limit) => saved - now() <= SKEW && now() - saved <= limit
 
   // Names resolve through the host's projects plus a copy of the last 30 days.
   function catalogProjects() {

@@ -1251,3 +1251,35 @@ test("server tool and helper accept projects, under and unusedMonths", async t =
   assert.deepEqual(ask({ action: "projects" }).paths, [id(folder)])
   assert.deepEqual(ask({ action: "preview", operation: "hide", under: join(home, "work") }).paths, [id(folder)])
 })
+
+test("a copy dated in the future is never fresh, even within the usual limits", async t => {
+  const MIN = 60 * 1000
+  const { at, run, time } = copyFixture(t, [{ path: "w/a", name: "Ahead", lastUsed: 1 }], -10 * MIN)
+  const saved = new Date(time.now + 10 * MIN).toISOString()
+  for (const request of [{ action: "preview", operation: "hide", unusedMonths: 1 },
+    { action: "preview", operation: "hide", under: "/" }]) {
+    const out = await run(request)
+    assert.deepEqual([out.status, out.saved], ["stale-catalog", saved])
+  }
+  assert.deepEqual(await run({ action: "projects" }), { ...result("stale-catalog"), saved })
+  assert.deepEqual(await run({ action: "hide", target: "Ahead" }), result("not-found"))
+  // Boundary: up to 5 minutes ahead is tolerated, one millisecond more is not.
+  time.now += 5 * MIN
+  assert.equal((await run({ action: "preview", operation: "hide", unusedMonths: 1 })).status, "preview")
+  assert.equal((await run({ action: "hide", target: "Ahead" })).status, "hidden")
+  time.now -= 1
+  assert.equal((await run({ action: "preview", operation: "hide", unusedMonths: 1 })).status, "stale-catalog")
+  void at
+})
+
+test("catalog write replaces a copy dated in the future but not a newer past one", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-catalog-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const now = 1_000_000_000_000
+  const catalog = catalogStore.createCatalog(dir, () => now)
+  assert.equal(catalog.write([{ path: "/w/future" }], now + 60 * 60 * 1000), true)
+  assert.equal(catalog.write([{ path: "/w/real" }], now), true)
+  assert.deepEqual(catalog.read().projects.map(item => item.path), ["/w/real"])
+  assert.equal(catalog.write([{ path: "/w/older" }], now - 1000), false)
+  assert.deepEqual(catalog.read().projects.map(item => item.path), ["/w/real"])
+})
