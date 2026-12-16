@@ -2,7 +2,7 @@
 
 const fs = require("node:fs")
 const { basename, dirname, isAbsolute } = require("node:path")
-const { normalize } = require("./core.cjs")
+const { normalize, unused } = require("./core.cjs")
 const previews = require("./previews.cjs")
 const backups = require("./backups.cjs")
 
@@ -107,8 +107,38 @@ const OPERATIONS = ["restore-all", "restore", "hide", "restore-missing", "import
 const ADDS = new Set(["hide", "import"])
 const STATUS = { TIDY_CONFLICT: "conflict", TIDY_STALE: "stale", TIDY_EXPIRED: "expired", TIDY_UNKNOWN: "unknown-preview" }
 
-function createVisibility({ preferences, projects = [], now = Date.now, mounts = REMOVABLE }) {
+const DAY = 24 * 60 * 60 * 1000
+const COPY_NAMES = 30 * DAY // oldest copy that may resolve names or select by folder
+const COPY_USE = DAY // oldest copy that may select by last use
+const iso = ms => new Date(ms).toISOString()
+
+function createVisibility({ preferences, projects: known = [], catalog, now = Date.now, mounts = REMOVABLE }) {
   const roots = mounts.map(root => root.replace(/\/+$/, "")).filter(Boolean)
+
+  // The local copy of the project list, with every path as an identity. Never
+  // throws: no copy, a damaged one or a failing reader all mean "no copy".
+  function copy() {
+    let value
+    try { value = catalog?.read() } catch { return }
+    if (!value || !Number.isFinite(value.saved) || !Array.isArray(value.projects)) return
+    const seen = new Map()
+    for (const item of value.projects) {
+      if (!item || typeof item.path !== "string" || !stored(item.path)) continue
+      const path = normalize(item.path)
+      if (path === "/" || seen.has(path)) continue
+      seen.set(path, { path, name: typeof item.name === "string" ? item.name : undefined,
+        lastUsed: Number.isFinite(item.lastUsed) && item.lastUsed > 0 ? item.lastUsed : 0 })
+    }
+    return { saved: value.saved, projects: [...seen.values()] }
+  }
+  const fresh = (saved, limit) => now() - saved <= limit
+
+  // Names resolve through the host's projects plus a copy of the last 30 days.
+  function catalogProjects() {
+    const value = copy()
+    if (!value || !fresh(value.saved, COPY_NAMES)) return known
+    return [...known, ...value.projects.map(({ path, name }) => ({ worktree: path, name }))]
+  }
   const pending = () => previews.createPreviews(preferences.directory, now)
   const copies = () => backups.createBackups(preferences.directory, now)
 
@@ -122,7 +152,7 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
     const previous = current()
     const hidden = new Set(previous.map(normalize))
     if (action === "list") return result("listed", [...hidden])
-    const selection = resolveTarget(action, target, projects, hidden)
+    const selection = resolveTarget(action, target, catalogProjects(), hidden)
     if (selection.status !== "resolved") return selection
     const [path] = selection.paths
     const hide = action === "hide"
@@ -170,12 +200,58 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
       extra: { name, duplicates: [...duplicates], excluded: [...excluded], total: hidden.size + additions.length } }
   }
 
+  // Hide many projects by folder or by last use, from the local copy. Global
+  // is never chosen. Folders that are already hidden or no longer exist are
+  // reported, not targeted. Apply re-probes and checks the list again.
+  function selectFromCopy(request, hidden) {
+    const { under, unusedMonths } = request
+    const byFolder = under !== undefined
+    let prefix
+    if (byFolder) {
+      if (!absolute(under)) return result("invalid")
+      const root = normalize(under)
+      prefix = { root, start: root.endsWith("/") ? root : root + "/" }
+    } else if (!Number.isInteger(unusedMonths) || unusedMonths < 1 || unusedMonths > 120) return result("invalid")
+    const value = copy()
+    if (!value) return result("no-catalog")
+    if (!fresh(value.saved, byFolder ? COPY_NAMES : COPY_USE)) return result("stale-catalog", [], { saved: iso(value.saved) })
+    const skipped = { hidden: [], missing: [] }, targets = []
+    for (const { path, lastUsed } of value.projects) {
+      if (byFolder ? path !== prefix.root && !path.startsWith(prefix.start) : !unused(lastUsed, unusedMonths, now())) continue
+      if (unc(path)) continue
+      if (hidden.has(path)) skipped.hidden.push(path)
+      else if (probe(path)) skipped.missing.push(path)
+      else targets.push(path)
+    }
+    return { targets, extra: { saved: iso(value.saved), skipped } }
+  }
+
+  // Visible projects of the copy, least recently used first.
+  function listProjects() {
+    const hidden = new Set(current().map(normalize))
+    const value = copy()
+    if (!value) return result("no-catalog")
+    if (!fresh(value.saved, COPY_NAMES)) return result("stale-catalog", [], { saved: iso(value.saved) })
+    const shown = value.projects.filter(({ path }) => !hidden.has(path))
+      .sort((a, b) => a.lastUsed - b.lastUsed || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    return result("projects", shown.map(({ path }) => path), { saved: iso(value.saved),
+      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || basename(path), lastUsed: lastUsed ? iso(lastUsed) : null })) })
+  }
+
   function select(operation, request, previous, hidden, includeGlobal) {
     if (operation === "restore-all") return { targets: [...hidden].filter(path => path !== "/" || includeGlobal) }
     if (operation === "restore-missing") return { targets: diagnose(previous).missing }
     if (operation === "import") return importPlan(request.name, hidden, includeGlobal)
+    const bulk = operation === "hide" && (request.under !== undefined || request.unusedMonths !== undefined)
+    if (bulk) {
+      if ([request.targets, request.under, request.unusedMonths].filter(value => value !== undefined).length !== 1) {
+        return result("invalid")
+      }
+      return selectFromCopy(request, hidden)
+    }
     const list = request.targets
     if (!Array.isArray(list) || !list.length || list.length > 1000) return result("invalid")
+    const projects = catalogProjects()
     const chosen = []
     // Resolve every target first: a rejected entry (such as a network share)
     // stops the batch before any folder is probed.
@@ -270,6 +346,7 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
         case "preview": return await preview(value)
         case "apply": return await confirm(value.token)
         case "cancel": return await cancel(value.token)
+        case "projects": return listProjects()
         case "diagnose": return diagnose(current())
         case "export": return save()
         case "backups": return list()

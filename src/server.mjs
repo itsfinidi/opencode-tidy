@@ -4,6 +4,7 @@ import { isAbsolute, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import visibility from "./visibility.cjs"
 import storage from "./preferences.cjs"
+import catalogs from "./catalog.cjs"
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
@@ -14,10 +15,11 @@ const input = {
   properties: {
     action: {
       type: "string",
-      enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups"],
+      enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"],
       description: "list, hide and restore act on one project at once. Batches and imports need preview, then a "
         + "separate yes from the person, then apply with the token (or cancel). diagnose checks hidden folders "
-        + "read-only. export saves a dated copy; backups lists copies.",
+        + "read-only. export saves a dated copy; backups lists copies. projects lists visible projects from "
+        + "Tidy's local copy, least recently used first.",
     },
     target: {
       type: "string",
@@ -37,6 +39,8 @@ const input = {
       maxItems: 1000,
       description: "For preview restore or hide: the exact paths or names the person selected.",
     },
+    under: { type: "string", description: "For preview hide instead of targets: an absolute folder; selects its projects from the local copy." },
+    unusedMonths: { type: "integer", minimum: 1, maximum: 120, description: "For preview hide instead of targets: projects not used for this many months, from a copy saved in the last day." },
     name: { type: "string", description: "For preview import: a bare copy name from backups, such as tidy-20261215-103000.json." },
     includeGlobal: { type: "boolean", description: "Only when the person explicitly selected Global (/)." },
     token: { type: "string", description: "For apply or cancel: the token from the preview the person answered." },
@@ -127,10 +131,14 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   let engine
   async function execute(request) {
     const value = local()
-      ? await (engine ??= visibility.createVisibility({ preferences: preferences ?? storage.createPreferences(), projects }))
-        .run(request)
+      ? await (engine ??= create()).run(request)
       : { status: "unsupported-host", paths: [], count: 0 }
     return { content: JSON.stringify(value), metadata: value }
+  }
+  // One preferences object serves the engine and the copy's directory.
+  function create() {
+    const prefs = preferences ?? storage.createPreferences()
+    return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
   }
   const registrations = []
   let stopped = false
