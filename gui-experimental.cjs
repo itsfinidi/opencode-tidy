@@ -880,9 +880,28 @@ const preferences = Ipc.define({
     initialize: { input: paths, output: result },
     change: { input: Schema.Struct({ remove: paths, restore: paths }), output: result },
     recover: { input: paths, output: result },
+    catalog: {
+      input: Schema.Struct({
+        saved: Schema.Number,
+        projects: Schema.Array(Schema.Struct({ path: Schema.String, name: Schema.String, lastUsed: Schema.Number })),
+      }),
+      output: Schema.Struct({ error: Schema.String }),
+    },
   },
   events: { changed: result },
 })
+
+// Keeps a local copy of this computer's project list for the chat agent. Only
+// the local server is listed; failures are silent.
+async function publishCatalog(ctx, bridge) {
+  try {
+    const rows = await ctx.servers.get("sidecar").client.project.list()
+    const projects = rows
+      .filter(row => row.id !== "global" && row.canonical && !row.time?.archived && !row.workspaceID)
+      .map(row => ({ path: row.canonical, name: row.name || "", lastUsed: row.time?.active || 0 }))
+    await bridge.catalog({ saved: Date.now(), projects })
+  } catch {}
+}
 
 function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
@@ -938,6 +957,8 @@ function syncPreferences(ctx, filter) {
     pending = (async () => {
       receive(await bridge.initialize(initial))
     })().catch(error)
+    pending.then(() => { if (!stopped) return publishCatalog(ctx, bridge) })
+    filter.publish = () => { if (!stopped) publishCatalog(ctx, bridge) }
     filter.recover = () => {
       pending = pending.then(async () => {
         if (!stopped && filter.damaged && receive(await bridge.recover([]))) {
@@ -953,8 +974,11 @@ function syncPreferences(ctx, filter) {
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
       if (stopped) return false
-      if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
-      return update(null, remove, restore)
+      const saved = delta.remove.length || delta.restore.length
+        ? receive(await bridge.change(delta), remove, restore)
+        : update(null, remove, restore)
+      if (saved === true) filter.publish?.()
+      return saved
     }).catch(error)
     return pending.then(saved => saved === true)
   }
@@ -1443,6 +1467,132 @@ exports.default = Plugin.define({
   },
   stores: { hidden: Store.global(paths, []) },
   main(ctx) {
+    // Only here: a window has no real Node modules, so never at the top level.
+    const { createCatalog } = (() => {
+const module = { exports: {} }
+"use strict"
+
+const fs = require("node:fs")
+const { join, isAbsolute } = require("node:path")
+const { randomUUID } = require("node:crypto")
+const core = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Keep the original Windows identity format for existing Desktop preferences.
+function normalize(directory) {
+  if (/^(?:[a-z]:[\\/]|[\\/]{2}[^/\\])/i.test(directory)) {
+    return directory.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase()
+  }
+  return directory === "/" ? directory : directory.replace(/\/+$/, "")
+}
+
+function key(server, directory) {
+  return JSON.stringify([server, normalize(directory)])
+}
+
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
+function localPaths(keys) {
+  const paths = []
+  for (const id of keys) {
+    try {
+      const [server, path] = JSON.parse(id)
+      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
+    } catch { /* Ignore unknown entries from another plugin version. */ }
+  }
+  return paths
+}
+
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, unused, localPaths, createUndo }
+
+return module.exports
+})()
+
+// Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
+const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
+  (isAbsolute(path) || /^[a-z]:(?:\/|$)/.test(path) || path.startsWith("//"))
+
+const SKEW = 5 * 60 * 1000 // clock differences tolerated when judging a copy's date
+
+// Local copy of the project list, so bulk cleanup can still work when the
+// server cannot be reached. One private file in Tidy's directory.
+function createCatalog(directory, now = Date.now) {
+  const file = join(directory, "catalog.json")
+  function load() {
+    let data
+    try { data = JSON.parse(fs.readFileSync(file, "utf8")) }
+    catch { return undefined }
+    if (!data || data.version !== 1 || !Number.isFinite(data.saved) || !Array.isArray(data.projects)) return undefined
+    const projects = []
+    for (const item of data.projects) {
+      if (!item || !absolute(item.path)) return undefined
+      projects.push({
+        path: item.path,
+        name: typeof item.name === "string" ? item.name : "",
+        lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
+      })
+    }
+    return { saved: data.saved, projects }
+  }
+  function write(entries, saved = now()) {
+    const current = load()
+    // A copy dated in the future is untrusted and never blocks a refresh.
+    if (current && current.saved > saved && current.saved <= now() + SKEW) return false
+    const byPath = new Map()
+    for (const entry of entries) {
+      if (!entry || typeof entry.path !== "string") continue
+      const path = core.normalize(entry.path)
+      if (!absolute(path)) continue
+      const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
+      const name = typeof entry.name === "string" ? entry.name : ""
+      const known = byPath.get(path)
+      if (!known) byPath.set(path, { path, name, lastUsed })
+      else {
+        if (lastUsed > known.lastUsed) known.lastUsed = lastUsed
+        if (!known.name && name) known.name = name
+      }
+    }
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const temp = file + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify({ version: 1, saved, projects: [...byPath.values()] }) + "\n", { flag: "wx", mode: 0o600 })
+    try { fs.renameSync(temp, file) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+    return true
+  }
+  return { read: load, write }
+}
+
+module.exports = { createCatalog }
+
+return module.exports
+})()
     const prefs = createPreferences()
     let active = true
     async function run(operation, recovery = false) {
@@ -1462,6 +1612,14 @@ exports.default = Plugin.define({
       initialize: seed => run(() => prefs.initialize(seed)),
       change: delta => run(() => prefs.change(delta)),
       recover: () => run(prefs.recover, true),
+      catalog: async ({ saved, projects }) => {
+        try {
+          createCatalog(prefs.directory).write(projects, saved)
+          return { error: "" }
+        } catch {
+          return { error: "saveError" }
+        }
+      },
     })
     const stop = prefs.watch(async () => {
       const current = await run(prefs.read)
@@ -1484,6 +1642,7 @@ exports.default = Plugin.define({
         const content = document.createElement("div")
         const text = copy(ctx)
         content.textContent = text.loading
+        filter.publish?.()
         projects(ctx, filter.observed, true).then(rows => {
           if (rows.length || filter.recover) content.replaceChildren(manager(ctx, rows, filter))
           else content.textContent = text.empty

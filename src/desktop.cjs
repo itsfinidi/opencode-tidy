@@ -235,9 +235,28 @@ const preferences = Ipc.define({
     initialize: { input: paths, output: result },
     change: { input: Schema.Struct({ remove: paths, restore: paths }), output: result },
     recover: { input: paths, output: result },
+    catalog: {
+      input: Schema.Struct({
+        saved: Schema.Number,
+        projects: Schema.Array(Schema.Struct({ path: Schema.String, name: Schema.String, lastUsed: Schema.Number })),
+      }),
+      output: Schema.Struct({ error: Schema.String }),
+    },
   },
   events: { changed: result },
 })
+
+// Keeps a local copy of this computer's project list for the chat agent. Only
+// the local server is listed; failures are silent.
+async function publishCatalog(ctx, bridge) {
+  try {
+    const rows = await ctx.servers.get("sidecar").client.project.list()
+    const projects = rows
+      .filter(row => row.id !== "global" && row.canonical && !row.time?.archived && !row.workspaceID)
+      .map(row => ({ path: row.canonical, name: row.name || "", lastUsed: row.time?.active || 0 }))
+    await bridge.catalog({ saved: Date.now(), projects })
+  } catch {}
+}
 
 function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
@@ -293,6 +312,8 @@ function syncPreferences(ctx, filter) {
     pending = (async () => {
       receive(await bridge.initialize(initial))
     })().catch(error)
+    pending.then(() => { if (!stopped) return publishCatalog(ctx, bridge) })
+    filter.publish = () => { if (!stopped) publishCatalog(ctx, bridge) }
     filter.recover = () => {
       pending = pending.then(async () => {
         if (!stopped && filter.damaged && receive(await bridge.recover([]))) {
@@ -308,8 +329,11 @@ function syncPreferences(ctx, filter) {
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
       if (stopped) return false
-      if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
-      return update(null, remove, restore)
+      const saved = delta.remove.length || delta.restore.length
+        ? receive(await bridge.change(delta), remove, restore)
+        : update(null, remove, restore)
+      if (saved === true) filter.publish?.()
+      return saved
     }).catch(error)
     return pending.then(saved => saved === true)
   }
@@ -798,6 +822,8 @@ exports.default = Plugin.define({
   },
   stores: { hidden: Store.global(paths, []) },
   main(ctx) {
+    // Only here: a window has no real Node modules, so never at the top level.
+    const { createCatalog } = require("./catalog.cjs")
     const prefs = createPreferences()
     let active = true
     async function run(operation, recovery = false) {
@@ -817,6 +843,14 @@ exports.default = Plugin.define({
       initialize: seed => run(() => prefs.initialize(seed)),
       change: delta => run(() => prefs.change(delta)),
       recover: () => run(prefs.recover, true),
+      catalog: async ({ saved, projects }) => {
+        try {
+          createCatalog(prefs.directory).write(projects, saved)
+          return { error: "" }
+        } catch {
+          return { error: "saveError" }
+        }
+      },
     })
     const stop = prefs.watch(async () => {
       const current = await run(prefs.read)
@@ -839,6 +873,7 @@ exports.default = Plugin.define({
         const content = document.createElement("div")
         const text = copy(ctx)
         content.textContent = text.loading
+        filter.publish?.()
         projects(ctx, filter.observed, true).then(rows => {
           if (rows.length || filter.recover) content.replaceChildren(manager(ctx, rows, filter))
           else content.textContent = text.empty

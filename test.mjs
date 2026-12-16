@@ -162,6 +162,58 @@ test("Desktop undo restores only the last successful hide and expires on conflic
   app.stop()
 })
 
+function catalogWindow(sent, calls) {
+  const bridge = {
+    on() {},
+    async initialize() { return {paths:[],error:""} },
+    async change() { return {paths:["c:/a/one"],error:""} },
+    async catalog(copy) { sent.push(copy); return {error:""} },
+  }
+  return windowFor([], "en", bridge, app => {
+    app.servers.get = id => ({ name: id, client: { project: { list: async input => {
+      calls.push({ id, input })
+      if (id !== "sidecar") throw new Error("remote server must not be listed")
+      return [
+        { id: "global", canonical: "/", time: { active: 9 } },
+        { id: "pa", canonical: "/work/one", name: "One", time: { active: 5 } },
+        { id: "pb", canonical: "/work/two", time: {} },
+        { id: "pc", canonical: "/work/old", name: "Old", time: { active: 3, archived: 4 } },
+        { id: "pd", canonical: "/work/tree", name: "Tree", workspaceID: "w1", time: { active: 2 } },
+      ]
+    } } } })
+  })
+}
+
+test("Desktop sends the local project list once ready, without Global, archived or remote projects", async () => {
+  const sent = [], calls = []
+  const before = Date.now()
+  const { app } = catalogWindow(sent, calls)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 1)
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].projects)), [
+    { path: "/work/one", name: "One", lastUsed: 5 },
+    { path: "/work/two", name: "", lastUsed: 0 },
+  ])
+  assert.ok(sent[0].saved >= before && sent[0].saved <= Date.now())
+  assert.ok(calls.length && calls.every(call => call.id === "sidecar" && call.input === undefined))
+  app.stop()
+})
+
+test("Desktop refreshes the copy when Manage projects opens and after a hide", async () => {
+  const sent = [], calls = []
+  const { app, commands, document } = catalogWindow(sent, calls)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 1)
+  await commands.manage()
+  assert.equal(sent.length, 2)
+  document.querySelector("input[type=checkbox]").click()
+  document.querySelector("button[type=submit]").click()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 3)
+  app.stop()
+})
+
 test("Desktop cleanup is opt-in, resets with the selection, confirms separately and deletes once", async () => {
   const time = {created: 1, updated: 1}
   let store = [

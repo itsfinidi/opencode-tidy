@@ -9,6 +9,7 @@ import { crc32, inflateRawSync } from "node:zlib"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
+import catalogs from "./src/catalog.cjs"
 import { createVisibility } from "./src/visibility.cjs"
 import cleanupModule from "./src/cleanup.cjs"
 import { planInstall, applyInstall } from "./scripts/install.mjs"
@@ -287,6 +288,31 @@ test("terminal removes and restores a path, keeps native sessions and releases i
   assert.deepEqual(project.list(), [rows[1]])
   stop()
   assert.equal(project.list, list)
+})
+
+test("terminal writes the copy on start and on /manage-projects without remote projects", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  const catalog = catalogs.createCatalog(dir)
+  let rows = [
+    {id:"global", canonical:"/", time:{active:9}},
+    {id:"pa", canonical:"/work/a", name:"A", time:{active:5}},
+    {id:"pc", canonical:"/work/old", time:{active:3, archived:4}},
+    {id:"pd", canonical:"/work/tree", workspaceID:"w1", time:{active:2}},
+  ]
+  const commands = {}
+  const ctx = {
+    options: {language:"en"}, location:{directory:"/work/a"},
+    data: {project:{list:()=>[]}}, client: {project:{list:async ()=>rows}},
+    keymap: {layer: factory => { for (const cmd of factory().commands) commands[cmd.slash.name] = cmd }},
+    ui: {dialog:{select:async()=>undefined, alert:async()=>{}}, toast:{show:()=>{}}}
+  }
+  const stop = setupTerminal(ctx, prefs)
+  t.after(stop)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.deepEqual(catalog.read().projects, [{path:"/work/a", name:"A", lastUsed:5}])
+  rows = [...rows, {id:"pb", canonical:"/work/b", time:{}}]
+  await commands["manage-projects"].run()
+  assert.deepEqual(catalog.read().projects.map(p => p.path), ["/work/a", "/work/b"])
 })
 
 test("recovery restores the last saved list, requires damage and preserves raw damage", t => {

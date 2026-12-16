@@ -652,6 +652,131 @@ module.exports = { createCleanup, reasonKey }
 
 return module.exports
 })()
+const catalogs = (() => {
+const module = { exports: {} }
+"use strict"
+
+const fs = node_fs
+const { join, isAbsolute } = node_path
+const { randomUUID } = node_crypto
+const core = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Keep the original Windows identity format for existing Desktop preferences.
+function normalize(directory) {
+  if (/^(?:[a-z]:[\\/]|[\\/]{2}[^/\\])/i.test(directory)) {
+    return directory.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase()
+  }
+  return directory === "/" ? directory : directory.replace(/\/+$/, "")
+}
+
+function key(server, directory) {
+  return JSON.stringify([server, normalize(directory)])
+}
+
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
+function localPaths(keys) {
+  const paths = []
+  for (const id of keys) {
+    try {
+      const [server, path] = JSON.parse(id)
+      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
+    } catch { /* Ignore unknown entries from another plugin version. */ }
+  }
+  return paths
+}
+
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, unused, localPaths, createUndo }
+
+return module.exports
+})()
+
+// Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
+const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
+  (isAbsolute(path) || /^[a-z]:(?:\/|$)/.test(path) || path.startsWith("//"))
+
+const SKEW = 5 * 60 * 1000 // clock differences tolerated when judging a copy's date
+
+// Local copy of the project list, so bulk cleanup can still work when the
+// server cannot be reached. One private file in Tidy's directory.
+function createCatalog(directory, now = Date.now) {
+  const file = join(directory, "catalog.json")
+  function load() {
+    let data
+    try { data = JSON.parse(fs.readFileSync(file, "utf8")) }
+    catch { return undefined }
+    if (!data || data.version !== 1 || !Number.isFinite(data.saved) || !Array.isArray(data.projects)) return undefined
+    const projects = []
+    for (const item of data.projects) {
+      if (!item || !absolute(item.path)) return undefined
+      projects.push({
+        path: item.path,
+        name: typeof item.name === "string" ? item.name : "",
+        lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
+      })
+    }
+    return { saved: data.saved, projects }
+  }
+  function write(entries, saved = now()) {
+    const current = load()
+    // A copy dated in the future is untrusted and never blocks a refresh.
+    if (current && current.saved > saved && current.saved <= now() + SKEW) return false
+    const byPath = new Map()
+    for (const entry of entries) {
+      if (!entry || typeof entry.path !== "string") continue
+      const path = core.normalize(entry.path)
+      if (!absolute(path)) continue
+      const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
+      const name = typeof entry.name === "string" ? entry.name : ""
+      const known = byPath.get(path)
+      if (!known) byPath.set(path, { path, name, lastUsed })
+      else {
+        if (lastUsed > known.lastUsed) known.lastUsed = lastUsed
+        if (!known.name && name) known.name = name
+      }
+    }
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const temp = file + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify({ version: 1, saved, projects: [...byPath.values()] }) + "\n", { flag: "wx", mode: 0o600 })
+    try { fs.renameSync(temp, file) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+    return true
+  }
+  return { read: load, write }
+}
+
+module.exports = { createCatalog }
+
+return module.exports
+})()
 
 const { normalize, createUndo } = core
 const { messages, language, format } = locales
@@ -767,10 +892,21 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     if (ctx.ui.tabs?.enabled?.()) for (const tab of ctx.ui.tabs.list()) ids.push(tab.sessionID)
     return ids
   }
+  // Local copy of the project list for the chat agent. Failures are silent.
+  async function publishCatalog() {
+    try {
+      const rows = await ctx.client.project.list()
+      const projects = rows
+        .filter(row => row.id !== "global" && row.canonical && !row.time?.archived && !row.workspaceID)
+        .map(row => ({ path: row.canonical, name: row.name || "", lastUsed: row.time?.active || 0 }))
+      if (running) catalogs.createCatalog(prefs.directory).write(projects, Date.now())
+    } catch {}
+  }
   let busy = false
   async function manage() {
     if (busy) return
     busy = true
+    await publishCatalog()
     try {
       return await chooseAndHide()
     } finally {
@@ -874,6 +1010,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     unwatch = prefs.watch(refresh)
     refresh()
     ctx.keymap.layer(layer)
+    publishCatalog()
     return stop
   } catch (error) {
     stop()
