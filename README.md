@@ -116,7 +116,7 @@ Open **Settings → Manage projects**. Search by name, path or server. Select on
 
 In Desktop, open **Manage projects** and use **Show** to narrow the list: **All projects**, **Unused for over a month**, **Unused for over 3 months**, **Unused for over 6 months**, **Unused for over 12 months** or **Folder not found**. Then click **Select all shown (N)** (it never ticks Global), check the selection and remove it from the list as usual. You can also hide or show a single project from the project menu of a session: **Hide this project** or **Show this project again**. A **Hidden from the list** notice offers **Undo**. In the terminal, use `/manage-projects`.
 
-In chat, ask for “hide everything under /tmp” or “hide the projects I haven't used in 3 months”. The agent shows every project it would hide and the count, plus the ones it skips (already hidden, folder not found, Global), and waits for your separate yes. This needs the local copy of your project list (see **Preferences and recovery**). If it is missing or old, the agent asks you to open Desktop or run `/manage-projects`.
+In chat, ask for “hide everything under /tmp” or “hide the projects I haven't used in 3 months”. The agent shows every project it would hide and the count, plus the ones it skips (already hidden, or folder not found or unreadable), and waits for your separate yes. Global is never included. This needs the local copy of your project list (see **Preferences and recovery**). If it is missing or old, the agent asks you to open Desktop or run `/manage-projects`.
 
 ### Delete sessions (optional)
 
@@ -166,7 +166,7 @@ This folder was checked on Linux only; on macOS and Windows it has not been veri
 
 Local clients on the same account share `~/.opencode-tidy/projects.json`. It contains plain-text paths; keep it private. Copies made from chat in `backups/` and pending confirmations in `previews.json` contain paths too. Desktop stores remote choices separately. On upgrade, open Desktop first to seed a missing file from its saved preferences. An existing file takes priority.
 
-For the filter by last use and for the agent's folder and last-use selections, Desktop (local server only) and the terminal also save `~/.opencode-tidy/catalog.json`: the path, name and last use of each local project, plus the date of the copy. Global, archived, remote and workspace projects are not included. Desktop writes it when it starts, when **Manage projects** opens and after each hide or restore; the terminal on start and on `/manage-projects`. It contains plain-text paths; keep it private. Like the other files, it stays when you uninstall. You can delete it at any time; it is recreated.
+For the agent's folder and last-use selections and name matching, Desktop (local server only) and the terminal also save `~/.opencode-tidy/catalog.json`: the path, name and last use of each local project, plus the date of the copy. Global, archived, remote and workspace projects are not included. Desktop writes it when it starts, when **Manage projects** opens and after each hide or restore; the terminal on start and on `/manage-projects`. It contains plain-text paths; keep it private. Like the other files, it stays when you uninstall. You can delete it at any time; it is recreated.
 
 To reset local choices, close both clients, back up the file and replace its contents with `[]`. Move a stale `projects.json.lock` aside only when both clients are closed.
 

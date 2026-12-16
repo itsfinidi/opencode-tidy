@@ -142,7 +142,7 @@ const es = {
   filterUnusedOne: "Sin usar desde hace más de un mes",
   filterMissing: "Carpeta no encontrada",
   selectAll: "Seleccionar todos los mostrados ({count})",
-  menuHide: "Ocultar este proyecto", menuShow: "Mostrar este proyecto de nuevo", menuHidden: "Oculto en la lista", undoShort: "Deshacer",
+  menuHide: "Ocultar este proyecto", menuShow: "Mostrar este proyecto de nuevo", menuHidden: "Quitado de la lista", undoShort: "Deshacer",
 }
 
 const fr = {
@@ -180,8 +180,8 @@ const fr = {
   filterUnused: "Inutilisés depuis plus de {count} mois",
   filterUnusedOne: "Inutilisés depuis plus d’un mois",
   filterMissing: "Dossier introuvable",
-  selectAll: "Tout sélectionner ({count})",
-  menuHide: "Masquer ce projet", menuShow: "Afficher de nouveau ce projet", menuHidden: "Masqué de la liste", undoShort: "Annuler",
+  selectAll: "Sélectionner les affichés ({count})",
+  menuHide: "Masquer ce projet", menuShow: "Afficher de nouveau ce projet", menuHidden: "Retiré de la liste", undoShort: "Annuler",
 }
 
 const de = {
@@ -393,8 +393,8 @@ const ja = {
   unknown: "指定したパスに一致する削除済みの項目がありません。", global: "グローバル",
   filter: "表示",
   filterAll: "すべてのプロジェクト",
-  filterUnused: "{count} か月以上使用されていない",
-  filterUnusedOne: "1 か月以上使用されていない",
+  filterUnused: "{count} か月を超えて未使用",
+  filterUnusedOne: "1 か月を超えて未使用",
   filterMissing: "フォルダーが見つかりません",
   selectAll: "表示中をすべて選択 ({count})",
   menuHide: "このプロジェクトを非表示にする", menuShow: "このプロジェクトを再表示する", menuHidden: "一覧から非表示にしました", undoShort: "元に戻す",
