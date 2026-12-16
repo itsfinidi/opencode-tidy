@@ -315,6 +315,36 @@ test("terminal writes the copy on start and on /manage-projects without remote p
   assert.deepEqual(catalog.read().projects.map(p => p.path), ["/work/a", "/work/b"])
 })
 
+test("a hung or failing copy request never blocks /manage-projects", async t => {
+  for (const failing of [() => new Promise(() => {}), async () => { throw new Error("offline") }]) {
+    const dir = state(t), prefs = createPreferences(dir)
+    const rows = [{id:"pa", canonical:"/work/a"}, {id:"pb", canonical:"/work/b"}]
+    // The start-up copy and the copy of the first /manage-projects fail; the chooser's own list answers.
+    let calls = 0
+    const list = () => ++calls <= 2 ? failing() : Promise.resolve(rows)
+    const commands = {}
+    const ctx = {
+      options: {language:"en"}, location:{directory:"/work/a"},
+      data: {project:{list:()=>rows}}, client: {project:{list}},
+      keymap: {layer: factory => { for (const cmd of factory().commands) commands[cmd.slash.name] = cmd }},
+      ui: {dialog:{select:async ({options}) => options[0].value === "keep" ? "keep" : "/work/b", confirm:async()=>true},
+        toast:{show:()=>{}}}
+    }
+    t.after(setupTerminal(ctx, prefs))
+    const within = promise => {
+      let timer
+      const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("blocked")), 500) })
+      return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+    }
+    await within(commands["manage-projects"].run())
+    assert.deepEqual(prefs.read(), ["/work/b"])
+    // Released afterwards: the next run reaches the chooser again.
+    const before = calls
+    await within(commands["manage-projects"].run())
+    assert.ok(calls > before)
+  }
+})
+
 test("recovery restores the last saved list, requires damage and preserves raw damage", t => {
   const dir = state(t), prefs = createPreferences(dir)
   const file = join(dir, "projects.json")

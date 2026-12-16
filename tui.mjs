@@ -976,8 +976,9 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
   async function manage() {
     if (busy) return
     busy = true
-    await publishCatalog()
     try {
+      // Never awaited: a slow or hung list must not hold the chooser.
+      publishCatalog()
       return await chooseAndHide()
     } finally {
       busy = false
