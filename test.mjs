@@ -825,3 +825,113 @@ test("Desktop wraps the original when a reload sets up before the old wrapper is
   await settle()
   assert.equal(refs.sidecar.data.session.apply, original)
 })
+
+function filterWindow() {
+  const day = 86400000, now = Date.now()
+  const rows = [
+    { id: "global", canonical: "/", time: { active: now } },
+    { id: "p1", canonical: "/w/fresh", name: "Fresh", time: { active: now - 2 * day } },
+    { id: "p2", canonical: "/w/two", name: "TwoMonths", time: { active: now - 70 * day } },
+    { id: "p3", canonical: "/w/old", name: "Old", time: { active: now - 220 * day } },
+    { id: "p4", canonical: "/w/never", name: "Never", time: {} },
+    { id: "p5", canonical: "/w/gone", name: "Gone", time: { active: now - 2 * day, archived: now } },
+  ]
+  const paths = new Set()
+  const bridge = {
+    on() {},
+    async initialize() { return { paths: [...paths], error: "" } },
+    async change({ remove, restore }) {
+      for (const p of remove) paths.add(p)
+      for (const p of restore) paths.delete(p)
+      return { paths: [...paths], error: "" }
+    },
+  }
+  const made = windowFor([], "en", bridge, app => {
+    app.servers.list = () => ["sidecar"]
+    app.servers.get = id => ({ name: id, client: { project: { list: async () => rows } } })
+  })
+  const { document } = made
+  const names = () => [...document.querySelectorAll("label")].map(l => l.querySelector("span").firstChild.textContent)
+  const pick = value => {
+    const select = [...document.querySelectorAll("select")].find(s => s.getAttribute("aria-label") === "Show")
+    select.value = value
+    select.dispatchEvent(new document.defaultView.Event("change"))
+  }
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  return { ...made, names, pick, tick, paths }
+}
+
+test("the filter shows projects unused for N months or with a missing folder", async () => {
+  const { app, commands, document, names, pick } = filterWindow()
+  await commands.manage()
+  const select = document.querySelector("select")
+  assert.deepEqual([...select.options].map(o => o.value), ["all", "1", "3", "6", "12", "missing"])
+  assert.deepEqual([...select.options].map(o => o.textContent), ["All projects", "Unused for over a month",
+    "Unused for over 3 months", "Unused for over 6 months", "Unused for over 12 months", "Folder not found"])
+  assert.equal(names().length, 6)
+  pick("1")
+  assert.deepEqual(names().sort(), ["Never", "Old", "TwoMonths"])
+  pick("3")
+  assert.deepEqual(names().sort(), ["Never", "Old"])
+  pick("6")
+  assert.deepEqual(names().sort(), ["Never", "Old"])
+  pick("12")
+  assert.deepEqual(names(), ["Never"])
+  pick("missing")
+  assert.deepEqual(names(), ["Gone"])
+  pick("all")
+  const search = document.querySelector("input[type=search]")
+  search.value = "old"
+  search.dispatchEvent(new document.defaultView.Event("input"))
+  pick("3")
+  assert.deepEqual(names(), ["Old"])
+  pick("12")
+  assert.equal(names().length, 0)
+  search.dispatchEvent(new document.defaultView.KeyboardEvent("keydown", { key: "ArrowDown" }))
+  app.stop()
+})
+
+test("Select all shown skips Global and rows already hidden, and undo brings the batch back", async () => {
+  const { app, commands, document, names, pick, tick, paths } = filterWindow()
+  const button = () => [...document.querySelectorAll("button")].find(b => /^Select all shown/.test(b.textContent))
+  await commands.manage()
+  assert.equal(button().textContent, "Select all shown (5)")
+  pick("3")
+  assert.equal(button().textContent, "Select all shown (2)")
+  button().click()
+  assert.equal(document.querySelectorAll("input[type=checkbox]:checked").length, 2)
+  assert.equal(button().hidden, true)
+  pick("all")
+  assert.equal(document.querySelectorAll("input[type=checkbox]:checked").length, 2)
+  assert.equal(button().textContent, "Select all shown (3)")
+  document.querySelector("button[type=submit]").click()
+  await tick()
+  assert.equal(paths.size, 2)
+  assert.equal(names().length, 4)
+  assert.ok(!names().includes("Old"))
+  assert.equal(button().textContent, "Select all shown (3)")
+  pick("missing")
+  button().click()
+  assert.equal(document.querySelectorAll("input[type=checkbox]:checked").length, 1)
+  document.querySelector("button[type=submit]").click()
+  await tick()
+  assert.equal(paths.size, 3)
+  const undo = [...document.querySelectorAll("button")].find(b => b.textContent === "Undo last hide")
+  undo.click()
+  await tick()
+  assert.equal(paths.size, 2)
+  assert.ok(names().includes("Gone"))
+  app.stop()
+})
+
+test("every dictionary has the new Manage projects strings", async () => {
+  const { createRequire } = await import("node:module")
+  const { messages, format } = createRequire(import.meta.url)("./src/i18n.cjs")
+  assert.equal(Object.keys(messages).length, 10)
+  for (const [name, copy] of Object.entries(messages)) {
+    for (const key of ["filter", "filterAll", "filterUnused", "filterUnusedOne", "filterMissing", "selectAll"])
+      assert.ok(copy[key]?.length, `${name}.${key}`)
+    assert.ok(copy.filterUnused.includes("{count}") && copy.selectAll.includes("{count}"), name)
+    assert.ok(!format(copy.selectAll, { count: 7 }).includes("{"), name)
+  }
+})

@@ -1,7 +1,7 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths, createUndo, normalize } = require("./core.cjs")
+const { key, localPaths, createUndo, normalize, unused } = require("./core.cjs")
 const { messages, language, format } = require("./i18n.cjs")
 const { createPreferences } = require("./preferences.cjs")
 const { createCleanup, reasonKey } = require("./cleanup.cjs")
@@ -615,6 +615,15 @@ function manager(ctx, rows, filter) {
   search.type = "search"
   search.placeholder = text.search
   search.setAttribute("aria-label", search.placeholder)
+  const period = node("select", "", "padding:6px 8px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;background:transparent;color:inherit")
+  period.setAttribute("aria-label", text.filter)
+  for (const value of ["all", "1", "3", "6", "12", "missing"]) {
+    const label = value === "all" ? text.filterAll : value === "missing" ? text.filterMissing :
+      value === "1" ? text.filterUnusedOne : format(text.filterUnused, { count: value })
+    const option = node("option", label)
+    option.value = value
+    period.append(option)
+  }
   const list = node("div", "", "max-height:clamp(160px,48vh,540px);overflow:auto")
   const button = (text, action) => {
     const b = node("button", text, "padding:6px 10px;border-radius:6px;cursor:pointer;font-weight:500")
@@ -622,6 +631,7 @@ function manager(ctx, rows, filter) {
     b.onclick = action
     return b
   }
+  const selectAll = button("")
   const apply = button("")
   apply.type = "submit"
   apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
@@ -665,8 +675,26 @@ function manager(ctx, rows, filter) {
   }), panelConfirm)
   panel.append(panelText, panelActions)
   panel.hidden = true
-  form.append(notice, recover, search, list, cleanupRow, panel, footer)
+  form.append(notice, recover, search, period, selectAll, list, cleanupRow, panel, footer)
   const selected = new Set()
+  function shown(saved) {
+    const q = search.value.trim().toLowerCase()
+    const mode = period.value
+    const now = Date.now()
+    return rows.filter(row => !saved.has(row.key) && `${row.title} ${row.description}`.toLowerCase().includes(q) &&
+      (mode === "all" || (mode === "missing" ? row.archived : unused(row.active, Number(mode), now))))
+  }
+  selectAll.onclick = () => {
+    if (executing) return
+    for (const row of shown(hidden(ctx))) if (!row.global) selected.add(row.key)
+    setCleanup(false)
+    // Like a manual change, this drops a pending confirmation.
+    if (busy) {
+      attempt++
+      return dismiss()
+    }
+    render()
+  }
   let busy = false, executing = false, attempt = 0
   function setCleanup(on) {
     toggle.setAttribute("aria-checked", String(on))
@@ -755,9 +783,12 @@ function manager(ctx, rows, filter) {
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
+    const visible = shown(saved)
+    const more = visible.filter(row => !row.global && !selected.has(row.key)).length
+    selectAll.textContent = format(text.selectAll, { count: more })
+    selectAll.hidden = more === 0
     list.replaceChildren()
-    for (const row of rows) {
-      if (saved.has(row.key) || !`${row.title} ${row.description}`.toLowerCase().includes(q)) continue
+    for (const row of visible) {
       const label = node("label", "", "display:flex;align-items:center;gap:12px;padding:8px 4px;cursor:pointer")
       const box = node("input", "", "appearance:auto;width:16px;height:16px;flex:none")
       box.type = "checkbox"
@@ -778,10 +809,11 @@ function manager(ctx, rows, filter) {
       label.append(box, name)
       list.append(label)
     }
-    if (!list.childElementCount) list.append(node("p", q ? text.noMatch : text.empty))
+    if (!list.childElementCount) list.append(node("p", q || period.value !== "all" ? text.noMatch : text.empty))
     count()
   }
   search.oninput = render
+  period.onchange = render
   search.onkeydown = e => {
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault()

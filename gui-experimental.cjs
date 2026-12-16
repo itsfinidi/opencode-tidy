@@ -2,7 +2,7 @@
 "use strict"
 const { Plugin, SettingsPage, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths, createUndo, normalize } = (() => {
+const { key, localPaths, createUndo, normalize, unused } = (() => {
 const module = { exports: {} }
 "use strict"
 
@@ -95,6 +95,12 @@ const en = {
   hint: "Files are always kept. Conversations stay unless you choose to delete sessions. To show the project again, select its folder with Add project.",
   restored: "Project restored", removed: "Project removed from list", path: "Absolute folder path",
   unknown: "No removed project matches this path.", global: "Global",
+  filter: "Show",
+  filterAll: "All projects",
+  filterUnused: "Unused for over {count} months",
+  filterUnusedOne: "Unused for over a month",
+  filterMissing: "Folder not found",
+  selectAll: "Select all shown ({count})",
 }
 
 const es = {
@@ -127,6 +133,12 @@ const es = {
   hint: "Los archivos siempre se conservan. Las conversaciones se mantienen salvo que elijas eliminar las sesiones. Para volver a mostrar el proyecto, selecciona su carpeta con «Añadir proyecto».",
   restored: "Proyecto recuperado", removed: "Proyecto retirado de la lista", path: "Ruta absoluta de la carpeta",
   unknown: "No hay ningún proyecto retirado con esa ruta.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos los proyectos",
+  filterUnused: "Sin usar desde hace más de {count} meses",
+  filterUnusedOne: "Sin usar desde hace más de un mes",
+  filterMissing: "Carpeta no encontrada",
+  selectAll: "Seleccionar todos los mostrados ({count})",
 }
 
 const fr = {
@@ -159,6 +171,12 @@ const fr = {
   hint: "Les fichiers sont toujours conservés. Les conversations le sont aussi, sauf si vous choisissez de supprimer les sessions. Pour réafficher le projet, sélectionnez son dossier avec « Ajouter un projet ».",
   restored: "Projet rétabli", removed: "Projet retiré de la liste", path: "Chemin absolu du dossier",
   unknown: "Aucun projet retiré ne correspond à ce chemin.", global: "Global",
+  filter: "Afficher",
+  filterAll: "Tous les projets",
+  filterUnused: "Inutilisés depuis plus de {count} mois",
+  filterUnusedOne: "Inutilisés depuis plus d’un mois",
+  filterMissing: "Dossier introuvable",
+  selectAll: "Tout sélectionner ({count})",
 }
 
 const de = {
@@ -191,6 +209,12 @@ const de = {
   hint: "Dateien bleiben immer erhalten. Chats bleiben erhalten, es sei denn, du löschst die Sitzungen ausdrücklich. Um das Projekt wieder anzuzeigen, wähle den Ordner über „Projekt hinzufügen“ aus.",
   restored: "Projekt wiederhergestellt", removed: "Projekt aus der Liste entfernt", path: "Absoluter Ordnerpfad",
   unknown: "Kein entferntes Projekt entspricht diesem Pfad.", global: "Global",
+  filter: "Anzeigen",
+  filterAll: "Alle Projekte",
+  filterUnused: "Seit über {count} Monaten ungenutzt",
+  filterUnusedOne: "Seit über einem Monat ungenutzt",
+  filterMissing: "Ordner nicht gefunden",
+  selectAll: "Alle angezeigten auswählen ({count})",
 }
 
 const it = {
@@ -223,6 +247,12 @@ const it = {
   hint: "I file vengono sempre conservati. Le conversazioni restano a meno che tu non scelga di eliminare le sessioni. Per mostrare di nuovo il progetto, seleziona la cartella con «Aggiungi progetto».",
   restored: "Progetto ripristinato", removed: "Progetto rimosso dall’elenco", path: "Percorso assoluto della cartella",
   unknown: "Nessun progetto rimosso corrisponde al percorso.", global: "Globale",
+  filter: "Mostra",
+  filterAll: "Tutti i progetti",
+  filterUnused: "Non usati da oltre {count} mesi",
+  filterUnusedOne: "Non usati da oltre un mese",
+  filterMissing: "Cartella non trovata",
+  selectAll: "Seleziona tutti i mostrati ({count})",
 }
 
 const pt = {
@@ -255,6 +285,12 @@ const pt = {
   hint: "Os ficheiros são sempre mantidos. As conversas também, a menos que opte por eliminar as sessões. Para voltar a ver o projeto, selecione a pasta em «Adicionar projeto».",
   restored: "Projeto restaurado", removed: "Projeto removido da lista", path: "Caminho absoluto da pasta",
   unknown: "Nenhum projeto removido corresponde a este caminho.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem utilização há mais de {count} meses",
+  filterUnusedOne: "Sem utilização há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os apresentados ({count})",
 }
 
 const br = {
@@ -269,6 +305,12 @@ const br = {
   loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
   saveError: "Não foi possível salvar as alterações. Tente novamente.",
   hint: "Os arquivos são sempre mantidos. As conversas também, a menos que você escolha excluir as sessões. Para exibir o projeto novamente, selecione a pasta em “Adicionar projeto”.",
+  filter: "Exibir",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem uso há mais de {count} meses",
+  filterUnusedOne: "Sem uso há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os exibidos ({count})",
 }
 
 const zh = {
@@ -301,6 +343,12 @@ const zh = {
   hint: "文件始终保留。除非你选择删除会话，否则对话也会保留。要重新显示项目，请通过“添加项目”重新选择文件夹。",
   restored: "已恢复项目", removed: "已从列表中移除项目", path: "文件夹的绝对路径",
   unknown: "找不到与该路径匹配的已移除项目。", global: "全局",
+  filter: "显示",
+  filterAll: "所有项目",
+  filterUnused: "超过 {count} 个月未使用",
+  filterUnusedOne: "超过 1 个月未使用",
+  filterMissing: "找不到文件夹",
+  selectAll: "全选已显示项 ({count})",
 }
 
 const ja = {
@@ -333,6 +381,12 @@ const ja = {
   hint: "ファイルは常に保持されます。セッションの削除を選択しない限り、会話も保持されます。プロジェクトを再表示するには「プロジェクトを追加」でフォルダーを選び直してください。",
   restored: "プロジェクトを復元しました", removed: "一覧から削除しました", path: "フォルダーの絶対パス",
   unknown: "指定したパスに一致する削除済みの項目がありません。", global: "グローバル",
+  filter: "表示",
+  filterAll: "すべてのプロジェクト",
+  filterUnused: "{count} か月以上使用されていない",
+  filterUnusedOne: "1 か月以上使用されていない",
+  filterMissing: "フォルダーが見つかりません",
+  selectAll: "表示中をすべて選択 ({count})",
 }
 
 const ko = {
@@ -365,6 +419,12 @@ const ko = {
   hint: "파일은 항상 유지됩니다. 세션 삭제를 선택하지 않으면 대화도 유지됩니다. 프로젝트를 다시 표시하려면 ‘프로젝트 추가’에서 폴더를 다시 선택하세요.",
   restored: "프로젝트가 복원되었습니다", removed: "목록에서 프로젝트를 제거했습니다", path: "폴더의 절대 경로",
   unknown: "이 경로에 해당하는 제거된 프로젝트가 없습니다.", global: "전역",
+  filter: "표시",
+  filterAll: "모든 프로젝트",
+  filterUnused: "{count}개월 넘게 사용하지 않음",
+  filterUnusedOne: "1개월 넘게 사용하지 않음",
+  filterMissing: "폴더를 찾을 수 없음",
+  selectAll: "표시된 항목 모두 선택 ({count})",
 }
 
 // Replace {name} placeholders. Unknown names stay visible instead of vanishing.
@@ -1260,6 +1320,15 @@ function manager(ctx, rows, filter) {
   search.type = "search"
   search.placeholder = text.search
   search.setAttribute("aria-label", search.placeholder)
+  const period = node("select", "", "padding:6px 8px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;background:transparent;color:inherit")
+  period.setAttribute("aria-label", text.filter)
+  for (const value of ["all", "1", "3", "6", "12", "missing"]) {
+    const label = value === "all" ? text.filterAll : value === "missing" ? text.filterMissing :
+      value === "1" ? text.filterUnusedOne : format(text.filterUnused, { count: value })
+    const option = node("option", label)
+    option.value = value
+    period.append(option)
+  }
   const list = node("div", "", "max-height:clamp(160px,48vh,540px);overflow:auto")
   const button = (text, action) => {
     const b = node("button", text, "padding:6px 10px;border-radius:6px;cursor:pointer;font-weight:500")
@@ -1267,6 +1336,7 @@ function manager(ctx, rows, filter) {
     b.onclick = action
     return b
   }
+  const selectAll = button("")
   const apply = button("")
   apply.type = "submit"
   apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
@@ -1310,8 +1380,26 @@ function manager(ctx, rows, filter) {
   }), panelConfirm)
   panel.append(panelText, panelActions)
   panel.hidden = true
-  form.append(notice, recover, search, list, cleanupRow, panel, footer)
+  form.append(notice, recover, search, period, selectAll, list, cleanupRow, panel, footer)
   const selected = new Set()
+  function shown(saved) {
+    const q = search.value.trim().toLowerCase()
+    const mode = period.value
+    const now = Date.now()
+    return rows.filter(row => !saved.has(row.key) && `${row.title} ${row.description}`.toLowerCase().includes(q) &&
+      (mode === "all" || (mode === "missing" ? row.archived : unused(row.active, Number(mode), now))))
+  }
+  selectAll.onclick = () => {
+    if (executing) return
+    for (const row of shown(hidden(ctx))) if (!row.global) selected.add(row.key)
+    setCleanup(false)
+    // Like a manual change, this drops a pending confirmation.
+    if (busy) {
+      attempt++
+      return dismiss()
+    }
+    render()
+  }
   let busy = false, executing = false, attempt = 0
   function setCleanup(on) {
     toggle.setAttribute("aria-checked", String(on))
@@ -1400,9 +1488,12 @@ function manager(ctx, rows, filter) {
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
+    const visible = shown(saved)
+    const more = visible.filter(row => !row.global && !selected.has(row.key)).length
+    selectAll.textContent = format(text.selectAll, { count: more })
+    selectAll.hidden = more === 0
     list.replaceChildren()
-    for (const row of rows) {
-      if (saved.has(row.key) || !`${row.title} ${row.description}`.toLowerCase().includes(q)) continue
+    for (const row of visible) {
       const label = node("label", "", "display:flex;align-items:center;gap:12px;padding:8px 4px;cursor:pointer")
       const box = node("input", "", "appearance:auto;width:16px;height:16px;flex:none")
       box.type = "checkbox"
@@ -1423,10 +1514,11 @@ function manager(ctx, rows, filter) {
       label.append(box, name)
       list.append(label)
     }
-    if (!list.childElementCount) list.append(node("p", q ? text.noMatch : text.empty))
+    if (!list.childElementCount) list.append(node("p", q || period.value !== "all" ? text.noMatch : text.empty))
     count()
   }
   search.oninput = render
+  period.onchange = render
   search.onkeydown = e => {
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault()

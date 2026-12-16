@@ -30,6 +30,12 @@ const en = {
   hint: "Files are always kept. Conversations stay unless you choose to delete sessions. To show the project again, select its folder with Add project.",
   restored: "Project restored", removed: "Project removed from list", path: "Absolute folder path",
   unknown: "No removed project matches this path.", global: "Global",
+  filter: "Show",
+  filterAll: "All projects",
+  filterUnused: "Unused for over {count} months",
+  filterUnusedOne: "Unused for over a month",
+  filterMissing: "Folder not found",
+  selectAll: "Select all shown ({count})",
 }
 
 const es = {
@@ -62,6 +68,12 @@ const es = {
   hint: "Los archivos siempre se conservan. Las conversaciones se mantienen salvo que elijas eliminar las sesiones. Para volver a mostrar el proyecto, selecciona su carpeta con «Añadir proyecto».",
   restored: "Proyecto recuperado", removed: "Proyecto retirado de la lista", path: "Ruta absoluta de la carpeta",
   unknown: "No hay ningún proyecto retirado con esa ruta.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos los proyectos",
+  filterUnused: "Sin usar desde hace más de {count} meses",
+  filterUnusedOne: "Sin usar desde hace más de un mes",
+  filterMissing: "Carpeta no encontrada",
+  selectAll: "Seleccionar todos los mostrados ({count})",
 }
 
 const fr = {
@@ -94,6 +106,12 @@ const fr = {
   hint: "Les fichiers sont toujours conservés. Les conversations le sont aussi, sauf si vous choisissez de supprimer les sessions. Pour réafficher le projet, sélectionnez son dossier avec « Ajouter un projet ».",
   restored: "Projet rétabli", removed: "Projet retiré de la liste", path: "Chemin absolu du dossier",
   unknown: "Aucun projet retiré ne correspond à ce chemin.", global: "Global",
+  filter: "Afficher",
+  filterAll: "Tous les projets",
+  filterUnused: "Inutilisés depuis plus de {count} mois",
+  filterUnusedOne: "Inutilisés depuis plus d’un mois",
+  filterMissing: "Dossier introuvable",
+  selectAll: "Tout sélectionner ({count})",
 }
 
 const de = {
@@ -126,6 +144,12 @@ const de = {
   hint: "Dateien bleiben immer erhalten. Chats bleiben erhalten, es sei denn, du löschst die Sitzungen ausdrücklich. Um das Projekt wieder anzuzeigen, wähle den Ordner über „Projekt hinzufügen“ aus.",
   restored: "Projekt wiederhergestellt", removed: "Projekt aus der Liste entfernt", path: "Absoluter Ordnerpfad",
   unknown: "Kein entferntes Projekt entspricht diesem Pfad.", global: "Global",
+  filter: "Anzeigen",
+  filterAll: "Alle Projekte",
+  filterUnused: "Seit über {count} Monaten ungenutzt",
+  filterUnusedOne: "Seit über einem Monat ungenutzt",
+  filterMissing: "Ordner nicht gefunden",
+  selectAll: "Alle angezeigten auswählen ({count})",
 }
 
 const it = {
@@ -158,6 +182,12 @@ const it = {
   hint: "I file vengono sempre conservati. Le conversazioni restano a meno che tu non scelga di eliminare le sessioni. Per mostrare di nuovo il progetto, seleziona la cartella con «Aggiungi progetto».",
   restored: "Progetto ripristinato", removed: "Progetto rimosso dall’elenco", path: "Percorso assoluto della cartella",
   unknown: "Nessun progetto rimosso corrisponde al percorso.", global: "Globale",
+  filter: "Mostra",
+  filterAll: "Tutti i progetti",
+  filterUnused: "Non usati da oltre {count} mesi",
+  filterUnusedOne: "Non usati da oltre un mese",
+  filterMissing: "Cartella non trovata",
+  selectAll: "Seleziona tutti i mostrati ({count})",
 }
 
 const pt = {
@@ -190,6 +220,12 @@ const pt = {
   hint: "Os ficheiros são sempre mantidos. As conversas também, a menos que opte por eliminar as sessões. Para voltar a ver o projeto, selecione a pasta em «Adicionar projeto».",
   restored: "Projeto restaurado", removed: "Projeto removido da lista", path: "Caminho absoluto da pasta",
   unknown: "Nenhum projeto removido corresponde a este caminho.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem utilização há mais de {count} meses",
+  filterUnusedOne: "Sem utilização há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os apresentados ({count})",
 }
 
 const br = {
@@ -204,6 +240,12 @@ const br = {
   loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
   saveError: "Não foi possível salvar as alterações. Tente novamente.",
   hint: "Os arquivos são sempre mantidos. As conversas também, a menos que você escolha excluir as sessões. Para exibir o projeto novamente, selecione a pasta em “Adicionar projeto”.",
+  filter: "Exibir",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem uso há mais de {count} meses",
+  filterUnusedOne: "Sem uso há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os exibidos ({count})",
 }
 
 const zh = {
@@ -236,6 +278,12 @@ const zh = {
   hint: "文件始终保留。除非你选择删除会话，否则对话也会保留。要重新显示项目，请通过“添加项目”重新选择文件夹。",
   restored: "已恢复项目", removed: "已从列表中移除项目", path: "文件夹的绝对路径",
   unknown: "找不到与该路径匹配的已移除项目。", global: "全局",
+  filter: "显示",
+  filterAll: "所有项目",
+  filterUnused: "超过 {count} 个月未使用",
+  filterUnusedOne: "超过 1 个月未使用",
+  filterMissing: "找不到文件夹",
+  selectAll: "全选已显示项 ({count})",
 }
 
 const ja = {
@@ -268,6 +316,12 @@ const ja = {
   hint: "ファイルは常に保持されます。セッションの削除を選択しない限り、会話も保持されます。プロジェクトを再表示するには「プロジェクトを追加」でフォルダーを選び直してください。",
   restored: "プロジェクトを復元しました", removed: "一覧から削除しました", path: "フォルダーの絶対パス",
   unknown: "指定したパスに一致する削除済みの項目がありません。", global: "グローバル",
+  filter: "表示",
+  filterAll: "すべてのプロジェクト",
+  filterUnused: "{count} か月以上使用されていない",
+  filterUnusedOne: "1 か月以上使用されていない",
+  filterMissing: "フォルダーが見つかりません",
+  selectAll: "表示中をすべて選択 ({count})",
 }
 
 const ko = {
@@ -300,6 +354,12 @@ const ko = {
   hint: "파일은 항상 유지됩니다. 세션 삭제를 선택하지 않으면 대화도 유지됩니다. 프로젝트를 다시 표시하려면 ‘프로젝트 추가’에서 폴더를 다시 선택하세요.",
   restored: "프로젝트가 복원되었습니다", removed: "목록에서 프로젝트를 제거했습니다", path: "폴더의 절대 경로",
   unknown: "이 경로에 해당하는 제거된 프로젝트가 없습니다.", global: "전역",
+  filter: "표시",
+  filterAll: "모든 프로젝트",
+  filterUnused: "{count}개월 넘게 사용하지 않음",
+  filterUnusedOne: "1개월 넘게 사용하지 않음",
+  filterMissing: "폴더를 찾을 수 없음",
+  selectAll: "표시된 항목 모두 선택 ({count})",
 }
 
 // Replace {name} placeholders. Unknown names stay visible instead of vanishing.
