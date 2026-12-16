@@ -621,7 +621,9 @@ test("the shared skill states the agent rules and both invocation paths", () => 
   for (const needle of ["tidy_visibility", "tidy.mjs", "<<'TIDY_REQUEST'", "Global", "unsupported-host",
     "ambiguous", "conflict", "Ctrl+O", "never", "count", "preview", "apply", "cancel", "restore-all", "restore-missing",
     "diagnose", "export", "backups", "import", "stale", "expired", "unknown-preview", "busy", "invalid-backup",
-    "/manage-projects", "/restore-project", "/undo-hide", "/recover-tidy"]) {
+    "/manage-projects", "/restore-project", "/undo-hide", "/recover-tidy",
+    "projects", "under", "unusedMonths", "no-catalog", "stale-catalog", "skipped", "hide everything under /tmp",
+    "hide the projects I haven't used in 3 months"]) {
     assert.ok(body.includes(needle), needle)
   }
   // Observed failures: the UI has no import, and "remove the missing ones" is not a hide.

@@ -901,13 +901,14 @@ test("all ten guides document installation, undo, recovery and optional cleanup 
     const text = readFileSync(guide, "utf8")
     const copy = messages[locale]
     for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "projects.json.bak", ".tidy-backup-",
-      copy.cleanupOption, copy.undo, copy.recover]) {
+      copy.cleanupOption, copy.undo, copy.recover, "catalog.json", copy.filter, copy.filterAll, copy.filterUnusedOne, copy.filterMissing,
+      copy.selectAll.replace(" ({count})", ""), copy.menuHide, copy.menuShow, copy.menuHidden]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
   }
 })
 
-test("all ten guides share commands and links and document 0.3.x chat use, the skill ZIP and pinned upgrades", () => {
+test("all ten guides share commands and links and document 0.4.x cleanup, chat use, the skill ZIP and pinned upgrades", () => {
   const { version } = JSON.parse(readFileSync("package.json", "utf8"))
   const guides = readdirSync(".").filter(name => /^README(\.[a-z]{2})?\.md$/.test(name))
   assert.equal(guides.length, 10)
@@ -924,15 +925,15 @@ test("all ten guides share commands and links and document 0.3.x chat use, the s
       assert.ok(existsSync(link.split("#")[0]), `${guide}: ${link}`)
     }
     for (const needle of [`· v${version}`, "opencode plugin add opencode-tidy\n", `opencode plugin add github:itsfinidi/opencode-tidy#v${version}\n`,
-      "opencode plugin remove opencode-tidy@0.2.1\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1\n",
+      "opencode plugin remove opencode-tidy@0.3.1\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.3.1\n",
       "opencode plugin update opencode-tidy\n", `https://github.com/itsfinidi/opencode-tidy/releases/download/v${version}/${zip}`,
       "~/.config/opencode/skills/opencode-tidy/", "~/.opencode-tidy/backups/", "tidy-snapshot-", "Ctrl+O", "tidy_visibility",
       "`opencode-tidy`"]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
     // Older versions are named only in prose and in the pinned entries people must remove.
-    const pinned = /opencode plugin remove (?:opencode-tidy@0\.2\.1|github:itsfinidi\/opencode-tidy#v0\.2\.1)\n/g
-    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-2]\.\d/, guide)
+    const pinned = /opencode plugin remove (?:opencode-tidy@0\.3\.1|github:itsfinidi\/opencode-tidy#v0\.3\.1)\n/g
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-3]\.\d/, guide)
   }
   assert.ok(readFileSync("CHANGELOG.md", "utf8").startsWith(
     `# Changelog\n\n## [${version}](https://github.com/itsfinidi/opencode-tidy/releases/tag/v${version}) — `))

@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.4.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.4.0) — Clean up many projects at once
+
+- Desktop's **Manage projects** has a **Show** filter (All projects, Unused for
+  over a month, over 3, 6 or 12 months, Folder not found) and **Select all shown
+  (N)**, which never ticks Global.
+- A session's project menu in Desktop has **Hide this project** and **Show this
+  project again**. A **Hidden from the list** notice offers **Undo**.
+- The agent's `tidy_visibility` tool has a new `projects` action and previews
+  that hide projects by folder (`under`, whole path components: `/tmp` never
+  matches `/tmpfiles`) or by last use (`unusedMonths`, 1 to 120 calendar
+  months). They skip Global, hidden projects and folders that no longer exist,
+  and still need your separate yes before anything changes. Project names now
+  also resolve through the local copy.
+- Desktop (local server only) and the terminal save `~/.opencode-tidy/catalog.json`:
+  each local project's path, name and last use, plus the date of the copy. Never
+  Global, archived, remote or workspace projects. It holds plain-text paths, is
+  kept on uninstall and can be deleted at any time; it is recreated.
+- Without a copy, or with an old one (over 30 days, or over 24 hours for
+  `unusedMonths`), the tool answers `no-catalog` or `stale-catalog` and changes
+  nothing; the agent asks you to open Desktop or run `/manage-projects`.
+- Session deletion is unchanged: one local project at a time, off by default.
+- Pinned-upgrade examples in the ten guides now remove `0.3.1` entries.
+
+### Compatibility
+
+- Real client: not checked yet for the 0.4.0 features.
+- Simulated automated tests only for now: the filter, **Select all shown**, the
+  project menu and notice, the local copy, and the chat selections by folder and
+  last use.
+- Windows and macOS: automated tests only.
+
 ## [0.3.1](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.3.1) — Hide the sessions of hidden projects in Desktop
 
 - Desktop now also hides the sessions of hidden projects in Home, Home search,

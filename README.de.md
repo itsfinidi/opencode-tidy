@@ -30,7 +30,7 @@ Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle Op
 
 *Wenn du `sandbox` mit dieser Auswahl aus der Liste entfernst, bleiben Dateien und Chats erhalten.*
 
-## Installation · v0.3.1
+## Installation · v0.4.0
 
 ### Desktop, Terminal und Chat
 
@@ -43,7 +43,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (auf diese Version festgelegt)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.3.1
+opencode plugin add github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
 Ersetze zum Deinstallieren `add` durch `remove` im verwendeten Befehl. Der npm-Eintrag bleibt auf der installierten Version, bis du ihn aktualisierst:
@@ -54,24 +54,24 @@ opencode plugin update opencode-tidy
 
 Um einen GitHub-Eintrag auf eine neuere Version umzustellen, entferne ihn und füge das neue Tag hinzu.
 
-**Update von 0.2.1:** Auf eine Version festgelegte Einträge werden nie aktualisiert. Prüfe deinen Eintrag mit `opencode plugin list`, entferne ihn mit dem passenden Befehl und führe dann einen der Installationsbefehle oben aus. Deine ausgeblendeten Projekte bleiben erhalten.
+**Update von 0.3.1:** Auf eine Version festgelegte Einträge werden nie aktualisiert. Prüfe deinen Eintrag mit `opencode plugin list`, entferne ihn mit dem passenden Befehl und führe dann einen der Installationsbefehle oben aus. Deine ausgeblendeten Projekte bleiben erhalten.
 
 ```sh
-opencode plugin remove opencode-tidy@0.2.1
+opencode plugin remove opencode-tidy@0.3.1
 ```
 
 ```sh
-opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
+opencode plugin remove github:itsfinidi/opencode-tidy#v0.3.1
 ```
 
-**Nur Terminal:** Füge statt der Befehle `"opencode-tidy@0.3.1"` unter `plugins` in `~/.config/opencode/cli.json` ein. Entferne diesen Eintrag zur Deinstallation; ersetze ihn für ein Update. So kommen nur die Terminal-Befehle hinzu. Für den Chat installiere zusätzlich den eigenständigen Skill (siehe **Mit dem Agenten chatten**).
+**Nur Terminal:** Füge statt der Befehle `"opencode-tidy@0.4.0"` unter `plugins` in `~/.config/opencode/cli.json` ein. Entferne diesen Eintrag zur Deinstallation; ersetze ihn für ein Update. So kommen nur die Terminal-Befehle hinzu. Für den Chat installiere zusätzlich den eigenständigen Skill (siehe **Mit dem Agenten chatten**).
 
 ### Lokale Installation
 
-1. Entpacke die [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.1.zip)-Datei in einen dauerhaften Ordner oder klone diese Version. Alle kompilierten Dateien sind enthalten. Eine Installation mit npm ist nicht nötig.
+1. Entpacke die [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.4.0.zip)-Datei in einen dauerhaften Ordner oder klone diese Version. Alle kompilierten Dateien sind enthalten. Eine Installation mit npm ist nicht nötig.
 
    ```sh
-   git clone --branch v0.3.1 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.4.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Führe in diesem Ordner das Installationsprogramm aus (Node.js 24 oder neuer). Wähle Desktop, Terminal oder beides, prüfe die Vorschau und bestätige.
@@ -112,6 +112,12 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 - `/undo-hide` — Holt das mit dem letzten `/manage-projects` entfernte Projekt zurück.
 - `/recover-tidy` — Stellt beschädigte Einstellungen nach Rückfrage aus der Sicherung wieder her.
 
+### Viele Projekte aufräumen
+
+Öffne in Desktop **Projekte verwalten** und grenze die Liste mit **Anzeigen** ein: **Alle Projekte**, **Seit über einem Monat ungenutzt**, **Seit über 3 Monaten ungenutzt**, **Seit über 6 Monaten ungenutzt**, **Seit über 12 Monaten ungenutzt** oder **Ordner nicht gefunden**. Klicke dann auf **Alle angezeigten auswählen (N)** (Global wird nie angehakt), prüfe die Auswahl und entferne sie wie gewohnt aus der Liste. Ein einzelnes Projekt lässt sich auch über das Projektmenü einer Sitzung aus- oder einblenden: **Dieses Projekt ausblenden** oder **Dieses Projekt wieder anzeigen**. Ein Hinweis **Aus der Liste ausgeblendet** bietet **Rückgängig** an. Im Terminal nutzt du `/manage-projects`.
+
+Bitte im Chat zum Beispiel „blende alles unter /tmp aus“ oder „blende die Projekte aus, die ich seit 3 Monaten nicht genutzt habe“. Der Agent zeigt jedes Projekt, das er ausblenden würde, samt Anzahl und die übersprungenen (schon ausgeblendet, Ordner nicht gefunden, Global) und wartet auf dein Ja in einer eigenen Nachricht. Dafür braucht er die lokale Kopie deiner Projektliste (siehe **Einstellungen und Wiederherstellung**). Fehlt sie oder ist sie alt, bittet dich der Agent, Desktop zu öffnen oder `/manage-projects` auszuführen.
+
 ### Sitzungen löschen (optional)
 
 Standardmäßig aus. Beim Entfernen **eines einzelnen lokalen Projekts** aktivierst du in Desktop **Auch die Sitzungen dieses Projekts endgültig löschen** oder wählst diese Option nach der Projektauswahl in `/manage-projects`. Tidy zählt alle Sitzungen genau dieses Ordners, auch archivierte und Untersitzungen, und fragt mit Ordner und Anzahl erneut nach. Gelöscht wird erst, nachdem das Projekt ausgeblendet ist. **Gelöschte Sitzungen lassen sich nicht wiederherstellen**: Rückgängig stellt nur die Sichtbarkeit wieder her. Projektdateien bleiben unberührt.
@@ -127,6 +133,8 @@ Das Plugin gibt dem OpenCode-Agenten das Werkzeug `tidy_visibility` und den Skil
 - „Zeig sandbox wieder an“ oder „Stelle alle ausgeblendeten Projekte wieder her“
 - „Welche ausgeblendeten Ordner gibt es nicht mehr?“
 - „Speichere eine Kopie meiner ausgeblendeten Projekte“ oder „Importiere tidy-20261215-103000.json“
+- „Welche Projekte habe ich zuletzt nicht benutzt?“
+- „Blende alles unter /tmp aus“ oder „Blende die Projekte aus, die ich seit 3 Monaten nicht genutzt habe“
 
 Was dich erwartet:
 
@@ -141,15 +149,15 @@ Was dich erwartet:
 
 ### Eigenständiger Skill
 
-Ohne das Plugin, etwa bei einer reinen Terminal-Installation, kannst du nur den Skill hinzufügen. Er braucht Node.js 24 oder neuer. Lade [opencode-tidy-skill-0.3.1.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.1/opencode-tidy-skill-0.3.1.zip) herunter und entpacke es nach `~/.config/opencode/skills/opencode-tidy/`, sodass `SKILL.md` direkt in diesem Ordner liegt (Linux und macOS, danach Windows PowerShell):
+Ohne das Plugin, etwa bei einer reinen Terminal-Installation, kannst du nur den Skill hinzufügen. Er braucht Node.js 24 oder neuer. Lade [opencode-tidy-skill-0.4.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.4.0/opencode-tidy-skill-0.4.0.zip) herunter und entpacke es nach `~/.config/opencode/skills/opencode-tidy/`, sodass `SKILL.md` direkt in diesem Ordner liegt (Linux und macOS, danach Windows PowerShell):
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.3.1.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.4.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.4.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 Dieser Ordner wurde nur unter Linux geprüft; unter macOS und Windows ist er nicht verifiziert. Wenn du `XDG_CONFIG_HOME` gesetzt hast, nimm stattdessen `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. OpenCode erkennt den Skill ohne Neustart. Der Agent führt das enthaltene Hilfsprogramm `tidy.mjs` mit Node.js über sein Shell-Werkzeug aus, daher fragt OpenCode eventuell vor jedem Befehl nach. Das Hilfsprogramm ändert die Einstellungen des Computers, auf dem es läuft, und ändert in einer über SSH geöffneten Shell nichts. Ist das Plugin ebenfalls installiert, ersetzt diese Kopie den Skill des Plugins und der Agent nutzt weiterhin das Werkzeug des Plugins. Lösche für ein Update den Ordner und führe die Befehle oben mit dem neueren ZIP erneut aus. Lösche den Ordner, um den Skill zu entfernen.
@@ -157,6 +165,8 @@ Dieser Ordner wurde nur unter Linux geprüft; unter macOS und Windows ist er nic
 ## Einstellungen und Wiederherstellung
 
 Lokale Clients desselben Kontos nutzen `~/.opencode-tidy/projects.json` gemeinsam. Die Datei enthält Pfade im Klartext und sollte privat bleiben. Auch Kopien aus dem Chat in `backups/` und ausstehende Bestätigungen in `previews.json` enthalten Pfade. Desktop speichert die Auswahl für entfernte Server getrennt. Öffne nach einem Update zuerst Desktop, damit eine fehlende Datei aus den gespeicherten Einstellungen erstellt wird. Eine vorhandene Datei hat Vorrang.
+
+Für den Filter nach letzter Nutzung und für die Auswahl des Agenten nach Ordner oder letzter Nutzung speichern Desktop (nur lokaler Server) und das Terminal zusätzlich `~/.opencode-tidy/catalog.json`: Pfad, Name und letzte Nutzung jedes lokalen Projekts sowie das Datum der Kopie. Global sowie archivierte, entfernte und Workspace-Projekte fehlen darin. Desktop schreibt sie beim Start, beim Öffnen von **Projekte verwalten** und nach jedem Aus- oder Einblenden; das Terminal beim Start und mit `/manage-projects`. Sie enthält Pfade im Klartext; halte sie privat. Wie die übrigen Dateien bleibt sie bei der Deinstallation erhalten. Du kannst sie jederzeit löschen; sie wird neu angelegt.
 
 Zum Zurücksetzen der lokalen Auswahl schließe beide Clients, sichere die Datei und ersetze den Inhalt durch `[]`. Verschiebe eine nach einem Absturz verbliebene `projects.json.lock` nur bei geschlossenen Clients.
 
@@ -166,7 +176,7 @@ Entferne zur Deinstallation einer lokalen Kopie den Plugin-Pfad aus beiden Konfi
 
 ## Kompatibilität und Grenzen
 
-Manuell geprüft: Linux (Desktop und Terminal 2.5.1), Windows (Desktop 2.5.1, Terminal 2.4.2 und 2.5.1). Für macOS sind nur automatische Tests eingerichtet. Sie simulieren die Clients, nicht die gesamte Oberfläche. Rückgängig, das Löschen von Sitzungen, die Wiederherstellung und das Installationsprogramm wurden zusätzlich unter Linux (Desktop und Terminal 2.5.1) mit einem Wegwerfprofil von Hand geprüft; unter Windows und macOS bisher nur durch simulierte Tests. Chat (0.3.0): Unter Linux (2.5.1) mit einem Wegwerfprofil wurde das Werkzeug direkt ohne Modell aufgerufen und das eigenständige Hilfsprogramm von Hand ausgeführt; Auflisten, Ausblenden und Wiederherstellen erschienen in Desktop und nach erneutem Öffnen von **Ctrl+O** im Terminal. Updates von 0.2.1 über npm und GitHub wurden mit einer lokalen Registry und einem lokalen Git-Spiegel geprüft. Keine Unterhaltung mit einem Modell wurde getestet: Das Verhalten des Agenten wurde nur in vorgegebenen Szenarien durchgespielt. Vorschauen und Bestätigung, Kopien und die Prüfung fehlender Ordner haben nur simulierte automatische Tests, ebenso alles Neue unter Windows und macOS. Ausblenden von Sitzungen (0.3.1): von Hand unter Linux (Desktop 2.5.1) mit einem Wegwerfprofil geprüft – Startseite, deren Suche, Sitzungssuche, Palette, Posteingang, ein offener Tab und ein sichtbares Projekt in einem ausgeblendeten Ordner. Ausblenden und Wiederherstellen wurden geprüft, während die Startseite, die Sitzungssuche oder der Posteingang angezeigt wurden, Wiederherstellen bei geöffneter Suche der Startseite sowie Aus- und Einschalten und Neuladen des Plugins bei angezeigtem Posteingang. Andere Sitzungslisten mit demselben Mechanismus wurden nicht geprüft; Windows und macOS nur mit automatisierten Tests.
+Manuell geprüft: Linux (Desktop und Terminal 2.5.1), Windows (Desktop 2.5.1, Terminal 2.4.2 und 2.5.1). Für macOS sind nur automatische Tests eingerichtet. Sie simulieren die Clients, nicht die gesamte Oberfläche. Rückgängig, das Löschen von Sitzungen, die Wiederherstellung und das Installationsprogramm wurden zusätzlich unter Linux (Desktop und Terminal 2.5.1) mit einem Wegwerfprofil von Hand geprüft; unter Windows und macOS bisher nur durch simulierte Tests. Chat (0.3.0): Unter Linux (2.5.1) mit einem Wegwerfprofil wurde das Werkzeug direkt ohne Modell aufgerufen und das eigenständige Hilfsprogramm von Hand ausgeführt; Auflisten, Ausblenden und Wiederherstellen erschienen in Desktop und nach erneutem Öffnen von **Ctrl+O** im Terminal. Updates von 0.2.1 über npm und GitHub wurden mit einer lokalen Registry und einem lokalen Git-Spiegel geprüft. Keine Unterhaltung mit einem Modell wurde getestet: Das Verhalten des Agenten wurde nur in vorgegebenen Szenarien durchgespielt. Vorschauen und Bestätigung, Kopien und die Prüfung fehlender Ordner haben nur simulierte automatische Tests, ebenso alles Neue unter Windows und macOS. Ausblenden von Sitzungen (0.3.1): von Hand unter Linux (Desktop 2.5.1) mit einem Wegwerfprofil geprüft – Startseite, deren Suche, Sitzungssuche, Palette, Posteingang, ein offener Tab und ein sichtbares Projekt in einem ausgeblendeten Ordner. Ausblenden und Wiederherstellen wurden geprüft, während die Startseite, die Sitzungssuche oder der Posteingang angezeigt wurden, Wiederherstellen bei geöffneter Suche der Startseite sowie Aus- und Einschalten und Neuladen des Plugins bei angezeigtem Posteingang. Andere Sitzungslisten mit demselben Mechanismus wurden nicht geprüft; Windows und macOS nur mit automatisierten Tests. Massenbereinigung (0.4.0): der Projektfilter, **Alle angezeigten auswählen (N)**, das Projektmenü, die lokale Kopie und die Chat-Auswahl nach Ordner und letzter Nutzung haben vorerst nur simulierte automatische Tests. Sie wurden noch nicht in einem echten Client geprüft, auch nicht unter Windows oder macOS.
 
 Desktop nutzt UI-Selektoren und fängt die Ordnersuche kurzzeitig ab. Bei Problemen nach einem Update oder Abbruch versuche die Wiederherstellung erneut oder nutze den lokalen Befehl. Mehrdeutige Namen können sichtbar bleiben. Das Terminal filtert eine gemeinsam genutzte Liste im Speicher. Verwende einen lokalen Server. Remote-Verbindungen und Worktrees sind nicht vollständig geprüft. Zum Ausblenden von Sitzungen nutzt Desktop eine interne Funktion. Ändert eine künftige OpenCode-Version sie, bleiben die Sitzungen einfach sichtbar. Eine Liste, die beim Start von Desktop schon angezeigt wird, kann sie bis zur nächsten Aktualisierung zeigen. Nach dem Aus- und erneuten Einschalten von Tidy kann eine Liste, die Desktop zwischendurch aktualisiert hat, ungefiltert bleiben, bis du sie erneut öffnest. Im Terminal führen `/sessions` mit allen Projekten und die Sitzungen in **Ctrl+O** sie weiterhin auf.
 
