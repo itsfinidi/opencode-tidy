@@ -12,6 +12,7 @@ import { createPreferences } from "./src/preferences.cjs"
 import { createVisibility } from "./src/visibility.cjs"
 import previewStore from "./src/previews.cjs"
 import copyStore from "./src/backups.cjs"
+import catalogStore from "./src/catalog.cjs"
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "tidy-agent-"))
@@ -1029,4 +1030,43 @@ test("native tool and helper share previews; the helper confirms a preview made 
   const spare = ask({ action: "preview", operation: "hide", targets: [a] })
   assert.deepEqual(await call(tool, { action: "cancel", token: spare.token }), { status: "cancelled", paths: [id(a)], count: 1 })
   assert.deepEqual(ask({ action: "list" }), result("listed"))
+})
+
+test("catalog keeps the newest copy, normalizes paths and drops Global", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-catalog-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const catalog = catalogStore.createCatalog(dir)
+  assert.equal(catalog.read(), undefined)
+  assert.equal(catalog.write([{ path: "/w/a/", name: "A", lastUsed: 5 }, { path: "/w/a", lastUsed: 9 }, { path: "/" }, { path: "rel/x" }, { path: "/w/b" }], 2000), true)
+  assert.equal(catalog.write([{ path: "/w/old" }], 1000), false)
+  const copy = catalog.read()
+  assert.equal(copy.saved, 2000)
+  assert.deepEqual(copy.projects.map(item => item.path).sort(), ["/w/a", "/w/b"])
+  assert.equal(copy.projects.find(item => item.path === "/w/a").lastUsed, 9)
+  assert.equal(copy.projects.find(item => item.path === "/w/a").name, "A")
+  assert.equal(catalog.write([{ path: "/w/new" }], 3000), true)
+  assert.deepEqual(catalog.read().projects.map(item => item.path), ["/w/new"])
+  if (process.platform !== "win32") {
+    assert.equal(statSync(join(dir, "catalog.json")).mode & 0o777, 0o600)
+    assert.deepEqual(readdirSync(dir), ["catalog.json"])
+  }
+})
+
+test("a damaged or foreign catalog reads as no copy", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-catalog-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const catalog = catalogStore.createCatalog(dir)
+  for (const text of ["{", JSON.stringify({ version: 2, saved: 1, projects: [] }),
+    JSON.stringify({ version: 1, saved: 1, projects: [{ path: "x" }] })]) {
+    writeFileSync(join(dir, "catalog.json"), text)
+    assert.equal(catalog.read(), undefined)
+  }
+})
+
+test("unused counts calendar months back from now", () => {
+  const now = Date.UTC(2026, 11, 16)
+  assert.equal(core.unused(Date.UTC(2026, 8, 15), 3, now), true)
+  assert.equal(core.unused(Date.UTC(2026, 8, 17), 3, now), false)
+  assert.equal(core.unused(0, 1, now), true)
+  assert.equal(core.unused(undefined, 1, now), true)
 })

@@ -20,6 +20,16 @@ function key(server, directory) {
   return JSON.stringify([server, normalize(directory)])
 }
 
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
 function localPaths(keys) {
   const paths = []
   for (const id of keys) {
@@ -49,7 +59,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, localPaths, createUndo }
+module.exports = { key, normalize, unused, localPaths, createUndo }
 
 return module.exports
 })()
