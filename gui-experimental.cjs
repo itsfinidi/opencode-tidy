@@ -940,6 +940,23 @@ function sessionFilter(ctx) {
   }
 }
 
+// The key the project menu acts on: the session's listed project, by its ID in
+// the server's project list, as Manage projects and the session filter see it.
+// Desktop 2.5.1 gives the session's project no canonical folder. Nothing for
+// Global, a session outside a listed project, or an ID with no single folder.
+function menuTarget(ctx, session) {
+  const id = session?.project?.id
+  const server = session?.server?.id
+  if (!session?.listedProject || !id || id === "global" || typeof server !== "string") return null
+  let list = []
+  try { list = ctx.servers.get(server)?.data?.project?.list() || [] } catch {}
+  const folders = new Set()
+  for (const project of list) {
+    if (project?.id === id && typeof project.canonical === "string") folders.add(key(server, project.canonical))
+  }
+  return folders.size === 1 ? [...folders][0] : null
+}
+
 // Only normalized local paths cross the main-process boundary. A server URL or
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
@@ -1736,45 +1753,52 @@ return module.exports
     filter.sessions = sessions
     const stopSync = syncPreferences(ctx, filter)
     const stopWatching = watchAdd(ctx, filter)
+    // Only in a window: main gets an inert placeholder for solid-js.
+    const { untrack } = require("solid-js")
+    async function show(target) {
+      const text = copy(ctx)
+      if (await filter.save([], [target])) {
+        filter.undo.invalidate()
+        ctx.toast?.show({ title: text.restored, variant: "success" })
+      }
+    }
+    async function hide(target) {
+      const text = copy(ctx)
+      const before = [...hidden(ctx)]
+      const saved = await filter.save([target], [])
+      if (!saved) return
+      filter.undo.record(before, [...hidden(ctx)], [target])
+      ctx.toast?.show({
+        title: text.menuHidden,
+        variant: "success",
+        actions: [{
+          label: text.undoShort,
+          async run() {
+            if (!filter.undo.keys().includes(target)) return
+            if (await filter.save([], [target])) filter.undo.invalidate()
+          }
+        }]
+      })
+    }
     ctx.add(Slot, {
       at: "session.location.menu",
+      // The slot renders once and a newly routed session arrives through the
+      // same input, so every read goes through input.session.
       render(input) {
-        const project = input?.session?.project
-        if (!project || project.id === "global" || !project.canonical) return null
-        const target = key(input.session.server.id, project.canonical)
-        const text = copy(ctx)
-        if (hidden(ctx).has(target)) {
-          return ctx.ui.MenuItem({
-            label: text.menuShow,
-            async onSelect() {
-              const saved = await filter.save([], [target])
-              if (saved) {
-                filter.undo.invalidate()
-                ctx.toast?.show({ title: text.restored, variant: "success" })
-              }
+        const target = () => menuTarget(ctx, input.session)
+        return () => {
+          if (!target()) return null
+          return untrack(() => ctx.ui.MenuItem({
+            get label() {
+              const id = target()
+              return id && hidden(ctx).has(id) ? copy(ctx).menuShow : copy(ctx).menuHide
+            },
+            onSelect() {
+              const id = target()
+              if (id) return hidden(ctx).has(id) ? show(id) : hide(id)
             }
-          })
+          }))
         }
-        return ctx.ui.MenuItem({
-          label: text.menuHide,
-          async onSelect() {
-            const before = [...hidden(ctx)]
-            const saved = await filter.save([target], [])
-            if (!saved) return
-            filter.undo.record(before, [...hidden(ctx)], [target])
-            ctx.toast?.show({
-              title: text.menuHidden,
-              variant: "success",
-              actions: [{
-                label: text.undoShort,
-                async run() {
-                  if (!filter.undo.keys().includes(target)) return
-                  if (await filter.save([], [target])) filter.undo.invalidate()
-                }
-              }]
-            })
-          }
-        })
       }
     })
     ctx.add(SettingsPage, {

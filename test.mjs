@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm"
 import { JSDOM } from "jsdom"
 import * as gui from "@opencode/plugin/gui"
 import * as effect from "effect"
+import * as solid from "solid-js"
 
 // Node loads Solid's server build, which never re-runs effects. A test can swap
 // in a stub to drive createKeyed by hand.
@@ -17,7 +18,7 @@ function windowFor(value = [], locale = "es-ES", bridge, customize) {
   if (existsSync(file)) runInNewContext(readFileSync(file, "utf8"), {
     exports, document, queueMicrotask, setTimeout, clearTimeout, MutationObserver: document.defaultView.MutationObserver,
     MouseEvent: document.defaultView.MouseEvent,
-    require: id => ({ "@opencode/plugin/gui": guiModule, effect })[id]
+    require: id => ({ "@opencode/plugin/gui": guiModule, effect, "solid-js": solid })[id]
   })
   const commands = {
     async manage() {
@@ -951,62 +952,132 @@ function menuHarness() {
       for (const p of restore) paths.delete(p)
       return { paths: [...paths], error: "" }
     },
+    async catalog() { return { error: "" } },
   }
-  const made = windowFor([], "en", bridge)
+  // Like Desktop 2.5.1: the session's project has no canonical folder; the
+  // server's project list has it.
+  const listed = {
+    sidecar: [{ id: "p1", canonical: "/work/alpha" }, { id: "p2", canonical: "/work/beta" }, { id: "global", canonical: "/" }],
+    remote: [{ id: "p1", canonical: "/srv/alpha" }],
+  }
+  const made = windowFor([], "en", bridge, app => {
+    const get = app.servers.get
+    app.servers.get = id => ({ ...get(id), data: { project: { list: () => listed[id] || [] } } })
+  })
   const slot = made.app.slots.find(s => s.at === "session.location.menu")
-  const session = (project = { id: "p1", canonical: "/work/alpha" }, id = "sidecar") => ({ server: { id }, project })
+  const session = (id = "p1", server = "sidecar", listedProject = { worktree: "/work/alpha" }) =>
+    ({ server: { id: server }, project: id === null ? undefined : { id, worktree: "/work/alpha" },
+      listedProject: listedProject ?? undefined })
+  // One mounted render; the host re-runs the returned function when what it read changes.
+  const mount = initial => {
+    const input = { screen: {}, shown: true, session: initial }
+    const view = slot.render(input)
+    assert.equal(typeof view, "function")
+    return { input, item: () => view() }
+  }
   const tick = () => new Promise(resolve => setImmediate(resolve))
-  return { ...made, paths, calls, slot, session, tick }
+  return { ...made, paths, calls, slot, session, mount, tick, listed }
 }
 
 test("the project menu hides and shows the session's project on its own server", async () => {
-  const { app, state, slot, session, tick, calls } = menuHarness()
+  const { app, state, slot, session, mount, tick, calls } = menuHarness()
   assert.ok(slot)
-  const hide = slot.render({ session: session(), screen: {}, shown: true })
+  const menu = mount(session())
+  const hide = menu.item()
   assert.equal(hide.label, "Hide this project")
   await hide.onSelect()
   await tick()
   assert.equal(calls[0].remove.length, 1)
   assert.equal(calls[0].restore.length, 0)
-  assert.ok(state.value.some(v => v.includes("sidecar") && v.includes("/work/alpha")))
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar", "/work/alpha"])])
   assert.equal(app.toasts.at(-1).title, "Hidden from the list")
   assert.equal(app.toasts.at(-1).variant, "success")
   assert.equal(app.toasts.at(-1).actions[0].label, "Undo")
-  const show = slot.render({ session: session(), screen: {}, shown: true })
-  assert.equal(show.label, "Show this project again")
-  assert.equal(slot.render({ session: session(undefined, "remote") }).label, "Hide this project")
-  await show.onSelect()
+  // The same item follows the hide.
+  assert.equal(hide.label, "Show this project again")
+  await hide.onSelect()
   await tick()
   assert.equal(state.value.length, 0)
   assert.equal(app.toasts.at(-1).title, "Project restored")
+  assert.equal(hide.label, "Hide this project")
+  app.stop()
+})
+
+test("the menu follows the current session under one render", async () => {
+  const { app, state, session, mount, tick } = menuHarness()
+  const menu = mount(session("global", "sidecar", { worktree: "/" }))
+  assert.equal(menu.item(), null)
+  menu.input.session = session("p1")
+  const item = menu.item()
+  assert.equal(item.label, "Hide this project")
+  menu.input.session = session("p2")
+  await item.onSelect()
+  await tick()
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar", "/work/beta"])])
+  menu.input.session = session("p1")
+  assert.equal(item.label, "Hide this project")
+  menu.input.session = session("p2")
+  assert.equal(item.label, "Show this project again")
+  menu.input.session = session("p1", "sidecar", null)
+  assert.equal(menu.item(), null)
   app.stop()
 })
 
 test("the menu offers nothing for Global or a session outside a listed project", async () => {
-  const { app, slot, session } = menuHarness()
-  assert.equal(slot.render({ session: session(null) }), null)
-  assert.equal(slot.render({ session: session({ id: "global", canonical: "/" }) }), null)
-  assert.equal(slot.render({ session: session({ id: "p2" }) }), null)
+  const { app, session, mount } = menuHarness()
+  assert.equal(mount(session(null)).item(), null)
+  assert.equal(mount(session("global", "sidecar", { worktree: "/" })).item(), null)
+  assert.equal(mount(session("p1", "sidecar", null)).item(), null)
+  assert.equal(mount(session("unknown")).item(), null)
+  app.stop()
+})
+
+test("a menu hide on a remote server stays in Desktop and never reaches local preferences", async () => {
+  const { app, state, session, mount, tick, calls } = menuHarness()
+  await mount(session("p1", "remote", { worktree: "/srv/alpha" })).item().onSelect()
+  await tick()
+  assert.equal(calls.length, 0)
+  assert.deepEqual(state.value, [JSON.stringify(["remote", "/srv/alpha"])])
   app.stop()
 })
 
 test("the menu's Undo restores the hide and does nothing once the project was restored elsewhere", async () => {
-  const { app, slot, session, tick, state, calls } = menuHarness()
-  await slot.render({ session: session() }).onSelect()
+  const { app, session, mount, tick, state, calls } = menuHarness()
+  const item = mount(session()).item()
+  await item.onSelect()
   await tick()
   await app.toasts.at(-1).actions[0].run()
   await tick()
   assert.equal(state.value.length, 0)
   // Hide again, restore through the menu, then the old toast's Undo must be inert.
-  await slot.render({ session: session() }).onSelect()
+  await item.onSelect()
   await tick()
   const stale = app.toasts.at(-1).actions[0]
-  await slot.render({ session: session() }).onSelect()
+  await item.onSelect()
   await tick()
   const before = calls.length
   await stale.run()
   await tick()
   assert.equal(calls.length, before)
   assert.equal(state.value.length, 0)
+  app.stop()
+})
+
+test("Desktop still hides when saving the copy fails", async () => {
+  const paths = new Set()
+  const bridge = {
+    on() { return () => {} },
+    async initialize() { return { paths: [], error: "" } },
+    async change({ remove }) { for (const p of remove) paths.add(p); return { paths: [...paths], error: "" } },
+    async catalog() { throw new Error("main process gone") },
+  }
+  const { app, commands, document } = windowFor([], "en", bridge)
+  await new Promise(resolve => setImmediate(resolve))
+  await commands.manage()
+  document.querySelector("input[type=checkbox]").click()
+  document.querySelector("button[type=submit]").click()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([...paths], ["c:/a/demo"])
   app.stop()
 })
