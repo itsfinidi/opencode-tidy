@@ -1081,3 +1081,25 @@ test("Desktop still hides when saving the copy fails", async () => {
   assert.deepEqual([...paths], ["c:/a/demo"])
   app.stop()
 })
+
+test("the filter select follows the theme so its options stay readable", async () => {
+  const { app, commands, document, pick } = filterWindow()
+  const scheme = () => document.querySelector("select").style.colorScheme
+  // jsdom does not resolve `color: inherit`, so resolve it from the body like a browser.
+  const real = document.defaultView.getComputedStyle.bind(document.defaultView)
+  document.defaultView.getComputedStyle = el => el.tagName === "SELECT" ? real(document.body) : real(el)
+  document.body.style.color = "rgb(240, 240, 240)"
+  await commands.manage()
+  assert.equal(scheme(), "dark")
+  document.body.style.color = "rgb(20, 20, 20)"
+  pick("3")
+  assert.equal(scheme(), "light")
+  document.body.style.color = "rgb(240, 240, 240)"
+  pick("all")
+  assert.equal(scheme(), "dark")
+  document.body.style.color = ""
+  document.body.style.color = "not a colour"
+  pick("1")
+  assert.equal(scheme(), "")
+  app.stop()
+})

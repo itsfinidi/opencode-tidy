@@ -792,7 +792,22 @@ function manager(ctx, rows, filter) {
       }
     }
   }
+  // The native options popup takes its palette from color-scheme, not from the
+  // text colour, so follow the theme through the luminance of the text.
+  function matchTheme() {
+    let scheme = ""
+    try {
+      const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(document.defaultView.getComputedStyle(period).color || "")
+      if (rgb) {
+        const [r, g, b] = rgb.slice(1).map(v => Number(v) / 255)
+          .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        scheme = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "dark" : "light"
+      }
+    } catch {}
+    period.style.colorScheme = scheme
+  }
   function render() {
+    matchTheme()
     notice.hidden = !filter.warning
     notice.textContent = filter.warning || ""
     recover.hidden = !filter.damaged
@@ -859,6 +874,8 @@ function manager(ctx, rows, filter) {
     else filter.renderManager = undefined
   }
   render()
+  // Not connected yet on the first render: measure again once the page is.
+  queueMicrotask(matchTheme)
   return form
 }
 
