@@ -26,6 +26,8 @@
 
 Projet terminé, historique à garder ? Cette extension non officielle d’OpenCode filtre l’accueil, le sélecteur de projet des nouvelles sessions, Paramètres → Projets et le terminal local. Dans Desktop, les sessions d’un projet masqué quittent aussi l’accueil et les listes de sessions récentes, mais une recherche saisie les retrouve toujours. Masquer un projet **ne limite pas l’accès**. Supprimer les sessions d’un projet est une étape distincte, facultative et désactivée par défaut.
 
+> **OpenCode 2.6 :** Desktop 2.6 ne charge plus la partie Desktop de Tidy. Le terminal et l'agent continuent de fonctionner. Voir [#7](https://github.com/itsfinidi/opencode-tidy/issues/7).
+
 ![Gestionnaire : sandbox sélectionné, case de suppression définitive des sessions décochée](docs/screenshots/en.png)
 
 *Avec ces réglages, retirer `sandbox` de la liste conserve ses fichiers et ses conversations.*

@@ -26,6 +26,8 @@
 
 Done with a project but still need its history? This unofficial OpenCode plugin filters Home, the new-session project picker, Settings → Projects and the local terminal. In Desktop, a hidden project's sessions also leave Home and the recent session lists, but a typed search still finds them. Hiding a project does **not** restrict access. Deleting a project's sessions is a separate, optional step, off by default.
 
+> **OpenCode 2.6:** Desktop 2.6 no longer loads Tidy's Desktop part. The terminal and the agent keep working. See [#7](https://github.com/itsfinidi/opencode-tidy/issues/7).
+
 ![Manage projects: sandbox selected, permanent session deletion unchecked](docs/screenshots/en.png)
 
 *With these settings, removing `sandbox` from the list keeps its files and conversations.*

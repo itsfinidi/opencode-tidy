@@ -26,6 +26,8 @@
 
 Terminou um projeto mas quer guardar o histórico? Este plugin não oficial do OpenCode filtra o ecrã inicial, a seleção de projetos de novas sessões, Definições → Projetos e o terminal local. No Desktop, as sessões de um projeto oculto também saem do ecrã inicial e das listas de sessões recentes, mas uma pesquisa escrita continua a encontrá-las. Ocultar **não restringe o acesso**. Eliminar as sessões de um projeto é um passo à parte, opcional e desativado por predefinição.
 
+> **OpenCode 2.6:** O Desktop 2.6 já não carrega a parte Desktop do Tidy. O terminal e o agente continuam a funcionar. Ver [#7](https://github.com/itsfinidi/opencode-tidy/issues/7).
+
 ![Gestor com sandbox selecionado e a opção de eliminar permanentemente as sessões desmarcada](docs/screenshots/en.png)
 
 *Com esta seleção, remover `sandbox` da lista mantém os ficheiros e as conversas.*
