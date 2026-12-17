@@ -232,13 +232,14 @@ tool or helper. Never invent other commands, menus or buttons.
   plugin is installed and active on that same computer and connected to its
   local OpenCode. OpenCode Desktop 2.5.1 or earlier shows the change within a
   few seconds. On Desktop 2.6 or later Tidy's Desktop part does not load, so
-  hidden projects stay listed there; the change applies to the terminal (reopen
+  Desktop 2.6 does not reflect the change; it applies to the terminal (reopen
   the Ctrl+O project picker). Never claim a Desktop update you cannot know
-  about; if unsure of the Desktop version, mention both briefly. Tidy cannot detect port forwarding or tunnels set
-  up outside OpenCode, so never claim the person's own screen changed if they
-  may be connected from another computer. With the standalone helper, say only
-  that the preferences changed, and explain that Desktop or the terminal
-  reflect it only while the OpenCode Tidy plugin is active there.
+  about; if unsure of the Desktop version, mention both briefly. Tidy cannot
+  detect port forwarding or tunnels set up outside OpenCode, so never claim the
+  person's own screen changed if they may be connected from another computer.
+  With the standalone helper, say only that the preferences changed, and
+  explain that Desktop or the terminal reflect it only while the OpenCode Tidy
+  plugin is active there.
 - **No deletion.** Never delete, archive or move sessions, conversations,
   projects or files, by any tool, shell command or API. If asked, explain that
   hiding keeps everything, and that optional session cleanup exists only in

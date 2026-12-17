@@ -25,13 +25,14 @@
 
 ### Compatibility
 
-**OpenCode 2.6 and later:** Desktop 2.6 replaced the Desktop app and no longer
-loads Tidy's Desktop part (any Tidy version). Its plugin API offers no way to
-filter Desktop's project or session lists, so the Desktop features need
-OpenCode Desktop 2.5.1 or earlier. Checked on 2.6.0 (Linux, disposable
-profile): the terminal part loads and installs its Ctrl+O filter, and the
-agent's tool answers (listing hidden and visible projects). The terminal, the
-chat and the local copy (written by the terminal) work on 2.6.
+**OpenCode 2.6 and later:** OpenCode Desktop 2.6 no longer loads Tidy's
+Desktop part (any Tidy version). Its release notes say GUI plugins moved to a
+new format, and its plugin API offers no way we found to filter Desktop's
+project or session lists, so the Desktop features need OpenCode Desktop 2.5.1
+or earlier. Checked on 2.6.0 (Linux, disposable profile): the terminal part
+loads and installs its Ctrl+O filter, and the agent's tool answers (listing
+hidden and visible projects). The terminal, the chat and the local copy
+(written by the terminal) work on 2.6.
 
 Linux, OpenCode 2.5.1, disposable profile and sample projects:
 
