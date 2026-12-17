@@ -26,6 +26,8 @@
 
 Projekt abgeschlossen, aber der Verlauf ist noch wichtig? Dieses inoffizielle OpenCode-Plugin filtert die Startseite, die Projektauswahl neuer Sitzungen, Einstellungen → Projekte und das lokale Terminal. In Desktop verschwinden die Sitzungen eines ausgeblendeten Projekts auch von der Startseite und aus den Listen der letzten Sitzungen, eine eingetippte Suche findet sie aber weiterhin. Ausblenden ist **kein Zugriffsschutz**. Das Löschen der Sitzungen eines Projekts ist ein eigener, optionaler Schritt und standardmäßig aus.
 
+> **OpenCode 2.6:** Desktop 2.6 lädt den Desktop-Teil von Tidy nicht mehr. Terminal und Agent funktionieren weiterhin. Siehe [#7](https://github.com/itsfinidi/opencode-tidy/issues/7).
+
 ![Projektverwaltung: sandbox ausgewählt, endgültiges Löschen der Sitzungen deaktiviert](docs/screenshots/en.png)
 
 *Wenn du `sandbox` mit dieser Auswahl aus der Liste entfernst, bleiben Dateien und Chats erhalten.*
