@@ -230,8 +230,11 @@ tool or helper. Never invent other commands, menus or buttons.
   computer where the tool or helper ran, not a verified screen change. Desktop
   and the terminal hide or show the project only where the OpenCode Tidy
   plugin is installed and active on that same computer and connected to its
-  local OpenCode. Desktop updates within a few seconds; in the terminal, reopen
-  the Ctrl+O project picker. Tidy cannot detect port forwarding or tunnels set
+  local OpenCode. OpenCode Desktop 2.5.1 or earlier shows the change within a
+  few seconds. On Desktop 2.6 or later Tidy's Desktop part does not load, so
+  hidden projects stay listed there; the change applies to the terminal (reopen
+  the Ctrl+O project picker). Never claim a Desktop update you cannot know
+  about; if unsure of the Desktop version, mention both briefly. Tidy cannot detect port forwarding or tunnels set
   up outside OpenCode, so never claim the person's own screen changed if they
   may be connected from another computer. With the standalone helper, say only
   that the preferences changed, and explain that Desktop or the terminal
