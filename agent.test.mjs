@@ -1242,6 +1242,10 @@ test("Windows under matches drive identities case-insensitively", async t => {
   assert.deepEqual(root.paths, ["c:/work/app", "c:/work/apptwo", "c:/work"])
   assert.ok(!root.paths.some(path => path.startsWith("d:") || path.startsWith("//")))
   assert.equal((await run({ action: "preview", operation: "hide", under: "D:\\" })).paths.join(), "d:/other")
+  // "/" selects every drive's projects, never Global or a network share.
+  const every = await run({ action: "preview", operation: "hide", under: "/" })
+  assert.deepEqual(every.paths, ["c:/work/app", "c:/work/apptwo", "d:/other", "c:/work"])
+  assert.ok(!every.paths.includes("/"))
   assert.equal((await run({ action: "preview", operation: "hide", under: "relative" })).status, "invalid")
 })
 

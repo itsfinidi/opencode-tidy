@@ -470,7 +470,8 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     if (!fresh(value.saved, byFolder ? COPY_NAMES : COPY_USE)) return result("stale-catalog", [], { saved: iso(value.saved) })
     const skipped = { hidden: [], missing: [] }, targets = []
     for (const { path, lastUsed } of value.projects) {
-      if (byFolder ? path !== prefix.root && !path.startsWith(prefix.start) : !unused(lastUsed, unusedMonths, now())) continue
+      // "/" means every project: Windows identities start with a drive, not "/".
+      if (byFolder ? prefix.root !== "/" && path !== prefix.root && !path.startsWith(prefix.start) : !unused(lastUsed, unusedMonths, now())) continue
       if (unc(path)) continue
       if (hidden.has(path)) skipped.hidden.push(path)
       else if (probe(path)) skipped.missing.push(path)
