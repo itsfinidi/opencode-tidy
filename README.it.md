@@ -26,6 +26,8 @@
 
 Hai finito un progetto ma vuoi mantenerne la cronologia? Questo plugin non ufficiale per OpenCode filtra la schermata iniziale, la scelta del progetto nelle nuove sessioni, Impostazioni → Progetti e il terminale locale. In Desktop le sessioni di un progetto nascosto spariscono anche dalla schermata iniziale e dagli elenchi delle sessioni recenti, ma una ricerca digitata le trova ancora. Nascondere un progetto **non limita l’accesso**. Eliminare le sessioni di un progetto è un passaggio separato, facoltativo e disattivato per impostazione predefinita.
 
+> **OpenCode 2.6:** Desktop 2.6 non carica più la parte Desktop di Tidy. Il terminale e l'agente continuano a funzionare. Vedi [#7](https://github.com/itsfinidi/opencode-tidy/issues/7).
+
 ![Gestione progetti: sandbox selezionato, casella per eliminare definitivamente le sessioni non selezionata](docs/screenshots/en.png)
 
 *Con queste impostazioni, se rimuovi `sandbox` dalla lista, i file e le conversazioni restano disponibili.*
