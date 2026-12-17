@@ -25,11 +25,32 @@
 
 ### Compatibility
 
-- Real client: not checked yet for the 0.4.0 features.
-- Simulated automated tests only for now: the filter, **Select all shown**, the
-  project menu and notice, the local copy, and the chat selections by folder and
-  last use.
-- Windows and macOS: automated tests only.
+**OpenCode 2.6 and later:** Desktop 2.6 replaced the Desktop app and no longer
+loads Tidy's Desktop part (any Tidy version). Its plugin API offers no way to
+filter Desktop's project or session lists, so the Desktop features need
+OpenCode Desktop 2.5.1 or earlier. Checked on 2.6.0 (Linux, disposable
+profile): the terminal part loads and installs its Ctrl+O filter, and the
+agent's tool answers (listing hidden and visible projects). The terminal, the
+chat and the local copy (written by the terminal) work on 2.6.
+
+Linux, OpenCode 2.5.1, disposable profile and sample projects:
+
+- Real client, terminal: `catalog.json` written on start (local projects only,
+  no Global, private file).
+- Real client, chat with a real model (an OpenCode free model, through
+  `opencode run`): listing the projects unused for 3 months; hiding everything
+  under a folder with a preview and a yes (a sibling folder with a similar name
+  was not included); a last-use selection answered "no" was cancelled with
+  nothing changed; restoring by name; a copy two days old made the agent ask to
+  open Desktop or run `/manage-projects` instead of guessing.
+- Real client, Desktop 2.5.1, checked by the maintainer: the **Show** filter,
+  **Select all shown (N)**, **Undo last hide**, the project menu (**Hide this
+  project**, the **Hidden from the list** notice and its **Undo**, **Show this
+  project again**) and following a session switch.
+- Simulated automated tests only: a contrast problem in the filter's options in
+  a dark theme, found and fixed afterwards.
+
+Windows and macOS: automated tests only.
 
 ## [0.3.1](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.3.1) — Hide the sessions of hidden projects in Desktop
 
