@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync,
   unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { isAbsolute, join, win32 } from "node:path"
+import { dirname, isAbsolute, join, win32 } from "node:path"
 import { fileURLToPath } from "node:url"
 import { runInNewContext } from "node:vm"
 import core from "./src/core.cjs"
@@ -12,6 +12,7 @@ import { createPreferences } from "./src/preferences.cjs"
 import { createVisibility } from "./src/visibility.cjs"
 import previewStore from "./src/previews.cjs"
 import copyStore from "./src/backups.cjs"
+import catalogStore from "./src/catalog.cjs"
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "tidy-agent-"))
@@ -349,7 +350,7 @@ test("server registers one tool and the shared skill, and disposes both on unloa
   assert.equal(tool.name, "tidy_visibility")
   assert.deepEqual(tool.input.required, ["action"])
   assert.deepEqual(tool.input.properties.action.enum,
-    ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups"])
+    ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"])
   assert.deepEqual(tool.input.properties.operation.enum, ["restore-all", "restore", "hide", "restore-missing", "import"])
   assert.equal(tool.input.additionalProperties, false)
   assert.equal(skill.id, "opencode-tidy")
@@ -620,7 +621,9 @@ test("the shared skill states the agent rules and both invocation paths", () => 
   for (const needle of ["tidy_visibility", "tidy.mjs", "<<'TIDY_REQUEST'", "Global", "unsupported-host",
     "ambiguous", "conflict", "Ctrl+O", "never", "count", "preview", "apply", "cancel", "restore-all", "restore-missing",
     "diagnose", "export", "backups", "import", "stale", "expired", "unknown-preview", "busy", "invalid-backup",
-    "/manage-projects", "/restore-project", "/undo-hide", "/recover-tidy"]) {
+    "/manage-projects", "/restore-project", "/undo-hide", "/recover-tidy",
+    "projects", "under", "unusedMonths", "no-catalog", "stale-catalog", "skipped", "hide everything under /tmp",
+    "hide the projects I haven't used in 3 months"]) {
     assert.ok(body.includes(needle), needle)
   }
   // Observed failures: the UI has no import, and "remove the missing ones" is not a hide.
@@ -1029,4 +1032,282 @@ test("native tool and helper share previews; the helper confirms a preview made 
   const spare = ask({ action: "preview", operation: "hide", targets: [a] })
   assert.deepEqual(await call(tool, { action: "cancel", token: spare.token }), { status: "cancelled", paths: [id(a)], count: 1 })
   assert.deepEqual(ask({ action: "list" }), result("listed"))
+})
+
+test("catalog keeps the newest copy, normalizes paths and drops Global", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-catalog-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const catalog = catalogStore.createCatalog(dir)
+  assert.equal(catalog.read(), undefined)
+  assert.equal(catalog.write([{ path: "/w/a/", name: "A", lastUsed: 5 }, { path: "/w/a", lastUsed: 9 }, { path: "/" }, { path: "rel/x" }, { path: "/w/b" }], 2000), true)
+  assert.equal(catalog.write([{ path: "/w/old" }], 1000), false)
+  const copy = catalog.read()
+  assert.equal(copy.saved, 2000)
+  assert.deepEqual(copy.projects.map(item => item.path).sort(), ["/w/a", "/w/b"])
+  assert.equal(copy.projects.find(item => item.path === "/w/a").lastUsed, 9)
+  assert.equal(copy.projects.find(item => item.path === "/w/a").name, "A")
+  assert.equal(catalog.write([{ path: "/w/new" }], 3000), true)
+  assert.deepEqual(catalog.read().projects.map(item => item.path), ["/w/new"])
+  if (process.platform !== "win32") {
+    assert.equal(statSync(join(dir, "catalog.json")).mode & 0o777, 0o600)
+    assert.deepEqual(readdirSync(dir), ["catalog.json"])
+  }
+})
+
+test("a damaged or foreign catalog reads as no copy", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-catalog-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const catalog = catalogStore.createCatalog(dir)
+  for (const text of ["{", JSON.stringify({ version: 2, saved: 1, projects: [] }),
+    JSON.stringify({ version: 1, saved: 1, projects: [{ path: "x" }] })]) {
+    writeFileSync(join(dir, "catalog.json"), text)
+    assert.equal(catalog.read(), undefined)
+  }
+})
+
+test("unused counts calendar months back from now", () => {
+  const now = Date.UTC(2026, 11, 16)
+  assert.equal(core.unused(Date.UTC(2026, 8, 15), 3, now), true)
+  assert.equal(core.unused(Date.UTC(2026, 8, 17), 3, now), false)
+  assert.equal(core.unused(0, 1, now), true)
+  assert.equal(core.unused(undefined, 1, now), true)
+})
+
+// Bulk selection from the local copy. Folders are real directories so probes pass.
+const DAYS = 24 * 60 * 60 * 1000
+function copyFixture(t, entries, ageMs = 0, folders = entries.map(item => item.path)) {
+  const root = mkdtempSync(join(tmpdir(), "tidy-bulk-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const at = path => join(root, path)
+  const time = { now: Date.UTC(2026, 11, 16, 12) }
+  for (const path of folders) mkdirSync(at(path), { recursive: true })
+  const dir = join(root, "prefs"), preferences = createPreferences(dir)
+  const catalog = catalogStore.createCatalog(dir)
+  if (entries.length || ageMs !== null) {
+    catalog.write(entries.map(item => ({ ...item, path: at(item.path) })), time.now - ageMs)
+  }
+  const { run } = createVisibility({ preferences, catalog, now: () => time.now })
+  return { at, run, preferences, catalog, dir, time }
+}
+const ids = (at, ...names) => names.map(name => id(at(name)))
+
+test("projects lists visible copy entries oldest first and needs a recent copy", async t => {
+  const { at, run, preferences, time, catalog } = copyFixture(t, [
+    { path: "w/new", name: "New", lastUsed: Date.UTC(2026, 11, 1) },
+    { path: "w/old", lastUsed: Date.UTC(2025, 0, 1) },
+    { path: "w/never" },
+    { path: "w/hid", lastUsed: 5 },
+  ], DAYS)
+  preferences.change({ expected: [], remove: [id(at("w/hid"))], restore: [] })
+  const out = await run({ action: "projects" })
+  assert.equal(out.status, "projects")
+  assert.deepEqual(out.paths, ids(at, "w/never", "w/old", "w/new"))
+  assert.equal(out.count, 3)
+  assert.equal(out.saved, new Date(time.now - DAYS).toISOString())
+  assert.deepEqual(out.projects.map(item => [item.name, item.lastUsed]), [
+    ["never", null], ["old", "2025-01-01T00:00:00.000Z"], ["New", "2026-12-01T00:00:00.000Z"]])
+  time.now += 29 * DAYS
+  assert.equal((await run({ action: "projects" })).status, "projects")
+  time.now += 1
+  const stale = await run({ action: "projects" })
+  assert.deepEqual([stale.status, stale.saved], ["stale-catalog", new Date(time.now - 30 * DAYS - 1).toISOString()])
+  assert.equal(catalog.read().projects.length, 4)
+})
+
+test("projects without a copy answers no-catalog", async t => {
+  const { run } = copyFixture(t, [], null)
+  assert.deepEqual(await run({ action: "projects" }), result("no-catalog"))
+  assert.deepEqual((await run({ action: "preview", operation: "hide", under: "/" })).status, "no-catalog")
+})
+
+test("under selects whole path components, skips Global, hidden and missing folders", async t => {
+  const names = ["w/tmp", "w/tmp/a", "w/tmpfiles", "w/tmp/gone", "w/tmp/hid", "w/other"]
+  const { at, run, preferences } = copyFixture(t, names.map(path => ({ path })), DAYS,
+    names.filter(path => path !== "w/tmp/gone"))
+  preferences.change({ expected: [], remove: [id(at("w/tmp/hid"))], restore: [] })
+  const out = await run({ action: "preview", operation: "hide", under: at("w/tmp") + "/" })
+  assert.equal(out.status, "preview")
+  assert.deepEqual(out.paths, ids(at, "w/tmp", "w/tmp/a"))
+  assert.deepEqual(out.skipped, { hidden: ids(at, "w/tmp/hid"), missing: ids(at, "w/tmp/gone") })
+  assert.equal(typeof out.saved, "string")
+  assert.deepEqual(preferences.read(), [id(at("w/tmp/hid"))])
+  const applied = await run({ action: "apply", token: out.token })
+  assert.deepEqual(applied.paths, ids(at, "w/tmp", "w/tmp/a"))
+  // "/" selects every visible entry of the copy, never Global.
+  const all = await run({ action: "preview", operation: "hide", under: "/" })
+  assert.deepEqual(all.paths, ids(at, "w/tmpfiles", "w/other"))
+  assert.ok(!all.paths.includes("/"))
+  const none = await run({ action: "preview", operation: "hide", under: at("w/nothing") })
+  assert.equal(none.status, "nothing-to-change")
+})
+
+test("unusedMonths needs a copy from the last day and matches Desktop's rule", async t => {
+  const now = Date.UTC(2026, 11, 16, 12)
+  const entries = [
+    { path: "a", lastUsed: Date.UTC(2026, 5, 16) }, { path: "b", lastUsed: Date.UTC(2026, 5, 17) },
+    { path: "c", lastUsed: Date.UTC(2020, 0, 1) }, { path: "d" }, { path: "e", lastUsed: now },
+  ]
+  const { at, run } = copyFixture(t, entries, 23 * 60 * 60 * 1000)
+  const out = await run({ action: "preview", operation: "hide", unusedMonths: 6 })
+  const expected = entries.filter(item => core.unused(item.lastUsed, 6, now)).map(item => id(at(item.path)))
+  assert.deepEqual(expected, ids(at, "a", "c", "d"))
+  assert.deepEqual(out.paths, expected)
+  const old = copyFixture(t, entries, 25 * 60 * 60 * 1000)
+  const stale = await old.run({ action: "preview", operation: "hide", unusedMonths: 6 })
+  assert.deepEqual([stale.status, stale.saved], ["stale-catalog", new Date(now - 25 * 60 * 60 * 1000).toISOString()])
+  // The folder selector still accepts a copy from the last 30 days.
+  assert.equal((await old.run({ action: "preview", operation: "hide", under: "/" })).status, "preview")
+})
+
+test("bulk selectors reject bad input and keep explicit hides unchanged", async t => {
+  const { at, run } = copyFixture(t, [{ path: "w/a" }], DAYS)
+  for (const bad of [{ under: "rel" }, { under: "/a/../b" }, { under: 5 }, { unusedMonths: 0 }, { unusedMonths: 1.5 },
+    { unusedMonths: 121 }, { unusedMonths: "3" }, { under: "/", unusedMonths: 3 }, { under: "/", targets: [at("w/a")] },
+    { unusedMonths: 3, targets: [at("w/a")] }]) {
+    assert.equal((await run({ action: "preview", operation: "hide", ...bad })).status, "invalid", JSON.stringify(bad))
+  }
+  assert.equal((await run({ action: "preview", operation: "hide", unusedMonths: 120 })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", unusedMonths: 1 })).status, "preview")
+  const bare = copyFixture(t, [], null, ["w/a"])
+  assert.deepEqual(await bare.run({ action: "hide", target: bare.at("w/a") }), result("hidden", id(bare.at("w/a"))))
+  const batch = await bare.run({ action: "preview", operation: "restore", targets: [bare.at("w/a")] })
+  assert.equal(batch.status, "preview")
+  assert.equal((await bare.run({ action: "preview", operation: "hide", targets: [bare.at("w/zz")] })).status, "not-found")
+})
+
+test("restore prefers hidden name matches over visible ones in the copy", async t => {
+  const { at, run, preferences } = copyFixture(t, [{ path: "one/alpha" }, { path: "two/alpha" }], DAYS)
+  preferences.change({ expected: [], remove: [id(at("one/alpha"))], restore: [] })
+  assert.deepEqual(await run({ action: "restore", target: "alpha" }), result("restored", id(at("one/alpha"))))
+  preferences.change({ expected: [], remove: [id(at("one/alpha"))], restore: [] })
+  const batch = await run({ action: "preview", operation: "restore", targets: ["alpha"] })
+  assert.deepEqual([batch.status, batch.paths], ["preview", ids(at, "one/alpha")])
+  // Two hidden matches are still never guessed; with none hidden, nothing changes.
+  preferences.change({ expected: [id(at("one/alpha"))], remove: [id(at("two/alpha"))], restore: [] })
+  assert.equal((await run({ action: "restore", target: "alpha" })).status, "ambiguous")
+  preferences.change({ expected: preferences.read(), remove: [], restore: preferences.read() })
+  assert.equal((await run({ action: "restore", target: "alpha" })).status, "ambiguous")
+})
+
+test("null bulk selectors count as absent", async t => {
+  const { at, run } = copyFixture(t, [{ path: "w/a" }], DAYS)
+  assert.equal((await run({ action: "preview", operation: "hide", under: at("w"), unusedMonths: null })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", under: null, unusedMonths: 1 })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", under: null, targets: [at("w/a")] })).status, "preview")
+  assert.equal((await run({ action: "preview", operation: "hide", under: null, unusedMonths: null })).status, "invalid")
+})
+
+test("names resolve through the copy and stay ambiguous on collisions", async t => {
+  const { at, run } = copyFixture(t, [{ path: "one/app", name: "Shared" }, { path: "two/app", name: "Solo" },
+    { path: "three/x", name: "Solo2" }, { path: "four/y", name: "Shared" }], DAYS)
+  assert.deepEqual(await run({ action: "hide", target: "Solo" }), result("hidden", id(at("two/app"))))
+  const clash = await run({ action: "hide", target: "Shared" })
+  assert.equal(clash.status, "ambiguous")
+  assert.deepEqual(clash.paths.sort(), ids(at, "four/y", "one/app"))
+  const base = await run({ action: "hide", target: "app" })
+  assert.deepEqual([base.status, base.paths], ["ambiguous", ids(at, "one/app", "two/app")])
+  assert.deepEqual((await run({ action: "preview", operation: "hide", targets: ["Solo2"] })).paths, ids(at, "three/x"))
+  // A copy older than 30 days no longer resolves names, and a failing reader never throws.
+  const old = copyFixture(t, [{ path: "w/a", name: "Old" }], 31 * DAYS)
+  assert.deepEqual(await old.run({ action: "hide", target: "Old" }), result("not-found"))
+  const throwing = createVisibility({ preferences: old.preferences, catalog: { read() { throw new Error("x") } } })
+  assert.deepEqual(await throwing.run({ action: "hide", target: "Old" }), result("not-found"))
+  assert.deepEqual(await throwing.run({ action: "projects" }), result("no-catalog"))
+  assert.deepEqual(await createVisibility({ preferences: old.preferences }).run({ action: "projects" }), result("no-catalog"))
+})
+
+test("Windows under matches drive identities case-insensitively", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-win-bulk-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const saved = Date.now()
+  const entries = ["C:\\Work\\App", "C:\\Work\\AppTwo", "D:\\Other", "c:/work", "\\\\server\\share\\team"].map(path => ({ path }))
+  // Same vm shape as simulatedWindows, with an injected copy.
+  const probes = []
+  const modules = { "node:path": win32, "node:fs": { lstatSync: path => { probes.push(path); return { isDirectory: () => true } },
+    statSync: () => { throw new Error("unused") } }, "./core.cjs": core, "./previews.cjs": previewStore, "./backups.cjs": copyStore }
+  const module = { exports: {} }
+  runInNewContext(readFileSync(new URL("./src/visibility.cjs", import.meta.url), "utf8"), {
+    module, process: { platform: "win32" }, require: name => modules[name] })
+  const state = { hidden: [] }
+  const preferences = { read: () => [...state.hidden], retry: fn => fn(), exclusive: fn => fn(), directory: dir,
+    change() { throw new Error("preview must not write") } }
+  const catalog = { read: () => ({ saved, projects: entries.map(item => ({ ...item, lastUsed: 0 })) }) }
+  const engine = module.exports.createVisibility({ preferences, catalog, now: () => saved })
+  const run = async request => structuredClone(await engine.run(request))
+  const one = await run({ action: "preview", operation: "hide", under: "C:\\WORK" })
+  assert.deepEqual(one.paths, ["c:/work/app", "c:/work/apptwo", "c:/work"])
+  const sub = await run({ action: "preview", operation: "hide", under: "c:/Work/App" })
+  assert.deepEqual(sub.paths, ["c:/work/app"])
+  const root = await run({ action: "preview", operation: "hide", under: "C:\\" })
+  assert.deepEqual(root.paths, ["c:/work/app", "c:/work/apptwo", "c:/work"])
+  assert.ok(!root.paths.some(path => path.startsWith("d:") || path.startsWith("//")))
+  assert.equal((await run({ action: "preview", operation: "hide", under: "D:\\" })).paths.join(), "d:/other")
+  // "/" selects every drive's projects, never Global or a network share.
+  const every = await run({ action: "preview", operation: "hide", under: "/" })
+  assert.deepEqual(every.paths, ["c:/work/app", "c:/work/apptwo", "d:/other", "c:/work"])
+  assert.ok(!every.paths.includes("/"))
+  assert.equal((await run({ action: "preview", operation: "hide", under: "relative" })).status, "invalid")
+})
+
+test("server tool and helper accept projects, under and unusedMonths", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, dir, preferences } = fixture(t)
+  const entry = join(dirname(a), "listed")
+  mkdirSync(entry)
+  catalogStore.createCatalog(dir).write([{ path: entry, name: "Listed", lastUsed: 1 }, { path: a }], Date.now())
+  const { ctx, added } = serverContext(project(a))
+  await setupServer(ctx, { preferences, ...host })
+  const [tool] = added.tool
+  const props = tool.input.properties
+  assert.ok(props.action.enum.includes("projects"))
+  assert.deepEqual([props.under.type, props.unusedMonths.type, props.unusedMonths.minimum, props.unusedMonths.maximum],
+    ["string", "integer", 1, 120])
+  const listed = await call(tool, { action: "projects" })
+  assert.deepEqual([listed.status, listed.count], ["projects", 2])
+  assert.equal(listed.projects[0].path, id(a))
+  const out = await call(tool, { action: "preview", operation: "hide", under: dirname(a) })
+  assert.deepEqual([out.status, out.paths], ["preview", [id(entry), id(a)]])
+  assert.equal((await call(tool, { action: "preview", operation: "hide", unusedMonths: 6 })).paths.length, 2)
+  assert.equal((await call(tool, { action: "cancel", token: out.token })).status, "cancelled")
+
+  const { home, run } = helper(t)
+  const folder = join(home, "work", "z")
+  mkdirSync(folder, { recursive: true })
+  const ask = request => JSON.parse(run(JSON.stringify(request)).stdout)
+  assert.equal(ask({ action: "projects" }).status, "no-catalog")
+  catalogStore.createCatalog(join(home, ".opencode-tidy")).write([{ path: folder, name: "Zed" }], Date.now())
+  assert.deepEqual(ask({ action: "projects" }).paths, [id(folder)])
+  assert.deepEqual(ask({ action: "preview", operation: "hide", under: join(home, "work") }).paths, [id(folder)])
+})
+
+test("a copy dated in the future is never fresh, even within the usual limits", async t => {
+  const MIN = 60 * 1000
+  const { at, run, time } = copyFixture(t, [{ path: "w/a", name: "Ahead", lastUsed: 1 }], -10 * MIN)
+  const saved = new Date(time.now + 10 * MIN).toISOString()
+  for (const request of [{ action: "preview", operation: "hide", unusedMonths: 1 },
+    { action: "preview", operation: "hide", under: "/" }]) {
+    const out = await run(request)
+    assert.deepEqual([out.status, out.saved], ["stale-catalog", saved])
+  }
+  assert.deepEqual(await run({ action: "projects" }), { ...result("stale-catalog"), saved })
+  assert.deepEqual(await run({ action: "hide", target: "Ahead" }), result("not-found"))
+  // Boundary: up to 5 minutes ahead is tolerated, one millisecond more is not.
+  time.now += 5 * MIN
+  assert.equal((await run({ action: "preview", operation: "hide", unusedMonths: 1 })).status, "preview")
+  assert.equal((await run({ action: "hide", target: "Ahead" })).status, "hidden")
+  time.now -= 1
+  assert.equal((await run({ action: "preview", operation: "hide", unusedMonths: 1 })).status, "stale-catalog")
+  void at
+})
+
+test("catalog write replaces a copy dated in the future but not a newer past one", t => {
+  const dir = mkdtempSync(join(tmpdir(), "tidy-catalog-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const now = 1_000_000_000_000
+  const catalog = catalogStore.createCatalog(dir, () => now)
+  assert.equal(catalog.write([{ path: "/w/future" }], now + 60 * 60 * 1000), true)
+  assert.equal(catalog.write([{ path: "/w/real" }], now), true)
+  assert.deepEqual(catalog.read().projects.map(item => item.path), ["/w/real"])
+  assert.equal(catalog.write([{ path: "/w/older" }], now - 1000), false)
+  assert.deepEqual(catalog.read().projects.map(item => item.path), ["/w/real"])
 })

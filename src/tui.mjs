@@ -3,6 +3,7 @@ import core from "./core.cjs"
 import locales from "./i18n.cjs"
 import preferences from "./preferences.cjs"
 import sessions from "./cleanup.cjs"
+import catalogs from "./catalog.cjs"
 
 const { normalize, createUndo } = core
 const { messages, language, format } = locales
@@ -118,11 +119,23 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     if (ctx.ui.tabs?.enabled?.()) for (const tab of ctx.ui.tabs.list()) ids.push(tab.sessionID)
     return ids
   }
+  // Local copy of the project list for the chat agent. Failures are silent.
+  async function publishCatalog() {
+    try {
+      const rows = await ctx.client.project.list()
+      const projects = rows
+        .filter(row => row.id !== "global" && row.canonical && !row.time?.archived && !row.workspaceID)
+        .map(row => ({ path: row.canonical, name: row.name || "", lastUsed: row.time?.active || 0 }))
+      if (running) catalogs.createCatalog(prefs.directory).write(projects, Date.now())
+    } catch {}
+  }
   let busy = false
   async function manage() {
     if (busy) return
     busy = true
     try {
+      // Never awaited: a slow or hung list must not hold the chooser.
+      publishCatalog()
       return await chooseAndHide()
     } finally {
       busy = false
@@ -225,6 +238,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     unwatch = prefs.watch(refresh)
     refresh()
     ctx.keymap.layer(layer)
+    publishCatalog()
     return stop
   } catch (error) {
     stop()

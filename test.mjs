@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm"
 import { JSDOM } from "jsdom"
 import * as gui from "@opencode/plugin/gui"
 import * as effect from "effect"
+import * as solid from "solid-js"
 
 // Node loads Solid's server build, which never re-runs effects. A test can swap
 // in a stub to drive createKeyed by hand.
@@ -17,7 +18,7 @@ function windowFor(value = [], locale = "es-ES", bridge, customize) {
   if (existsSync(file)) runInNewContext(readFileSync(file, "utf8"), {
     exports, document, queueMicrotask, setTimeout, clearTimeout, MutationObserver: document.defaultView.MutationObserver,
     MouseEvent: document.defaultView.MouseEvent,
-    require: id => ({ "@opencode/plugin/gui": guiModule, effect })[id]
+    require: id => ({ "@opencode/plugin/gui": guiModule, effect, "solid-js": solid })[id]
   })
   const commands = {
     async manage() {
@@ -35,14 +36,17 @@ function windowFor(value = [], locale = "es-ES", bridge, customize) {
       if (registry === gui.TitlebarItem) app.buttons.push(item.label)
       if (registry === gui.Command) app.bindings.push(item.id)
       if (registry === gui.SettingsPage) app.page = item
+      if (registry === gui.Slot) app.slots.push(item)
     },
+    slots: [], toasts: [],
+    toast: { show: options => app.toasts.push(options) },
     servers: {
       list: () => ["sidecar", "remote"],
       get: id => ({ name: id, client: { project: { list: async () =>
         (id === "sidecar" ? ["C:\\a\\demo", "C:\\b\\demo"] : ["C:\\a\\demo"])
           .map(canonical => ({ canonical, time: { active: 1700000000000 } })) } } })
     },
-    ui: { SettingsLayout: ({ children }) => children }
+    ui: { SettingsLayout: ({ children }) => children, MenuItem: props => props }
   }
   customize?.(app)
   app.stop = exports.default?.setup(app)
@@ -159,6 +163,58 @@ test("Desktop undo restores only the last successful hide and expires on conflic
   notify({paths:[...paths],error:""})
   await tick()
   assert.equal(undoAvailable(), false)
+  app.stop()
+})
+
+function catalogWindow(sent, calls) {
+  const bridge = {
+    on() {},
+    async initialize() { return {paths:[],error:""} },
+    async change() { return {paths:["c:/a/one"],error:""} },
+    async catalog(copy) { sent.push(copy); return {error:""} },
+  }
+  return windowFor([], "en", bridge, app => {
+    app.servers.get = id => ({ name: id, client: { project: { list: async input => {
+      calls.push({ id, input })
+      if (id !== "sidecar") throw new Error("remote server must not be listed")
+      return [
+        { id: "global", canonical: "/", time: { active: 9 } },
+        { id: "pa", canonical: "/work/one", name: "One", time: { active: 5 } },
+        { id: "pb", canonical: "/work/two", time: {} },
+        { id: "pc", canonical: "/work/old", name: "Old", time: { active: 3, archived: 4 } },
+        { id: "pd", canonical: "/work/tree", name: "Tree", workspaceID: "w1", time: { active: 2 } },
+      ]
+    } } } })
+  })
+}
+
+test("Desktop sends the local project list once ready, without Global, archived or remote projects", async () => {
+  const sent = [], calls = []
+  const before = Date.now()
+  const { app } = catalogWindow(sent, calls)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 1)
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].projects)), [
+    { path: "/work/one", name: "One", lastUsed: 5 },
+    { path: "/work/two", name: "", lastUsed: 0 },
+  ])
+  assert.ok(sent[0].saved >= before && sent[0].saved <= Date.now())
+  assert.ok(calls.length && calls.every(call => call.id === "sidecar" && call.input === undefined))
+  app.stop()
+})
+
+test("Desktop refreshes the copy when Manage projects opens and after a hide", async () => {
+  const sent = [], calls = []
+  const { app, commands, document } = catalogWindow(sent, calls)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 1)
+  await commands.manage()
+  assert.equal(sent.length, 2)
+  document.querySelector("input[type=checkbox]").click()
+  document.querySelector("button[type=submit]").click()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 3)
   app.stop()
 })
 
@@ -772,4 +828,278 @@ test("Desktop wraps the original when a reload sets up before the old wrapper is
   second.app.stop()
   await settle()
   assert.equal(refs.sidecar.data.session.apply, original)
+})
+
+function filterWindow() {
+  const day = 86400000, now = Date.now()
+  const rows = [
+    { id: "global", canonical: "/", time: { active: now } },
+    { id: "p1", canonical: "/w/fresh", name: "Fresh", time: { active: now - 2 * day } },
+    { id: "p2", canonical: "/w/two", name: "TwoMonths", time: { active: now - 70 * day } },
+    { id: "p3", canonical: "/w/old", name: "Old", time: { active: now - 220 * day } },
+    { id: "p4", canonical: "/w/never", name: "Never", time: {} },
+    { id: "p5", canonical: "/w/gone", name: "Gone", time: { active: now - 2 * day, archived: now } },
+  ]
+  const paths = new Set()
+  const bridge = {
+    on() {},
+    async initialize() { return { paths: [...paths], error: "" } },
+    async change({ remove, restore }) {
+      for (const p of remove) paths.add(p)
+      for (const p of restore) paths.delete(p)
+      return { paths: [...paths], error: "" }
+    },
+  }
+  const made = windowFor([], "en", bridge, app => {
+    app.servers.list = () => ["sidecar"]
+    app.servers.get = id => ({ name: id, client: { project: { list: async () => rows } } })
+  })
+  const { document } = made
+  const names = () => [...document.querySelectorAll("label")].map(l => l.querySelector("span").firstChild.textContent)
+  const pick = value => {
+    const select = [...document.querySelectorAll("select")].find(s => s.getAttribute("aria-label") === "Show")
+    select.value = value
+    select.dispatchEvent(new document.defaultView.Event("change"))
+  }
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  return { ...made, names, pick, tick, paths }
+}
+
+test("the filter shows projects unused for N months or with a missing folder", async () => {
+  const { app, commands, document, names, pick } = filterWindow()
+  await commands.manage()
+  const select = document.querySelector("select")
+  assert.deepEqual([...select.options].map(o => o.value), ["all", "1", "3", "6", "12", "missing"])
+  assert.deepEqual([...select.options].map(o => o.textContent), ["All projects", "Unused for over a month",
+    "Unused for over 3 months", "Unused for over 6 months", "Unused for over 12 months", "Folder not found"])
+  assert.equal(names().length, 6)
+  pick("1")
+  assert.deepEqual(names().sort(), ["Never", "Old", "TwoMonths"])
+  pick("3")
+  assert.deepEqual(names().sort(), ["Never", "Old"])
+  pick("6")
+  assert.deepEqual(names().sort(), ["Never", "Old"])
+  pick("12")
+  assert.deepEqual(names(), ["Never"])
+  pick("missing")
+  assert.deepEqual(names(), ["Gone"])
+  pick("all")
+  const search = document.querySelector("input[type=search]")
+  search.value = "old"
+  search.dispatchEvent(new document.defaultView.Event("input"))
+  pick("3")
+  assert.deepEqual(names(), ["Old"])
+  pick("12")
+  assert.equal(names().length, 0)
+  search.dispatchEvent(new document.defaultView.KeyboardEvent("keydown", { key: "ArrowDown" }))
+  app.stop()
+})
+
+test("Select all shown skips Global and rows already hidden, and undo brings the batch back", async () => {
+  const { app, commands, document, names, pick, tick, paths } = filterWindow()
+  const button = () => [...document.querySelectorAll("button")].find(b => /^Select all shown/.test(b.textContent))
+  await commands.manage()
+  assert.equal(button().textContent, "Select all shown (5)")
+  pick("3")
+  assert.equal(button().textContent, "Select all shown (2)")
+  button().click()
+  assert.equal(document.querySelectorAll("input[type=checkbox]:checked").length, 2)
+  assert.equal(button().hidden, true)
+  pick("all")
+  assert.equal(document.querySelectorAll("input[type=checkbox]:checked").length, 2)
+  assert.equal(button().textContent, "Select all shown (3)")
+  document.querySelector("button[type=submit]").click()
+  await tick()
+  assert.equal(paths.size, 2)
+  assert.equal(names().length, 4)
+  assert.ok(!names().includes("Old"))
+  assert.equal(button().textContent, "Select all shown (3)")
+  pick("missing")
+  button().click()
+  assert.equal(document.querySelectorAll("input[type=checkbox]:checked").length, 1)
+  document.querySelector("button[type=submit]").click()
+  await tick()
+  assert.equal(paths.size, 3)
+  const undo = [...document.querySelectorAll("button")].find(b => b.textContent === "Undo last hide")
+  undo.click()
+  await tick()
+  assert.equal(paths.size, 2)
+  assert.ok(names().includes("Gone"))
+  app.stop()
+})
+
+test("every dictionary has the new Manage projects strings", async () => {
+  const { createRequire } = await import("node:module")
+  const { messages, format } = createRequire(import.meta.url)("./src/i18n.cjs")
+  assert.equal(Object.keys(messages).length, 10)
+  for (const [name, copy] of Object.entries(messages)) {
+    for (const key of ["filter", "filterAll", "filterUnused", "filterUnusedOne", "filterMissing", "selectAll", "menuHide", "menuShow", "menuHidden", "undoShort"])
+      assert.ok(copy[key]?.length, `${name}.${key}`)
+    assert.ok(copy.filterUnused.includes("{count}") && copy.selectAll.includes("{count}"), name)
+    assert.ok(!format(copy.selectAll, { count: 7 }).includes("{"), name)
+  }
+})
+
+function menuHarness() {
+  const paths = new Set()
+  const calls = []
+  const bridge = {
+    on() { return () => {} },
+    async initialize() { return { paths: [...paths], error: "" } },
+    async change({ remove, restore }) {
+      calls.push({ remove, restore })
+      for (const p of remove) paths.add(p)
+      for (const p of restore) paths.delete(p)
+      return { paths: [...paths], error: "" }
+    },
+    async catalog() { return { error: "" } },
+  }
+  // Like Desktop 2.5.1: the session's project has no canonical folder; the
+  // server's project list has it.
+  const listed = {
+    sidecar: [{ id: "p1", canonical: "/work/alpha" }, { id: "p2", canonical: "/work/beta" }, { id: "global", canonical: "/" }],
+    remote: [{ id: "p1", canonical: "/srv/alpha" }],
+  }
+  const made = windowFor([], "en", bridge, app => {
+    const get = app.servers.get
+    app.servers.get = id => ({ ...get(id), data: { project: { list: () => listed[id] || [] } } })
+  })
+  const slot = made.app.slots.find(s => s.at === "session.location.menu")
+  const session = (id = "p1", server = "sidecar", listedProject = { worktree: "/work/alpha" }) =>
+    ({ server: { id: server }, project: id === null ? undefined : { id, worktree: "/work/alpha" },
+      listedProject: listedProject ?? undefined })
+  // One mounted render; the host re-runs the returned function when what it read changes.
+  const mount = initial => {
+    const input = { screen: {}, shown: true, session: initial }
+    const view = slot.render(input)
+    assert.equal(typeof view, "function")
+    return { input, item: () => view() }
+  }
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  return { ...made, paths, calls, slot, session, mount, tick, listed }
+}
+
+test("the project menu hides and shows the session's project on its own server", async () => {
+  const { app, state, slot, session, mount, tick, calls } = menuHarness()
+  assert.ok(slot)
+  const menu = mount(session())
+  const hide = menu.item()
+  assert.equal(hide.label, "Hide this project")
+  await hide.onSelect()
+  await tick()
+  assert.equal(calls[0].remove.length, 1)
+  assert.equal(calls[0].restore.length, 0)
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar", "/work/alpha"])])
+  assert.equal(app.toasts.at(-1).title, "Hidden from the list")
+  assert.equal(app.toasts.at(-1).variant, "success")
+  assert.equal(app.toasts.at(-1).actions[0].label, "Undo")
+  // The same item follows the hide.
+  assert.equal(hide.label, "Show this project again")
+  await hide.onSelect()
+  await tick()
+  assert.equal(state.value.length, 0)
+  assert.equal(app.toasts.at(-1).title, "Project restored")
+  assert.equal(hide.label, "Hide this project")
+  app.stop()
+})
+
+test("the menu follows the current session under one render", async () => {
+  const { app, state, session, mount, tick } = menuHarness()
+  const menu = mount(session("global", "sidecar", { worktree: "/" }))
+  assert.equal(menu.item(), null)
+  menu.input.session = session("p1")
+  const item = menu.item()
+  assert.equal(item.label, "Hide this project")
+  menu.input.session = session("p2")
+  await item.onSelect()
+  await tick()
+  assert.deepEqual(state.value, [JSON.stringify(["sidecar", "/work/beta"])])
+  menu.input.session = session("p1")
+  assert.equal(item.label, "Hide this project")
+  menu.input.session = session("p2")
+  assert.equal(item.label, "Show this project again")
+  menu.input.session = session("p1", "sidecar", null)
+  assert.equal(menu.item(), null)
+  app.stop()
+})
+
+test("the menu offers nothing for Global or a session outside a listed project", async () => {
+  const { app, session, mount } = menuHarness()
+  assert.equal(mount(session(null)).item(), null)
+  assert.equal(mount(session("global", "sidecar", { worktree: "/" })).item(), null)
+  assert.equal(mount(session("p1", "sidecar", null)).item(), null)
+  assert.equal(mount(session("unknown")).item(), null)
+  app.stop()
+})
+
+test("a menu hide on a remote server stays in Desktop and never reaches local preferences", async () => {
+  const { app, state, session, mount, tick, calls } = menuHarness()
+  await mount(session("p1", "remote", { worktree: "/srv/alpha" })).item().onSelect()
+  await tick()
+  assert.equal(calls.length, 0)
+  assert.deepEqual(state.value, [JSON.stringify(["remote", "/srv/alpha"])])
+  app.stop()
+})
+
+test("the menu's Undo restores the hide and does nothing once the project was restored elsewhere", async () => {
+  const { app, session, mount, tick, state, calls } = menuHarness()
+  const item = mount(session()).item()
+  await item.onSelect()
+  await tick()
+  await app.toasts.at(-1).actions[0].run()
+  await tick()
+  assert.equal(state.value.length, 0)
+  // Hide again, restore through the menu, then the old toast's Undo must be inert.
+  await item.onSelect()
+  await tick()
+  const stale = app.toasts.at(-1).actions[0]
+  await item.onSelect()
+  await tick()
+  const before = calls.length
+  await stale.run()
+  await tick()
+  assert.equal(calls.length, before)
+  assert.equal(state.value.length, 0)
+  app.stop()
+})
+
+test("Desktop still hides when saving the copy fails", async () => {
+  const paths = new Set()
+  const bridge = {
+    on() { return () => {} },
+    async initialize() { return { paths: [], error: "" } },
+    async change({ remove }) { for (const p of remove) paths.add(p); return { paths: [...paths], error: "" } },
+    async catalog() { throw new Error("main process gone") },
+  }
+  const { app, commands, document } = windowFor([], "en", bridge)
+  await new Promise(resolve => setImmediate(resolve))
+  await commands.manage()
+  document.querySelector("input[type=checkbox]").click()
+  document.querySelector("button[type=submit]").click()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([...paths], ["c:/a/demo"])
+  app.stop()
+})
+
+test("the filter select follows the theme so its options stay readable", async () => {
+  const { app, commands, document, pick } = filterWindow()
+  const scheme = () => document.querySelector("select").style.colorScheme
+  // jsdom does not resolve `color: inherit`, so resolve it from the body like a browser.
+  const real = document.defaultView.getComputedStyle.bind(document.defaultView)
+  document.defaultView.getComputedStyle = el => el.tagName === "SELECT" ? real(document.body) : real(el)
+  document.body.style.color = "rgb(240, 240, 240)"
+  await commands.manage()
+  assert.equal(scheme(), "dark")
+  document.body.style.color = "rgb(20, 20, 20)"
+  pick("3")
+  assert.equal(scheme(), "light")
+  document.body.style.color = "rgb(240, 240, 240)"
+  pick("all")
+  assert.equal(scheme(), "dark")
+  document.body.style.color = ""
+  document.body.style.color = "not a colour"
+  pick("1")
+  assert.equal(scheme(), "")
+  app.stop()
 })

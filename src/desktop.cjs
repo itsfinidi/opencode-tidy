@@ -1,7 +1,7 @@
 "use strict"
-const { Plugin, SettingsPage, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
+const { Plugin, SettingsPage, Slot, Store, Ipc, createKeyed } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
-const { key, localPaths, createUndo, normalize } = require("./core.cjs")
+const { key, localPaths, createUndo, normalize, unused } = require("./core.cjs")
 const { messages, language, format } = require("./i18n.cjs")
 const { createPreferences } = require("./preferences.cjs")
 const { createCleanup, reasonKey } = require("./cleanup.cjs")
@@ -225,6 +225,23 @@ function sessionFilter(ctx) {
   }
 }
 
+// The key the project menu acts on: the session's listed project, by its ID in
+// the server's project list, as Manage projects and the session filter see it.
+// Desktop 2.5.1 gives the session's project no canonical folder. Nothing for
+// Global, a session outside a listed project, or an ID with no single folder.
+function menuTarget(ctx, session) {
+  const id = session?.project?.id
+  const server = session?.server?.id
+  if (!session?.listedProject || !id || id === "global" || typeof server !== "string") return null
+  let list = []
+  try { list = ctx.servers.get(server)?.data?.project?.list() || [] } catch {}
+  const folders = new Set()
+  for (const project of list) {
+    if (project?.id === id && typeof project.canonical === "string") folders.add(key(server, project.canonical))
+  }
+  return folders.size === 1 ? [...folders][0] : null
+}
+
 // Only normalized local paths cross the main-process boundary. A server URL or
 // a remote path must never become part of the shared terminal preferences.
 const paths = Schema.Array(Schema.String)
@@ -235,9 +252,28 @@ const preferences = Ipc.define({
     initialize: { input: paths, output: result },
     change: { input: Schema.Struct({ remove: paths, restore: paths }), output: result },
     recover: { input: paths, output: result },
+    catalog: {
+      input: Schema.Struct({
+        saved: Schema.Number,
+        projects: Schema.Array(Schema.Struct({ path: Schema.String, name: Schema.String, lastUsed: Schema.Number })),
+      }),
+      output: Schema.Struct({ error: Schema.String }),
+    },
   },
   events: { changed: result },
 })
+
+// Keeps a local copy of this computer's project list for the chat agent. Only
+// the local server is listed; failures are silent.
+async function publishCatalog(ctx, bridge) {
+  try {
+    const rows = await ctx.servers.get("sidecar").client.project.list()
+    const projects = rows
+      .filter(row => row.id !== "global" && row.canonical && !row.time?.archived && !row.workspaceID)
+      .map(row => ({ path: row.canonical, name: row.name || "", lastUsed: row.time?.active || 0 }))
+    await bridge.catalog({ saved: Date.now(), projects })
+  } catch {}
+}
 
 function syncPreferences(ctx, filter) {
   const bridge = ctx.app?.platform === "desktop" && ctx.main?.(preferences)
@@ -293,6 +329,8 @@ function syncPreferences(ctx, filter) {
     pending = (async () => {
       receive(await bridge.initialize(initial))
     })().catch(error)
+    pending.then(() => { if (!stopped) return publishCatalog(ctx, bridge) })
+    filter.publish = () => { if (!stopped) publishCatalog(ctx, bridge) }
     filter.recover = () => {
       pending = pending.then(async () => {
         if (!stopped && filter.damaged && receive(await bridge.recover([]))) {
@@ -308,8 +346,11 @@ function syncPreferences(ctx, filter) {
     const delta = { remove: localPaths(remove), restore: localPaths(restore) }
     pending = pending.then(async () => {
       if (stopped) return false
-      if (delta.remove.length || delta.restore.length) return receive(await bridge.change(delta), remove, restore)
-      return update(null, remove, restore)
+      const saved = delta.remove.length || delta.restore.length
+        ? receive(await bridge.change(delta), remove, restore)
+        : update(null, remove, restore)
+      if (saved === true) filter.publish?.()
+      return saved
     }).catch(error)
     return pending.then(saved => saved === true)
   }
@@ -591,6 +632,15 @@ function manager(ctx, rows, filter) {
   search.type = "search"
   search.placeholder = text.search
   search.setAttribute("aria-label", search.placeholder)
+  const period = node("select", "", "padding:6px 8px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:6px;background:transparent;color:inherit")
+  period.setAttribute("aria-label", text.filter)
+  for (const value of ["all", "1", "3", "6", "12", "missing"]) {
+    const label = value === "all" ? text.filterAll : value === "missing" ? text.filterMissing :
+      value === "1" ? text.filterUnusedOne : format(text.filterUnused, { count: value })
+    const option = node("option", label)
+    option.value = value
+    period.append(option)
+  }
   const list = node("div", "", "max-height:clamp(160px,48vh,540px);overflow:auto")
   const button = (text, action) => {
     const b = node("button", text, "padding:6px 10px;border-radius:6px;cursor:pointer;font-weight:500")
@@ -598,6 +648,7 @@ function manager(ctx, rows, filter) {
     b.onclick = action
     return b
   }
+  const selectAll = button("")
   const apply = button("")
   apply.type = "submit"
   apply.style.background = "color-mix(in srgb,currentColor 14%,transparent)"
@@ -641,8 +692,26 @@ function manager(ctx, rows, filter) {
   }), panelConfirm)
   panel.append(panelText, panelActions)
   panel.hidden = true
-  form.append(notice, recover, search, list, cleanupRow, panel, footer)
+  form.append(notice, recover, search, period, selectAll, list, cleanupRow, panel, footer)
   const selected = new Set()
+  function shown(saved) {
+    const q = search.value.trim().toLowerCase()
+    const mode = period.value
+    const now = Date.now()
+    return rows.filter(row => !saved.has(row.key) && `${row.title} ${row.description}`.toLowerCase().includes(q) &&
+      (mode === "all" || (mode === "missing" ? row.archived : unused(row.active, Number(mode), now))))
+  }
+  selectAll.onclick = () => {
+    if (executing) return
+    for (const row of shown(hidden(ctx))) if (!row.global) selected.add(row.key)
+    setCleanup(false)
+    // Like a manual change, this drops a pending confirmation.
+    if (busy) {
+      attempt++
+      return dismiss()
+    }
+    render()
+  }
   let busy = false, executing = false, attempt = 0
   function setCleanup(on) {
     toggle.setAttribute("aria-checked", String(on))
@@ -723,7 +792,22 @@ function manager(ctx, rows, filter) {
       }
     }
   }
+  // The native options popup takes its palette from color-scheme, not from the
+  // text colour, so follow the theme through the luminance of the text.
+  function matchTheme() {
+    let scheme = ""
+    try {
+      const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(document.defaultView.getComputedStyle(period).color || "")
+      if (rgb) {
+        const [r, g, b] = rgb.slice(1).map(v => Number(v) / 255)
+          .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        scheme = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "dark" : "light"
+      }
+    } catch {}
+    period.style.colorScheme = scheme
+  }
   function render() {
+    matchTheme()
     notice.hidden = !filter.warning
     notice.textContent = filter.warning || ""
     recover.hidden = !filter.damaged
@@ -731,9 +815,12 @@ function manager(ctx, rows, filter) {
     const saved = hidden(ctx)
     for (const id of selected) if (saved.has(id)) selected.delete(id)
     const q = search.value.trim().toLowerCase()
+    const visible = shown(saved)
+    const more = visible.filter(row => !row.global && !selected.has(row.key)).length
+    selectAll.textContent = format(text.selectAll, { count: more })
+    selectAll.hidden = more === 0
     list.replaceChildren()
-    for (const row of rows) {
-      if (saved.has(row.key) || !`${row.title} ${row.description}`.toLowerCase().includes(q)) continue
+    for (const row of visible) {
       const label = node("label", "", "display:flex;align-items:center;gap:12px;padding:8px 4px;cursor:pointer")
       const box = node("input", "", "appearance:auto;width:16px;height:16px;flex:none")
       box.type = "checkbox"
@@ -754,10 +841,11 @@ function manager(ctx, rows, filter) {
       label.append(box, name)
       list.append(label)
     }
-    if (!list.childElementCount) list.append(node("p", q ? text.noMatch : text.empty))
+    if (!list.childElementCount) list.append(node("p", q || period.value !== "all" ? text.noMatch : text.empty))
     count()
   }
   search.oninput = render
+  period.onchange = render
   search.onkeydown = e => {
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault()
@@ -786,6 +874,8 @@ function manager(ctx, rows, filter) {
     else filter.renderManager = undefined
   }
   render()
+  // Not connected yet on the first render: measure again once the page is.
+  queueMicrotask(matchTheme)
   return form
 }
 
@@ -798,6 +888,8 @@ exports.default = Plugin.define({
   },
   stores: { hidden: Store.global(paths, []) },
   main(ctx) {
+    // Only here: a window has no real Node modules, so never at the top level.
+    const { createCatalog } = require("./catalog.cjs")
     const prefs = createPreferences()
     let active = true
     async function run(operation, recovery = false) {
@@ -817,6 +909,14 @@ exports.default = Plugin.define({
       initialize: seed => run(() => prefs.initialize(seed)),
       change: delta => run(() => prefs.change(delta)),
       recover: () => run(prefs.recover, true),
+      catalog: async ({ saved, projects }) => {
+        try {
+          createCatalog(prefs.directory).write(projects, saved)
+          return { error: "" }
+        } catch {
+          return { error: "saveError" }
+        }
+      },
     })
     const stop = prefs.watch(async () => {
       const current = await run(prefs.read)
@@ -831,6 +931,54 @@ exports.default = Plugin.define({
     filter.sessions = sessions
     const stopSync = syncPreferences(ctx, filter)
     const stopWatching = watchAdd(ctx, filter)
+    // Only in a window: main gets an inert placeholder for solid-js.
+    const { untrack } = require("solid-js")
+    async function show(target) {
+      const text = copy(ctx)
+      if (await filter.save([], [target])) {
+        filter.undo.invalidate()
+        ctx.toast?.show({ title: text.restored, variant: "success" })
+      }
+    }
+    async function hide(target) {
+      const text = copy(ctx)
+      const before = [...hidden(ctx)]
+      const saved = await filter.save([target], [])
+      if (!saved) return
+      filter.undo.record(before, [...hidden(ctx)], [target])
+      ctx.toast?.show({
+        title: text.menuHidden,
+        variant: "success",
+        actions: [{
+          label: text.undoShort,
+          async run() {
+            if (!filter.undo.keys().includes(target)) return
+            if (await filter.save([], [target])) filter.undo.invalidate()
+          }
+        }]
+      })
+    }
+    ctx.add(Slot, {
+      at: "session.location.menu",
+      // The slot renders once and a newly routed session arrives through the
+      // same input, so every read goes through input.session.
+      render(input) {
+        const target = () => menuTarget(ctx, input.session)
+        return () => {
+          if (!target()) return null
+          return untrack(() => ctx.ui.MenuItem({
+            get label() {
+              const id = target()
+              return id && hidden(ctx).has(id) ? copy(ctx).menuShow : copy(ctx).menuHide
+            },
+            onSelect() {
+              const id = target()
+              if (id) return hidden(ctx).has(id) ? show(id) : hide(id)
+            }
+          }))
+        }
+      }
+    })
     ctx.add(SettingsPage, {
       id: "opencode-tidy",
       get title() { return copy(ctx).title },
@@ -839,6 +987,7 @@ exports.default = Plugin.define({
         const content = document.createElement("div")
         const text = copy(ctx)
         content.textContent = text.loading
+        filter.publish?.()
         projects(ctx, filter.observed, true).then(rows => {
           if (rows.length || filter.recover) content.replaceChildren(manager(ctx, rows, filter))
           else content.textContent = text.empty

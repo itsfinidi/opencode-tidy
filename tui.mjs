@@ -20,6 +20,16 @@ function key(server, directory) {
   return JSON.stringify([server, normalize(directory)])
 }
 
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
 function localPaths(keys) {
   const paths = []
   for (const id of keys) {
@@ -49,7 +59,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, localPaths, createUndo }
+module.exports = { key, normalize, unused, localPaths, createUndo }
 
 return module.exports
 })()
@@ -87,6 +97,13 @@ const en = {
   hint: "Files are always kept. Conversations stay unless you choose to delete sessions. To show the project again, select its folder with Add project.",
   restored: "Project restored", removed: "Project removed from list", path: "Absolute folder path",
   unknown: "No removed project matches this path.", global: "Global",
+  filter: "Show",
+  filterAll: "All projects",
+  filterUnused: "Unused for over {count} months",
+  filterUnusedOne: "Unused for over a month",
+  filterMissing: "Folder not found",
+  selectAll: "Select all shown ({count})",
+  menuHide: "Hide this project", menuShow: "Show this project again", menuHidden: "Hidden from the list", undoShort: "Undo",
 }
 
 const es = {
@@ -119,6 +136,13 @@ const es = {
   hint: "Los archivos siempre se conservan. Las conversaciones se mantienen salvo que elijas eliminar las sesiones. Para volver a mostrar el proyecto, selecciona su carpeta con «Añadir proyecto».",
   restored: "Proyecto recuperado", removed: "Proyecto retirado de la lista", path: "Ruta absoluta de la carpeta",
   unknown: "No hay ningún proyecto retirado con esa ruta.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos los proyectos",
+  filterUnused: "Sin usar desde hace más de {count} meses",
+  filterUnusedOne: "Sin usar desde hace más de un mes",
+  filterMissing: "Carpeta no encontrada",
+  selectAll: "Seleccionar todos los mostrados ({count})",
+  menuHide: "Ocultar este proyecto", menuShow: "Mostrar este proyecto de nuevo", menuHidden: "Quitado de la lista", undoShort: "Deshacer",
 }
 
 const fr = {
@@ -151,6 +175,13 @@ const fr = {
   hint: "Les fichiers sont toujours conservés. Les conversations le sont aussi, sauf si vous choisissez de supprimer les sessions. Pour réafficher le projet, sélectionnez son dossier avec « Ajouter un projet ».",
   restored: "Projet rétabli", removed: "Projet retiré de la liste", path: "Chemin absolu du dossier",
   unknown: "Aucun projet retiré ne correspond à ce chemin.", global: "Global",
+  filter: "Afficher",
+  filterAll: "Tous les projets",
+  filterUnused: "Inutilisés depuis plus de {count} mois",
+  filterUnusedOne: "Inutilisés depuis plus d’un mois",
+  filterMissing: "Dossier introuvable",
+  selectAll: "Sélectionner les affichés ({count})",
+  menuHide: "Masquer ce projet", menuShow: "Afficher de nouveau ce projet", menuHidden: "Retiré de la liste", undoShort: "Annuler",
 }
 
 const de = {
@@ -183,6 +214,13 @@ const de = {
   hint: "Dateien bleiben immer erhalten. Chats bleiben erhalten, es sei denn, du löschst die Sitzungen ausdrücklich. Um das Projekt wieder anzuzeigen, wähle den Ordner über „Projekt hinzufügen“ aus.",
   restored: "Projekt wiederhergestellt", removed: "Projekt aus der Liste entfernt", path: "Absoluter Ordnerpfad",
   unknown: "Kein entferntes Projekt entspricht diesem Pfad.", global: "Global",
+  filter: "Anzeigen",
+  filterAll: "Alle Projekte",
+  filterUnused: "Seit über {count} Monaten ungenutzt",
+  filterUnusedOne: "Seit über einem Monat ungenutzt",
+  filterMissing: "Ordner nicht gefunden",
+  selectAll: "Alle angezeigten auswählen ({count})",
+  menuHide: "Dieses Projekt ausblenden", menuShow: "Dieses Projekt wieder anzeigen", menuHidden: "Aus der Liste ausgeblendet", undoShort: "Rückgängig",
 }
 
 const it = {
@@ -215,6 +253,13 @@ const it = {
   hint: "I file vengono sempre conservati. Le conversazioni restano a meno che tu non scelga di eliminare le sessioni. Per mostrare di nuovo il progetto, seleziona la cartella con «Aggiungi progetto».",
   restored: "Progetto ripristinato", removed: "Progetto rimosso dall’elenco", path: "Percorso assoluto della cartella",
   unknown: "Nessun progetto rimosso corrisponde al percorso.", global: "Globale",
+  filter: "Mostra",
+  filterAll: "Tutti i progetti",
+  filterUnused: "Non usati da oltre {count} mesi",
+  filterUnusedOne: "Non usati da oltre un mese",
+  filterMissing: "Cartella non trovata",
+  selectAll: "Seleziona tutti i mostrati ({count})",
+  menuHide: "Nascondi questo progetto", menuShow: "Mostra di nuovo questo progetto", menuHidden: "Nascosto dall’elenco", undoShort: "Annulla",
 }
 
 const pt = {
@@ -247,6 +292,13 @@ const pt = {
   hint: "Os ficheiros são sempre mantidos. As conversas também, a menos que opte por eliminar as sessões. Para voltar a ver o projeto, selecione a pasta em «Adicionar projeto».",
   restored: "Projeto restaurado", removed: "Projeto removido da lista", path: "Caminho absoluto da pasta",
   unknown: "Nenhum projeto removido corresponde a este caminho.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem utilização há mais de {count} meses",
+  filterUnusedOne: "Sem utilização há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os apresentados ({count})",
+  menuHide: "Ocultar este projeto", menuShow: "Mostrar este projeto novamente", menuHidden: "Oculto da lista", undoShort: "Anular",
 }
 
 const br = {
@@ -261,6 +313,13 @@ const br = {
   loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
   saveError: "Não foi possível salvar as alterações. Tente novamente.",
   hint: "Os arquivos são sempre mantidos. As conversas também, a menos que você escolha excluir as sessões. Para exibir o projeto novamente, selecione a pasta em “Adicionar projeto”.",
+  filter: "Exibir",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem uso há mais de {count} meses",
+  filterUnusedOne: "Sem uso há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os exibidos ({count})",
+  menuHide: "Ocultar este projeto", menuShow: "Exibir este projeto novamente", menuHidden: "Oculto da lista", undoShort: "Desfazer",
 }
 
 const zh = {
@@ -293,6 +352,13 @@ const zh = {
   hint: "文件始终保留。除非你选择删除会话，否则对话也会保留。要重新显示项目，请通过“添加项目”重新选择文件夹。",
   restored: "已恢复项目", removed: "已从列表中移除项目", path: "文件夹的绝对路径",
   unknown: "找不到与该路径匹配的已移除项目。", global: "全局",
+  filter: "显示",
+  filterAll: "所有项目",
+  filterUnused: "超过 {count} 个月未使用",
+  filterUnusedOne: "超过 1 个月未使用",
+  filterMissing: "找不到文件夹",
+  selectAll: "全选已显示项 ({count})",
+  menuHide: "隐藏此项目", menuShow: "重新显示此项目", menuHidden: "已从列表中隐藏", undoShort: "撤销",
 }
 
 const ja = {
@@ -325,6 +391,13 @@ const ja = {
   hint: "ファイルは常に保持されます。セッションの削除を選択しない限り、会話も保持されます。プロジェクトを再表示するには「プロジェクトを追加」でフォルダーを選び直してください。",
   restored: "プロジェクトを復元しました", removed: "一覧から削除しました", path: "フォルダーの絶対パス",
   unknown: "指定したパスに一致する削除済みの項目がありません。", global: "グローバル",
+  filter: "表示",
+  filterAll: "すべてのプロジェクト",
+  filterUnused: "{count} か月を超えて未使用",
+  filterUnusedOne: "1 か月を超えて未使用",
+  filterMissing: "フォルダーが見つかりません",
+  selectAll: "表示中をすべて選択 ({count})",
+  menuHide: "このプロジェクトを非表示にする", menuShow: "このプロジェクトを再表示する", menuHidden: "一覧から非表示にしました", undoShort: "元に戻す",
 }
 
 const ko = {
@@ -357,6 +430,13 @@ const ko = {
   hint: "파일은 항상 유지됩니다. 세션 삭제를 선택하지 않으면 대화도 유지됩니다. 프로젝트를 다시 표시하려면 ‘프로젝트 추가’에서 폴더를 다시 선택하세요.",
   restored: "프로젝트가 복원되었습니다", removed: "목록에서 프로젝트를 제거했습니다", path: "폴더의 절대 경로",
   unknown: "이 경로에 해당하는 제거된 프로젝트가 없습니다.", global: "전역",
+  filter: "표시",
+  filterAll: "모든 프로젝트",
+  filterUnused: "{count}개월 넘게 사용하지 않음",
+  filterUnusedOne: "1개월 넘게 사용하지 않음",
+  filterMissing: "폴더를 찾을 수 없음",
+  selectAll: "표시된 항목 모두 선택 ({count})",
+  menuHide: "이 프로젝트 숨기기", menuShow: "이 프로젝트 다시 표시", menuHidden: "목록에서 숨겼습니다", undoShort: "실행 취소",
 }
 
 // Replace {name} placeholders. Unknown names stay visible instead of vanishing.
@@ -642,6 +722,131 @@ module.exports = { createCleanup, reasonKey }
 
 return module.exports
 })()
+const catalogs = (() => {
+const module = { exports: {} }
+"use strict"
+
+const fs = node_fs
+const { join, isAbsolute } = node_path
+const { randomUUID } = node_crypto
+const core = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Keep the original Windows identity format for existing Desktop preferences.
+function normalize(directory) {
+  if (/^(?:[a-z]:[\\/]|[\\/]{2}[^/\\])/i.test(directory)) {
+    return directory.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase()
+  }
+  return directory === "/" ? directory : directory.replace(/\/+$/, "")
+}
+
+function key(server, directory) {
+  return JSON.stringify([server, normalize(directory)])
+}
+
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
+function localPaths(keys) {
+  const paths = []
+  for (const id of keys) {
+    try {
+      const [server, path] = JSON.parse(id)
+      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
+    } catch { /* Ignore unknown entries from another plugin version. */ }
+  }
+  return paths
+}
+
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, unused, localPaths, createUndo }
+
+return module.exports
+})()
+
+// Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
+const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
+  (isAbsolute(path) || /^[a-z]:(?:\/|$)/.test(path) || path.startsWith("//"))
+
+const SKEW = 5 * 60 * 1000 // clock differences tolerated when judging a copy's date
+
+// Local copy of the project list, so bulk cleanup can still work when the
+// server cannot be reached. One private file in Tidy's directory.
+function createCatalog(directory, now = Date.now) {
+  const file = join(directory, "catalog.json")
+  function load() {
+    let data
+    try { data = JSON.parse(fs.readFileSync(file, "utf8")) }
+    catch { return undefined }
+    if (!data || data.version !== 1 || !Number.isFinite(data.saved) || !Array.isArray(data.projects)) return undefined
+    const projects = []
+    for (const item of data.projects) {
+      if (!item || !absolute(item.path)) return undefined
+      projects.push({
+        path: item.path,
+        name: typeof item.name === "string" ? item.name : "",
+        lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
+      })
+    }
+    return { saved: data.saved, projects }
+  }
+  function write(entries, saved = now()) {
+    const current = load()
+    // A copy dated in the future is untrusted and never blocks a refresh.
+    if (current && current.saved > saved && current.saved <= now() + SKEW) return false
+    const byPath = new Map()
+    for (const entry of entries) {
+      if (!entry || typeof entry.path !== "string") continue
+      const path = core.normalize(entry.path)
+      if (!absolute(path)) continue
+      const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
+      const name = typeof entry.name === "string" ? entry.name : ""
+      const known = byPath.get(path)
+      if (!known) byPath.set(path, { path, name, lastUsed })
+      else {
+        if (lastUsed > known.lastUsed) known.lastUsed = lastUsed
+        if (!known.name && name) known.name = name
+      }
+    }
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const temp = file + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify({ version: 1, saved, projects: [...byPath.values()] }) + "\n", { flag: "wx", mode: 0o600 })
+    try { fs.renameSync(temp, file) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+    return true
+  }
+  return { read: load, write }
+}
+
+module.exports = { createCatalog }
+
+return module.exports
+})()
 
 const { normalize, createUndo } = core
 const { messages, language, format } = locales
@@ -757,11 +962,23 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     if (ctx.ui.tabs?.enabled?.()) for (const tab of ctx.ui.tabs.list()) ids.push(tab.sessionID)
     return ids
   }
+  // Local copy of the project list for the chat agent. Failures are silent.
+  async function publishCatalog() {
+    try {
+      const rows = await ctx.client.project.list()
+      const projects = rows
+        .filter(row => row.id !== "global" && row.canonical && !row.time?.archived && !row.workspaceID)
+        .map(row => ({ path: row.canonical, name: row.name || "", lastUsed: row.time?.active || 0 }))
+      if (running) catalogs.createCatalog(prefs.directory).write(projects, Date.now())
+    } catch {}
+  }
   let busy = false
   async function manage() {
     if (busy) return
     busy = true
     try {
+      // Never awaited: a slow or hung list must not hold the chooser.
+      publishCatalog()
       return await chooseAndHide()
     } finally {
       busy = false
@@ -864,6 +1081,7 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
     unwatch = prefs.watch(refresh)
     refresh()
     ctx.keymap.layer(layer)
+    publishCatalog()
     return stop
   } catch (error) {
     stop()

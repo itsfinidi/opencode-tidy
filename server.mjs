@@ -13,7 +13,7 @@ const module = { exports: {} }
 
 const fs = node_fs
 const { basename, dirname, isAbsolute } = node_path
-const { normalize } = (() => {
+const { normalize, unused } = (() => {
 const module = { exports: {} }
 "use strict"
 
@@ -27,6 +27,16 @@ function normalize(directory) {
 
 function key(server, directory) {
   return JSON.stringify([server, normalize(directory)])
+}
+
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
 }
 
 function localPaths(keys) {
@@ -58,7 +68,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, localPaths, createUndo }
+module.exports = { key, normalize, unused, localPaths, createUndo }
 
 return module.exports
 })()
@@ -246,6 +256,8 @@ function result(status, paths = [], extra) {
   return { status, paths, count: paths.length, ...extra }
 }
 const coded = code => Object.assign(new Error(code), { code })
+// An optional request field sent as null counts as absent.
+const given = value => value !== undefined && value !== null
 
 // Windows network shares are valid stored identities, but never probed for hides.
 function unc(path) {
@@ -275,7 +287,7 @@ function resolveTarget(action, target, projects, hidden) {
   if (typeof target !== "string" || !target.trim() || /[/\\\0]/.test(target) || target === "." || target === "..") {
     return result("invalid")
   }
-  const matches = new Set()
+  let matches = new Set()
   for (const { worktree, name } of projects) {
     if (worktree === "/" || !absolute(worktree) || (hide && unc(worktree))) continue
     if (name === target || basename(worktree) === target) matches.add(normalize(worktree))
@@ -284,6 +296,9 @@ function resolveTarget(action, target, projects, hidden) {
     for (const path of hidden) {
       if (path !== "/" && basename(path) === target) matches.add(path)
     }
+    // A restore means a hidden project: visible namesakes never make it ambiguous.
+    const hiddenMatches = [...matches].filter(path => hidden.has(path))
+    if (hiddenMatches.length) matches = new Set(hiddenMatches)
   }
   if (!matches.size) return result("not-found")
   return result(matches.size === 1 ? "resolved" : "ambiguous", [...matches])
@@ -343,8 +358,40 @@ const OPERATIONS = ["restore-all", "restore", "hide", "restore-missing", "import
 const ADDS = new Set(["hide", "import"])
 const STATUS = { TIDY_CONFLICT: "conflict", TIDY_STALE: "stale", TIDY_EXPIRED: "expired", TIDY_UNKNOWN: "unknown-preview" }
 
-function createVisibility({ preferences, projects = [], now = Date.now, mounts = REMOVABLE }) {
+const DAY = 24 * 60 * 60 * 1000
+const COPY_NAMES = 30 * DAY // oldest copy that may resolve names or select by folder
+const COPY_USE = DAY // oldest copy that may select by last use
+const SKEW = 5 * 60 * 1000
+const iso = ms => new Date(ms).toISOString()
+
+function createVisibility({ preferences, projects: known = [], catalog, now = Date.now, mounts = REMOVABLE }) {
   const roots = mounts.map(root => root.replace(/\/+$/, "")).filter(Boolean)
+
+  // The local copy of the project list, with every path as an identity. Never
+  // throws: no copy, a damaged one or a failing reader all mean "no copy".
+  function copy() {
+    let value
+    try { value = catalog?.read() } catch { return }
+    if (!value || !Number.isFinite(value.saved) || !Array.isArray(value.projects)) return
+    const seen = new Map()
+    for (const item of value.projects) {
+      if (!item || typeof item.path !== "string" || !stored(item.path)) continue
+      const path = normalize(item.path)
+      if (path === "/" || seen.has(path)) continue
+      seen.set(path, { path, name: typeof item.name === "string" ? item.name : undefined,
+        lastUsed: Number.isFinite(item.lastUsed) && item.lastUsed > 0 ? item.lastUsed : 0 })
+    }
+    return { saved: value.saved, projects: [...seen.values()] }
+  }
+  // A copy dated more than 5 minutes ahead of this clock is never fresh.
+  const fresh = (saved, limit) => saved - now() <= SKEW && now() - saved <= limit
+
+  // Names resolve through the host's projects plus a copy of the last 30 days.
+  function catalogProjects() {
+    const value = copy()
+    if (!value || !fresh(value.saved, COPY_NAMES)) return known
+    return [...known, ...value.projects.map(({ path, name }) => ({ worktree: path, name }))]
+  }
   const pending = () => previews.createPreviews(preferences.directory, now)
   const copies = () => backups.createBackups(preferences.directory, now)
 
@@ -358,7 +405,7 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
     const previous = current()
     const hidden = new Set(previous.map(normalize))
     if (action === "list") return result("listed", [...hidden])
-    const selection = resolveTarget(action, target, projects, hidden)
+    const selection = resolveTarget(action, target, catalogProjects(), hidden)
     if (selection.status !== "resolved") return selection
     const [path] = selection.paths
     const hide = action === "hide"
@@ -406,12 +453,59 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
       extra: { name, duplicates: [...duplicates], excluded: [...excluded], total: hidden.size + additions.length } }
   }
 
+  // Hide many projects by folder or by last use, from the local copy. Global
+  // is never chosen. Folders that are already hidden or no longer exist are
+  // reported, not targeted. Apply re-probes and checks the list again.
+  function selectFromCopy(request, hidden) {
+    const { under, unusedMonths } = request
+    const byFolder = given(under)
+    let prefix
+    if (byFolder) {
+      if (!absolute(under)) return result("invalid")
+      const root = normalize(under)
+      prefix = { root, start: root.endsWith("/") ? root : root + "/" }
+    } else if (!Number.isInteger(unusedMonths) || unusedMonths < 1 || unusedMonths > 120) return result("invalid")
+    const value = copy()
+    if (!value) return result("no-catalog")
+    if (!fresh(value.saved, byFolder ? COPY_NAMES : COPY_USE)) return result("stale-catalog", [], { saved: iso(value.saved) })
+    const skipped = { hidden: [], missing: [] }, targets = []
+    for (const { path, lastUsed } of value.projects) {
+      // "/" means every project: Windows identities start with a drive, not "/".
+      if (byFolder ? prefix.root !== "/" && path !== prefix.root && !path.startsWith(prefix.start) : !unused(lastUsed, unusedMonths, now())) continue
+      if (unc(path)) continue
+      if (hidden.has(path)) skipped.hidden.push(path)
+      else if (probe(path)) skipped.missing.push(path)
+      else targets.push(path)
+    }
+    return { targets, extra: { saved: iso(value.saved), skipped } }
+  }
+
+  // Visible projects of the copy, least recently used first.
+  function listProjects() {
+    const hidden = new Set(current().map(normalize))
+    const value = copy()
+    if (!value) return result("no-catalog")
+    if (!fresh(value.saved, COPY_NAMES)) return result("stale-catalog", [], { saved: iso(value.saved) })
+    const shown = value.projects.filter(({ path }) => !hidden.has(path))
+      .sort((a, b) => a.lastUsed - b.lastUsed || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    return result("projects", shown.map(({ path }) => path), { saved: iso(value.saved),
+      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || basename(path), lastUsed: lastUsed ? iso(lastUsed) : null })) })
+  }
+
   function select(operation, request, previous, hidden, includeGlobal) {
     if (operation === "restore-all") return { targets: [...hidden].filter(path => path !== "/" || includeGlobal) }
     if (operation === "restore-missing") return { targets: diagnose(previous).missing }
     if (operation === "import") return importPlan(request.name, hidden, includeGlobal)
+    const bulk = operation === "hide" && (given(request.under) || given(request.unusedMonths))
+    if (bulk) {
+      if ([request.targets, request.under, request.unusedMonths].filter(given).length !== 1) {
+        return result("invalid")
+      }
+      return selectFromCopy(request, hidden)
+    }
     const list = request.targets
     if (!Array.isArray(list) || !list.length || list.length > 1000) return result("invalid")
+    const projects = catalogProjects()
     const chosen = []
     // Resolve every target first: a rejected entry (such as a network share)
     // stops the batch before any folder is probed.
@@ -506,6 +600,7 @@ function createVisibility({ preferences, projects = [], now = Date.now, mounts =
         case "preview": return await preview(value)
         case "apply": return await confirm(value.token)
         case "cancel": return await cancel(value.token)
+        case "projects": return listProjects()
         case "diagnose": return diagnose(current())
         case "export": return save()
         case "backups": return list()
@@ -658,6 +753,131 @@ module.exports = { createPreferences }
 
 return module.exports
 })()
+const catalogs = (() => {
+const module = { exports: {} }
+"use strict"
+
+const fs = node_fs
+const { join, isAbsolute } = node_path
+const { randomUUID } = node_crypto
+const core = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Keep the original Windows identity format for existing Desktop preferences.
+function normalize(directory) {
+  if (/^(?:[a-z]:[\\/]|[\\/]{2}[^/\\])/i.test(directory)) {
+    return directory.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase()
+  }
+  return directory === "/" ? directory : directory.replace(/\/+$/, "")
+}
+
+function key(server, directory) {
+  return JSON.stringify([server, normalize(directory)])
+}
+
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
+function localPaths(keys) {
+  const paths = []
+  for (const id of keys) {
+    try {
+      const [server, path] = JSON.parse(id)
+      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
+    } catch { /* Ignore unknown entries from another plugin version. */ }
+  }
+  return paths
+}
+
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, unused, localPaths, createUndo }
+
+return module.exports
+})()
+
+// Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
+const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
+  (isAbsolute(path) || /^[a-z]:(?:\/|$)/.test(path) || path.startsWith("//"))
+
+const SKEW = 5 * 60 * 1000 // clock differences tolerated when judging a copy's date
+
+// Local copy of the project list, so bulk cleanup can still work when the
+// server cannot be reached. One private file in Tidy's directory.
+function createCatalog(directory, now = Date.now) {
+  const file = join(directory, "catalog.json")
+  function load() {
+    let data
+    try { data = JSON.parse(fs.readFileSync(file, "utf8")) }
+    catch { return undefined }
+    if (!data || data.version !== 1 || !Number.isFinite(data.saved) || !Array.isArray(data.projects)) return undefined
+    const projects = []
+    for (const item of data.projects) {
+      if (!item || !absolute(item.path)) return undefined
+      projects.push({
+        path: item.path,
+        name: typeof item.name === "string" ? item.name : "",
+        lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
+      })
+    }
+    return { saved: data.saved, projects }
+  }
+  function write(entries, saved = now()) {
+    const current = load()
+    // A copy dated in the future is untrusted and never blocks a refresh.
+    if (current && current.saved > saved && current.saved <= now() + SKEW) return false
+    const byPath = new Map()
+    for (const entry of entries) {
+      if (!entry || typeof entry.path !== "string") continue
+      const path = core.normalize(entry.path)
+      if (!absolute(path)) continue
+      const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
+      const name = typeof entry.name === "string" ? entry.name : ""
+      const known = byPath.get(path)
+      if (!known) byPath.set(path, { path, name, lastUsed })
+      else {
+        if (lastUsed > known.lastUsed) known.lastUsed = lastUsed
+        if (!known.name && name) known.name = name
+      }
+    }
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const temp = file + "." + randomUUID()
+    fs.writeFileSync(temp, JSON.stringify({ version: 1, saved, projects: [...byPath.values()] }) + "\n", { flag: "wx", mode: 0o600 })
+    try { fs.renameSync(temp, file) }
+    catch (error) { fs.unlinkSync(temp); throw error }
+    return true
+  }
+  return { read: load, write }
+}
+
+module.exports = { createCatalog }
+
+return module.exports
+})()
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
@@ -668,10 +888,11 @@ const input = {
   properties: {
     action: {
       type: "string",
-      enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups"],
+      enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"],
       description: "list, hide and restore act on one project at once. Batches and imports need preview, then a "
         + "separate yes from the person, then apply with the token (or cancel). diagnose checks hidden folders "
-        + "read-only. export saves a dated copy; backups lists copies.",
+        + "read-only. export saves a dated copy; backups lists copies. projects lists visible projects from "
+        + "Tidy's local copy, least recently used first.",
     },
     target: {
       type: "string",
@@ -691,6 +912,8 @@ const input = {
       maxItems: 1000,
       description: "For preview restore or hide: the exact paths or names the person selected.",
     },
+    under: { type: "string", description: "For preview hide instead of targets: an absolute folder path (~ is not expanded); selects its projects from the local copy." },
+    unusedMonths: { type: "integer", minimum: 1, maximum: 120, description: "For preview hide instead of targets: projects not used for this many months, from a copy saved in the last day." },
     name: { type: "string", description: "For preview import: a bare copy name from backups, such as tidy-20261215-103000.json." },
     includeGlobal: { type: "boolean", description: "Only when the person explicitly selected Global (/)." },
     token: { type: "string", description: "For apply or cancel: the token from the preview the person answered." },
@@ -781,10 +1004,14 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   let engine
   async function execute(request) {
     const value = local()
-      ? await (engine ??= visibility.createVisibility({ preferences: preferences ?? storage.createPreferences(), projects }))
-        .run(request)
+      ? await (engine ??= create()).run(request)
       : { status: "unsupported-host", paths: [], count: 0 }
     return { content: JSON.stringify(value), metadata: value }
+  }
+  // One preferences object serves the engine and the copy's directory.
+  function create() {
+    const prefs = preferences ?? storage.createPreferences()
+    return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
   }
   const registrations = []
   let stopped = false

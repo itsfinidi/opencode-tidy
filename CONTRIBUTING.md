@@ -51,7 +51,7 @@ which it must answer with an HTTP error such as 404 (behind a throwaway CA
 trusted through `NODE_EXTRA_CA_CERTS`). npm tries that tarball first for
 `github:` specifiers and clones the mirror only after an HTTP error; with a
 closed proxy port the install fails with `ECONNREFUSED`. Check that pinned
-entries (`@0.2.1`, `#v0.2.1`) stay put until removed and added again, that
+entries (`@0.3.1`, `#v0.3.1`) stay put until removed and added again, that
 `opencode plugin update` moves an unpinned npm entry, and that hidden projects
 survive. Run the service on a free port, never the default one, and stop it
 afterwards.
@@ -91,6 +91,10 @@ the helper after an `unsupported-host` answer from either.
 Only `src/preferences.cjs` writes `projects.json`. `src/previews.cjs`
 (`previews.json`, pending confirmations) and `src/backups.cjs` (`backups/`)
 write their own files, and only inside the preferences directory.
+`src/catalog.cjs` writes only `catalog.json` there: the local copy of project
+paths, names and last use that the agent's `projects`, `under` and `unusedMonths`
+requests read. Never write it from anywhere else; a missing or old copy must
+make the tool answer `no-catalog` or `stale-catalog`, never guess.
 
 ## Manual checks
 
@@ -117,6 +121,18 @@ Use a separate profile with disposable projects for manual checks:
    plugin in the config. Check the preview, cancel and verify no changes. Repeat
    and confirm for both clients. Verify backups, preserved entries and comments,
    then run again and check that no files change.
+10. Open **Manage projects** with several disposable projects, some unused for
+    months or with a missing folder. Check each **Show** filter and **Select all
+    shown (N)** (the count, and that Global is never ticked). Hide one project
+    from a session's project menu, check the **Hidden from the list** notice,
+    use **Undo**, then **Show this project again**. Check that
+    `~/.opencode-tidy/catalog.json` was written and holds no Global, archived,
+    remote or workspace project.
+11. With the plugin's tool, ask for `projects`, then a `hide` preview with
+    `under` (including a sibling such as `/tmpfiles` that must not match) and
+    with `unusedMonths`. Check the skipped lists, then apply only after a
+    separate yes. Delete `catalog.json` and make an old copy: check
+    `no-catalog` and `stale-catalog` change nothing.
 
 Report the OS, client version, locale, surface, expected and actual behavior.
 Use fictional paths and redact screenshots. Never attach a database, preferences,

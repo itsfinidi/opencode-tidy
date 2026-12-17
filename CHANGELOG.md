@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.4.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.4.0) — Clean up many projects at once
+
+- Desktop's **Manage projects** has a **Show** filter (All projects, Unused for
+  over a month, over 3, 6 or 12 months, Folder not found) and **Select all shown
+  (N)**, which never ticks Global.
+- A session's project menu in Desktop has **Hide this project** and **Show this
+  project again**. A **Hidden from the list** notice offers **Undo**.
+- The agent's `tidy_visibility` tool has a new `projects` action and previews
+  that hide projects by folder (`under`, whole path components: `/tmp` never
+  matches `/tmpfiles`) or by last use (`unusedMonths`, 1 to 120 calendar
+  months). They skip Global, hidden projects and folders that no longer exist,
+  and still need your separate yes before anything changes. Project names now
+  also resolve through the local copy.
+- Desktop (local server only) and the terminal save `~/.opencode-tidy/catalog.json`:
+  each local project's path, name and last use, plus the date of the copy. Never
+  Global, archived, remote or workspace projects. It holds plain-text paths, is
+  kept on uninstall and can be deleted at any time; it is recreated.
+- Without a copy, or with an old one (over 30 days, or over 24 hours for
+  `unusedMonths`), the tool answers `no-catalog` or `stale-catalog` and changes
+  nothing; the agent asks you to open Desktop or run `/manage-projects`.
+- Session deletion is unchanged: one local project at a time, off by default.
+- Pinned-upgrade examples in the ten guides now remove `0.3.1` entries.
+
+### Compatibility
+
+**OpenCode 2.6 and later:** OpenCode Desktop 2.6 no longer loads Tidy's
+Desktop part (any Tidy version). Its release notes say GUI plugins moved to a
+new format, and its plugin API offers no way we found to filter Desktop's
+project or session lists, so the Desktop features need OpenCode Desktop 2.5.1
+or earlier. Checked on 2.6.0 (Linux, disposable profile): the terminal part
+loads and installs its Ctrl+O filter, and the agent's tool answers (listing
+hidden and visible projects). The terminal, the chat and the local copy
+(written by the terminal) work on 2.6.
+
+Linux, OpenCode 2.5.1, disposable profile and sample projects:
+
+- Real client, terminal: `catalog.json` written on start (local projects only,
+  no Global, private file).
+- Real client, chat with a real model (an OpenCode free model, through
+  `opencode run`): listing the projects unused for 3 months; hiding everything
+  under a folder with a preview and a yes (a sibling folder with a similar name
+  was not included); a last-use selection answered "no" was cancelled with
+  nothing changed; restoring by name; a copy two days old made the agent ask to
+  open Desktop or run `/manage-projects` instead of guessing.
+- Real client, Desktop 2.5.1, checked by the maintainer: the **Show** filter,
+  **Select all shown (N)**, **Undo last hide**, the project menu (**Hide this
+  project**, the **Hidden from the list** notice and its **Undo**, **Show this
+  project again**) and following a session switch.
+- Simulated automated tests only: a contrast problem in the filter's options in
+  a dark theme, found and fixed afterwards.
+
+Windows and macOS: automated tests only.
+
 ## [0.3.1](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.3.1) — Hide the sessions of hidden projects in Desktop
 
 - Desktop now also hides the sessions of hidden projects in Home, Home search,

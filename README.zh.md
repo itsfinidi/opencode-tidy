@@ -32,7 +32,7 @@
 
 *按图中设置从列表移除 `sandbox` 时，文件和对话都会保留。*
 
-## 安装 · v0.3.1
+## 安装 · v0.4.0
 
 ### 桌面端、终端和聊天
 
@@ -45,7 +45,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (固定为此版本)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.3.1
+opencode plugin add github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
 卸载时，将之前命令中的 `add` 换成 `remove`。npm 配置项会保持安装时的版本，直到你更新它：
@@ -56,24 +56,24 @@ opencode plugin update opencode-tidy
 
 要将 GitHub 配置项切换到更新的版本，请先移除它，再添加新标签。
 
-**从 0.2.1 升级：** 固定了版本的配置项永远不会更新。用 `opencode plugin list` 查看你的配置项，用对应的命令移除它，然后运行上面任一安装命令。已隐藏的项目会保留。
+**从 0.3.1 升级：** 固定了版本的配置项永远不会更新。用 `opencode plugin list` 查看你的配置项，用对应的命令移除它，然后运行上面任一安装命令。已隐藏的项目会保留。
 
 ```sh
-opencode plugin remove opencode-tidy@0.2.1
+opencode plugin remove opencode-tidy@0.3.1
 ```
 
 ```sh
-opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
+opencode plugin remove github:itsfinidi/opencode-tidy#v0.3.1
 ```
 
-**仅使用终端：** 无需执行上述命令，只需在 `~/.config/opencode/cli.json` 的 `plugins` 中添加 `"opencode-tidy@0.3.1"`。移除此项即可卸载，替换此项即可升级。这种方式只添加终端命令。如需聊天，请另外安装独立技能（见 **与智能体聊天**）。
+**仅使用终端：** 无需执行上述命令，只需在 `~/.config/opencode/cli.json` 的 `plugins` 中添加 `"opencode-tidy@0.4.0"`。移除此项即可卸载，替换此项即可升级。这种方式只添加终端命令。如需聊天，请另外安装独立技能（见 **与智能体聊天**）。
 
 ### 本地安装
 
-1. 将 [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.3.1.zip) 解压到长期保留的目录，或克隆此版本。已包含所有编译好的入口文件，无需用 npm 安装依赖。
+1. 将 [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.4.0.zip) 解压到长期保留的目录，或克隆此版本。已包含所有编译好的入口文件，无需用 npm 安装依赖。
 
    ```sh
-   git clone --branch v0.3.1 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.4.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 在该文件夹中运行安装程序（需要 Node.js 24 或更高版本）。选择 Desktop、终端或两者，检查预览后确认。
@@ -114,6 +114,12 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 - `/undo-hide` — 恢复最近一次 `/manage-projects` 移除的项目。
 - `/recover-tidy` — 确认后从备份恢复已损坏的偏好设置。
 
+### 批量清理项目
+
+在 Desktop 中打开**管理项目**，用**显示**缩小列表：**所有项目**、**超过 1 个月未使用**、**超过 3 个月未使用**、**超过 6 个月未使用**、**超过 12 个月未使用**或**找不到文件夹**。然后点击**全选已显示项 (N)**（不会勾选 Global），检查所选项目，再照常从列表中移除。也可以在会话的项目菜单中隐藏或显示单个项目：**隐藏此项目**或**重新显示此项目**。随后出现的**已从列表中隐藏**提示带有**撤销**按钮。在终端中使用 `/manage-projects`。
+
+在聊天中可以说“隐藏 /tmp 下的所有项目”或“隐藏我 3 个月没用过的项目”。代理会列出它将隐藏的每个项目及总数，以及跳过的项目（已隐藏，或找不到、无法读取文件夹），并等待你在单独的消息中确认。Global 从不包含在内。这需要项目列表的本地副本（见**偏好设置和恢复**）。如果副本缺失或过旧，代理会请你打开 Desktop 或运行 `/manage-projects`。
+
 ### 删除会话（可选）
 
 默认关闭。移除**单个本地项目**时，可在 Desktop 中勾选 **同时永久删除此项目的会话**，或在 `/manage-projects` 中选择项目后选择该选项。Tidy 会统计该文件夹中的全部会话（包括已归档会话和子会话），并显示文件夹和总数再次确认。只有在项目隐藏后才会删除。**已删除的会话无法恢复**：撤销仅恢复可见性。项目文件不会被改动。
@@ -129,6 +135,8 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 - “重新显示 sandbox”或“恢复所有隐藏的项目”
 - “哪些隐藏的文件夹已经不存在了？”
 - “保存一份隐藏项目的副本”或“导入 tidy-20261215-103000.json”
+- “我最近没用过哪些项目？”
+- “隐藏 /tmp 下的所有项目”或“隐藏我 3 个月没用过的项目”
 
 须知：
 
@@ -143,15 +151,15 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1
 
 ### 独立技能
 
-没有插件时（例如仅使用终端），可以只添加技能。需要 Node.js 24 或更高版本。下载 [opencode-tidy-skill-0.3.1.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.3.1/opencode-tidy-skill-0.3.1.zip)，解压到 `~/.config/opencode/skills/opencode-tidy/`，使 `SKILL.md` 直接位于该文件夹中（先是 Linux 和 macOS，然后是 Windows PowerShell）：
+没有插件时（例如仅使用终端），可以只添加技能。需要 Node.js 24 或更高版本。下载 [opencode-tidy-skill-0.4.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.4.0/opencode-tidy-skill-0.4.0.zip)，解压到 `~/.config/opencode/skills/opencode-tidy/`，使 `SKILL.md` 直接位于该文件夹中（先是 Linux 和 macOS，然后是 Windows PowerShell）：
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.3.1.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.4.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.4.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 该文件夹仅在 Linux 上验证过，在 macOS 和 Windows 上尚未验证。如果设置了 `XDG_CONFIG_HOME`，请改用 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`。OpenCode 无需重启即可识别该技能。智能体会通过 shell 工具用 Node.js 运行附带的辅助程序 `tidy.mjs`，因此 OpenCode 可能会在每条命令前请求许可。辅助程序会更改其所在计算机上的偏好设置；在通过 SSH 打开的 shell 中，它不做任何更改。如果同时安装了插件，此副本会替代插件自带的技能，而智能体仍使用插件的工具。更新时，先删除该文件夹，再用新的 ZIP 重新运行上面的命令。要移除技能，删除该文件夹即可。
@@ -159,6 +167,8 @@ Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\open
 ## 偏好设置和恢复
 
 同一账户的本地客户端共用 `~/.opencode-tidy/projects.json`。其中以明文保存路径，请勿公开。聊天中创建的 `backups/` 副本以及 `previews.json` 中待确认的内容同样包含路径。Desktop 单独保存远程项目的选择。升级后先打开 Desktop，以便在文件不存在时用已保存的偏好设置初始化。已有文件优先。
+
+为了让代理按文件夹或最近使用时间选择项目以及按名称匹配项目，Desktop（仅限本地服务器）和终端还会保存 `~/.opencode-tidy/catalog.json`：每个本地项目的路径、名称和最近使用时间，以及副本的日期。其中不含 Global、已归档、远程和工作区项目。Desktop 在启动、打开**管理项目**以及每次隐藏或恢复后写入；终端在启动时和执行 `/manage-projects` 时写入。它包含明文路径，请妥善保密。与其他文件一样，卸载后仍会保留。你可以随时删除，它会被重新创建。
 
 要重置本地选择，请关闭两个客户端，备份文件，然后将内容替换为 `[]`。如果异常退出后残留 `projects.json.lock`，请仅在两个客户端都关闭后将其移走。
 
@@ -168,7 +178,7 @@ Expand-Archive opencode-tidy-skill-0.3.1.zip "$HOME\.config\opencode\skills\open
 
 ## 兼容性与限制
 
-手动验证：Linux（Desktop 和终端 2.5.1）、Windows（Desktop 2.5.1，终端 2.4.2 和 2.5.1）。macOS 仅配置了自动化测试。测试模拟客户端，不覆盖完整界面。 撤销、删除会话、恢复和安装程序还在 Linux（Desktop 和终端 2.5.1）上用一次性配置文件做过手动验证；Windows 和 macOS 目前仅通过模拟测试验证。 聊天（0.3.0）：在 Linux（2.5.1）上用一次性配置文件直接调用了该工具（未经过模型），并手动运行了独立辅助程序；列出、隐藏和恢复的结果显示在 Desktop 中，在终端中重新打开 **Ctrl+O** 后也会显示。通过 npm 和 GitHub 从 0.2.1 升级已用本地注册表和 Git 镜像验证。未测试与模型的真实对话：智能体的行为仅在脚本化场景中演练过。预览与确认、副本和缺失文件夹检查仅有模拟的自动化测试，Windows 和 macOS 上的所有新功能也是如此。隐藏会话（0.3.1）：已在 Linux（Desktop 2.5.1）上使用一次性配置文件手动验证首页、首页搜索、会话搜索、命令面板、收件箱、已打开的标签页，以及隐藏文件夹内的可见项目。在首页、会话搜索或收件箱显示时验证了隐藏和恢复，在首页搜索打开时验证了恢复，并在收件箱显示时验证了停用、启用和重新加载插件。使用同一机制的其他会话列表未经测试；Windows 和 macOS 仅有自动化测试。
+手动验证：Linux（Desktop 和终端 2.5.1）、Windows（Desktop 2.5.1，终端 2.4.2 和 2.5.1）。macOS 仅配置了自动化测试。测试模拟客户端，不覆盖完整界面。 撤销、删除会话、恢复和安装程序还在 Linux（Desktop 和终端 2.5.1）上用一次性配置文件做过手动验证；Windows 和 macOS 目前仅通过模拟测试验证。 聊天（0.3.0）：在 Linux（2.5.1）上用一次性配置文件直接调用了该工具（未经过模型），并手动运行了独立辅助程序；列出、隐藏和恢复的结果显示在 Desktop 中，在终端中重新打开 **Ctrl+O** 后也会显示。通过 npm 和 GitHub 从 0.2.1 升级已用本地注册表和 Git 镜像验证。0.3.0 未测试与模型的真实对话：智能体的行为仅在脚本化场景中演练过。副本、导入和缺失文件夹检查仅有模拟的自动化测试，Windows 和 macOS 上的所有新功能也是如此。隐藏会话（0.3.1）：已在 Linux（Desktop 2.5.1）上使用一次性配置文件手动验证首页、首页搜索、会话搜索、命令面板、收件箱、已打开的标签页，以及隐藏文件夹内的可见项目。在首页、会话搜索或收件箱显示时验证了隐藏和恢复，在首页搜索打开时验证了恢复，并在收件箱显示时验证了停用、启用和重新加载插件。使用同一机制的其他会话列表未经测试；Windows 和 macOS 仅有自动化测试。 批量清理（0.4.0）：已在 Linux（OpenCode 2.5.1）上用一次性配置和示例项目手动验证。终端在启动时写入了 `catalog.json`（仅本地项目，不含 Global，私有文件）。在聊天中，使用真实模型（OpenCode 的免费模型，通过 `opencode run`），代理列出了 3 个月未使用的项目；在预览并得到确认后隐藏了某个文件夹下的所有项目（名称相近的同级文件夹未被包含）；对一次回答“否”的按最近使用时间的选择取消，未作任何更改；按名称恢复了一个项目；面对两天前的副本，它请求打开 Desktop 或运行 `/manage-projects`，而不是猜测。在 Linux 的 Desktop 2.5.1 中，维护者手动验证了**显示**筛选、**全选已显示项 (N)**、**撤销上次隐藏**、项目菜单（**隐藏此项目**、带**撤销**的**已从列表中隐藏**提示、**重新显示此项目**）以及切换会话。之后修复了深色主题下筛选选项对比度的问题；该修复仅有自动化测试。Windows 和 macOS：仅有自动化测试。OpenCode 2.6（在 Linux 上用一次性配置验证）不再加载 Tidy 的 Desktop 部分，其插件 API 也无法筛选 Desktop 的项目或会话列表，因此 Desktop 功能需要 OpenCode Desktop 2.5.1 或更早版本。终端、聊天和本地副本（由终端写入）在 2.6 上可用。
 
 Desktop 依赖界面选择器，并临时拦截文件夹查找。更新或取消操作可能影响恢复，请重试或使用本地命令。名称有歧义的项目可能仍然可见。终端过滤内存中的共享列表，请使用本地服务器。远程连接和 Git 工作树尚未全面验证。隐藏会话依赖 Desktop 的一个内部函数；如果未来的 OpenCode 更改了它，会话只会继续显示。Desktop 启动时已在屏幕上的列表可能会在刷新前显示这些会话。停用后再启用 Tidy 时，Desktop 在此期间刷新过的列表可能保持未过滤状态，直到重新打开该列表。在终端中，显示所有项目的 `/sessions` 和 **Ctrl+O** 中的会话仍会列出它们。
 

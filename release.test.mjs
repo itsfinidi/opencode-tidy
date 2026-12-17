@@ -9,6 +9,7 @@ import { crc32, inflateRawSync } from "node:zlib"
 import core from "./src/core.cjs"
 import locales from "./src/i18n.cjs"
 import preferences from "./src/preferences.cjs"
+import catalogs from "./src/catalog.cjs"
 import { createVisibility } from "./src/visibility.cjs"
 import cleanupModule from "./src/cleanup.cjs"
 import { planInstall, applyInstall } from "./scripts/install.mjs"
@@ -287,6 +288,61 @@ test("terminal removes and restores a path, keeps native sessions and releases i
   assert.deepEqual(project.list(), [rows[1]])
   stop()
   assert.equal(project.list, list)
+})
+
+test("terminal writes the copy on start and on /manage-projects without remote projects", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  const catalog = catalogs.createCatalog(dir)
+  let rows = [
+    {id:"global", canonical:"/", time:{active:9}},
+    {id:"pa", canonical:"/work/a", name:"A", time:{active:5}},
+    {id:"pc", canonical:"/work/old", time:{active:3, archived:4}},
+    {id:"pd", canonical:"/work/tree", workspaceID:"w1", time:{active:2}},
+  ]
+  const commands = {}
+  const ctx = {
+    options: {language:"en"}, location:{directory:"/work/a"},
+    data: {project:{list:()=>[]}}, client: {project:{list:async ()=>rows}},
+    keymap: {layer: factory => { for (const cmd of factory().commands) commands[cmd.slash.name] = cmd }},
+    ui: {dialog:{select:async()=>undefined, alert:async()=>{}}, toast:{show:()=>{}}}
+  }
+  const stop = setupTerminal(ctx, prefs)
+  t.after(stop)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.deepEqual(catalog.read().projects, [{path:"/work/a", name:"A", lastUsed:5}])
+  rows = [...rows, {id:"pb", canonical:"/work/b", time:{}}]
+  await commands["manage-projects"].run()
+  assert.deepEqual(catalog.read().projects.map(p => p.path), ["/work/a", "/work/b"])
+})
+
+test("a hung or failing copy request never blocks /manage-projects", async t => {
+  for (const failing of [() => new Promise(() => {}), async () => { throw new Error("offline") }]) {
+    const dir = state(t), prefs = createPreferences(dir)
+    const rows = [{id:"pa", canonical:"/work/a"}, {id:"pb", canonical:"/work/b"}]
+    // The start-up copy and the copy of the first /manage-projects fail; the chooser's own list answers.
+    let calls = 0
+    const list = () => ++calls <= 2 ? failing() : Promise.resolve(rows)
+    const commands = {}
+    const ctx = {
+      options: {language:"en"}, location:{directory:"/work/a"},
+      data: {project:{list:()=>rows}}, client: {project:{list}},
+      keymap: {layer: factory => { for (const cmd of factory().commands) commands[cmd.slash.name] = cmd }},
+      ui: {dialog:{select:async ({options}) => options[0].value === "keep" ? "keep" : "/work/b", confirm:async()=>true},
+        toast:{show:()=>{}}}
+    }
+    t.after(setupTerminal(ctx, prefs))
+    const within = promise => {
+      let timer
+      const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("blocked")), 500) })
+      return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+    }
+    await within(commands["manage-projects"].run())
+    assert.deepEqual(prefs.read(), ["/work/b"])
+    // Released afterwards: the next run reaches the chooser again.
+    const before = calls
+    await within(commands["manage-projects"].run())
+    assert.ok(calls > before)
+  }
 })
 
 test("recovery restores the last saved list, requires damage and preserves raw damage", t => {
@@ -875,13 +931,14 @@ test("all ten guides document installation, undo, recovery and optional cleanup 
     const text = readFileSync(guide, "utf8")
     const copy = messages[locale]
     for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "projects.json.bak", ".tidy-backup-",
-      copy.cleanupOption, copy.undo, copy.recover]) {
+      copy.cleanupOption, copy.undo, copy.recover, "catalog.json", copy.filter, copy.filterAll, copy.filterUnusedOne, copy.filterMissing,
+      copy.selectAll.replace(" ({count})", ""), copy.menuHide, copy.menuShow, copy.menuHidden]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
   }
 })
 
-test("all ten guides share commands and links and document 0.3.x chat use, the skill ZIP and pinned upgrades", () => {
+test("all ten guides share commands and links and document 0.4.x cleanup, chat use, the skill ZIP and pinned upgrades", () => {
   const { version } = JSON.parse(readFileSync("package.json", "utf8"))
   const guides = readdirSync(".").filter(name => /^README(\.[a-z]{2})?\.md$/.test(name))
   assert.equal(guides.length, 10)
@@ -898,15 +955,15 @@ test("all ten guides share commands and links and document 0.3.x chat use, the s
       assert.ok(existsSync(link.split("#")[0]), `${guide}: ${link}`)
     }
     for (const needle of [`· v${version}`, "opencode plugin add opencode-tidy\n", `opencode plugin add github:itsfinidi/opencode-tidy#v${version}\n`,
-      "opencode plugin remove opencode-tidy@0.2.1\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.2.1\n",
+      "opencode plugin remove opencode-tidy@0.3.1\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.3.1\n",
       "opencode plugin update opencode-tidy\n", `https://github.com/itsfinidi/opencode-tidy/releases/download/v${version}/${zip}`,
       "~/.config/opencode/skills/opencode-tidy/", "~/.opencode-tidy/backups/", "tidy-snapshot-", "Ctrl+O", "tidy_visibility",
       "`opencode-tidy`"]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
     // Older versions are named only in prose and in the pinned entries people must remove.
-    const pinned = /opencode plugin remove (?:opencode-tidy@0\.2\.1|github:itsfinidi\/opencode-tidy#v0\.2\.1)\n/g
-    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-2]\.\d/, guide)
+    const pinned = /opencode plugin remove (?:opencode-tidy@0\.3\.1|github:itsfinidi\/opencode-tidy#v0\.3\.1)\n/g
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-3]\.\d/, guide)
   }
   assert.ok(readFileSync("CHANGELOG.md", "utf8").startsWith(
     `# Changelog\n\n## [${version}](https://github.com/itsfinidi/opencode-tidy/releases/tag/v${version}) — `))
