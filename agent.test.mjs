@@ -280,13 +280,13 @@ test("Windows imports merge network share identities without any probe", async t
 })
 
 // Native server part. The context is a fake OpenCode 2.5.1 plugin context that
-// records every domain the plugin touches; only skill and tool are expected.
+// records every domain the plugin touches; only skill, tool and rpc are expected.
 const service = ["bun", "/$bunfs/root/opencode", "serve", "--service"]
 // A loopback background service: OpenCode 2.5.1 service.json without hostname or remote.
 const sampleConfig = () => JSON.stringify({ port: 4096, password: "sample" })
 const host = { argv: service, env: {}, serviceConfig: sampleConfig }
 function serverContext(location, existing = []) {
-  const added = { skill: [], tool: [] }, disposed = [], touched = new Set()
+  const added = { skill: [], tool: [], rpc: [], events: [] }, disposed = [], touched = new Set()
   const domain = kind => ({
     async transform(callback) {
       callback({
@@ -300,8 +300,12 @@ function serverContext(location, existing = []) {
       return { dispose: async () => { disposed.push(kind) } }
     },
   })
+  const rpc = { async register(definition, handlers) {
+    added.rpc.push({ definition, handlers })
+    return { dispose: async () => { disposed.push("rpc") }, events: { emit: async (...args) => { added.events.push(args) } } }
+  } }
   const base = { app: { name: "cli", version: "2.5.1", channel: "latest" }, location, options: {},
-    skill: domain("skill"), tool: domain("tool") }
+    skill: domain("skill"), tool: domain("tool"), rpc }
   const ctx = new Proxy(base, { get(target, key) {
     if (typeof key === "string") touched.add(key)
     return target[key]
@@ -339,7 +343,7 @@ const call = async (tool, input) => {
   return value.metadata
 }
 
-test("server registers one tool and the shared skill, and disposes both on unload", async t => {
+test("server registers one tool, the shared skill and the Desktop RPC, and disposes them on unload", async t => {
   const { setupServer } = await import("./server.mjs")
   const { a, b, dir, preferences } = fixture(t)
   const { ctx, added, disposed, touched } = serverContext(project(a))
@@ -368,12 +372,44 @@ test("server registers one tool and the shared skill, and disposes both on unloa
   assert.deepEqual(await call(tool, { action: "delete", target: "alpha" }), result("invalid"))
   assert.deepEqual(preferences.read(), [id(a)])
   assert.ok(readdirSync(dir).includes("projects.json"))
-  assert.deepEqual([...touched].filter(key => !["app", "location", "options", "skill", "tool", "then"].includes(key)), [])
+  assert.deepEqual([...touched].filter(key => !["app", "location", "options", "skill", "tool", "rpc", "then"].includes(key)), [])
 
   await stop()
-  assert.deepEqual(disposed.sort(), ["skill", "tool"])
+  assert.deepEqual(disposed.sort(), ["rpc", "skill", "tool"])
   await stop()
-  assert.equal(disposed.length, 2)
+  assert.equal(disposed.length, 3)
+})
+
+test("Desktop's RPC shares the tool's list and locality rule, and announces changes until unload", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, b, preferences } = fixture(t)
+  const watchers = new Set()
+  const watched = { ...preferences, watch: callback => { watchers.add(callback); return () => watchers.delete(callback) } }
+  let config = sampleConfig()
+  const { ctx, added } = serverContext(project(a))
+  const stop = await setupServer(ctx, { preferences: watched, ...host, serviceConfig: () => config })
+  const [{ definition, handlers }] = added.rpc
+  assert.equal(definition.id, "opencode-tidy")
+  assert.deepEqual(Object.keys(handlers).sort(), Object.keys(definition.methods).sort())
+  await call(added.tool[0], { action: "hide", target: a })
+  assert.deepEqual(await handlers.state({ projects: [] }), { paths: [id(a)], writable: true, error: "" })
+  config = JSON.stringify({ port: 4096, password: "sample", remote: {} })
+  assert.equal((await handlers.change({ hide: [b], show: [] })).error, "readOnly")
+  assert.deepEqual(preferences.read(), [id(a)])
+  for (const fire of watchers) fire()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(added.events, [["changed", {}]])
+  await stop()
+  assert.equal(watchers.size, 0)
+})
+
+test("an OpenCode without plugin RPC still gets the tool and the skill", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, preferences } = fixture(t)
+  const { ctx, added } = serverContext(project(a))
+  const old = new Proxy(ctx, { get: (target, key) => key === "rpc" ? undefined : target[key] })
+  await setupServer(old, { preferences, ...host })
+  assert.deepEqual([added.tool.length, added.skill.length, added.rpc.length], [1, 1, 0])
 })
 
 test("server keeps an already registered opencode-tidy skill and the Global project out of its catalog", async t => {
@@ -442,9 +478,9 @@ test("unload disposes every registration even if one dispose fails", async t => 
   } })
   const stop = await setupServer(failing, { preferences, ...host })
   await assert.rejects(stop(), /already closed/)
-  assert.deepEqual(disposed, ["tool", "skill"])
+  assert.deepEqual(disposed, ["rpc", "tool", "skill"])
   await stop()
-  assert.deepEqual(disposed, ["tool", "skill"])
+  assert.deepEqual(disposed, ["rpc", "tool", "skill"])
 })
 
 test("server allows only a loopback background service or the terminal's own stdio server", async t => {

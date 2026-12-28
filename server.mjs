@@ -878,6 +878,172 @@ module.exports = { createCatalog }
 
 return module.exports
 })()
+const desktop = (() => {
+const module = { exports: {} }
+"use strict"
+
+const { isAbsolute } = node_path
+const { normalize } = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Keep the original Windows identity format for existing Desktop preferences.
+function normalize(directory) {
+  if (/^(?:[a-z]:[\\/]|[\\/]{2}[^/\\])/i.test(directory)) {
+    return directory.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase()
+  }
+  return directory === "/" ? directory : directory.replace(/\/+$/, "")
+}
+
+function key(server, directory) {
+  return JSON.stringify([server, normalize(directory)])
+}
+
+// True when a project was last used before the same calendar moment `months`
+// months before `now`, or has no usable last-used time. UTC keeps it identical
+// on every machine.
+function unused(lastUsed, months, now) {
+  if (!Number.isFinite(lastUsed) || lastUsed <= 0) return true
+  const limit = new Date(now)
+  limit.setUTCMonth(limit.getUTCMonth() - months)
+  return lastUsed < limit.getTime()
+}
+
+function localPaths(keys) {
+  const paths = []
+  for (const id of keys) {
+    try {
+      const [server, path] = JSON.parse(id)
+      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
+    } catch { /* Ignore unknown entries from another plugin version. */ }
+  }
+  return paths
+}
+
+// Remembers only what the last successful hide added, so undo never restores a
+// project that was already hidden or that someone else restored meanwhile.
+function createUndo() {
+  let pending = []
+  return {
+    record(before, after, requested) {
+      const previous = new Set(before), current = new Set(after)
+      pending = [...new Set(requested)].filter(id => current.has(id) && !previous.has(id))
+    },
+    observe(current) {
+      const hidden = new Set(current)
+      if (pending.some(id => !hidden.has(id))) pending = []
+    },
+    invalidate() { pending = [] },
+    keys() { return [...pending] },
+  }
+}
+
+module.exports = { key, normalize, unused, localPaths, createUndo }
+
+return module.exports
+})()
+
+// Desktop has no file access. It reads and changes the shared list through this
+// RPC, which runs in the OpenCode server on the computer that holds the list.
+const MAX = 5000
+const object = (properties, required = Object.keys(properties)) =>
+  ({ type: "object", properties, required, additionalProperties: false })
+const paths = { type: "array", items: { type: "string" }, maxItems: MAX }
+const state = object({
+  paths: { type: "array", items: { type: "string" } },
+  writable: { type: "boolean" },
+  error: { type: "string", enum: ["", "locked", "damaged", "saveError", "recoveryError", "readOnly"] },
+})
+const definition = {
+  id: "opencode-tidy",
+  methods: {
+    state: { input: object({ projects: paths }), output: state },
+    change: { input: object({ hide: paths, show: paths }), output: state },
+    recover: { input: object({}), output: state },
+    catalog: {
+      input: object({
+        projects: {
+          type: "array",
+          maxItems: MAX,
+          items: object({ path: { type: "string" }, name: { type: "string" }, lastUsed: { type: "number" } }),
+        },
+      }),
+      output: object({ saved: { type: "boolean" } }),
+    },
+  },
+  events: { changed: { schema: object({}) } },
+}
+
+// Absolute on this system, or a normalized Windows drive root such as `d:`.
+function hideable(path) {
+  return !path.includes("\0") && normalize(path) !== "" &&
+    (isAbsolute(path) || (process.platform === "win32" && /^[a-z]:$/i.test(path)))
+}
+
+// `local` says whether only this computer can reach the server. When others can,
+// the list still applies but cannot be changed, and callers learn only about
+// projects they already know.
+function createRpc({ local, preferences, catalog }) {
+  let emit, unwatch
+  let stopped = false
+  function watch(callback) { emit = callback }
+  function follow() {
+    if (stopped || unwatch || !emit) return
+    unwatch = preferences().watch(() => {
+      if (!stopped) Promise.resolve().then(() => emit()).catch(() => {})
+    })
+  }
+  const reason = (error, recovery) => error?.code === "EEXIST" ? "locked" : recovery ? "recoveryError" :
+    error instanceof SyntaxError ? "damaged" : "saveError"
+  async function run(operation, recovery = false) {
+    try {
+      const saved = await preferences().retry(() => {
+        if (stopped) throw new Error("Unloaded")
+        return operation(preferences())
+      })
+      return { paths: [...saved], writable: true, error: "" }
+    } catch (error) {
+      return { paths: [], writable: true, error: reason(error, recovery) }
+    }
+  }
+  const refused = () => ({ paths: [], writable: false, error: "readOnly" })
+  const handlers = {
+    async state({ projects }) {
+      follow()
+      const result = await run(prefs => prefs.read())
+      if (local()) return result
+      const known = new Set(projects.map(normalize))
+      return { ...result, writable: false, paths: result.paths.filter(path => known.has(path)) }
+    },
+    async change({ hide, show }) {
+      if (!local()) return refused()
+      if (!hide.every(hideable)) return { paths: [], writable: true, error: "saveError" }
+      return run(prefs => prefs.change({
+        remove: hide.map(normalize),
+        restore: show.flatMap(path => [path, normalize(path)]),
+      }))
+    },
+    async recover() {
+      return local() ? run(prefs => prefs.recover(), true) : refused()
+    },
+    async catalog({ projects }) {
+      if (!local()) return { saved: false }
+      try { return { saved: catalog(preferences().directory).write(projects) } }
+      catch { return { saved: false } }
+    },
+  }
+  function stop() {
+    stopped = true
+    unwatch?.()
+    unwatch = undefined
+  }
+  return { handlers, watch, stop }
+}
+
+module.exports = { definition, createRpc }
+
+return module.exports
+})()
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
@@ -1008,9 +1174,12 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
       : { status: "unsupported-host", paths: [], count: 0 }
     return { content: JSON.stringify(value), metadata: value }
   }
-  // One preferences object serves the engine and the copy's directory.
+  // One preferences object serves the engine, the copy's directory and Desktop.
+  let opened
+  const open = () => opened ??= preferences ?? storage.createPreferences()
+  const rpc = desktop.createRpc({ local, preferences: open, catalog: catalogs.createCatalog })
   function create() {
-    const prefs = preferences ?? storage.createPreferences()
+    const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
   }
   const registrations = []
@@ -1018,6 +1187,7 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   async function stop() {
     if (stopped) return
     stopped = true
+    rpc.stop()
     let failure
     for (const registration of [...registrations].reverse()) {
       try { await registration.dispose() } catch (error) { failure ??= error }
@@ -1034,6 +1204,11 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
     registrations.push(await ctx.tool.transform(editor => {
       editor.add({ name: TOOL, description, input, execute })
     }))
+    if (ctx.rpc?.register) {
+      const registration = await ctx.rpc.register(desktop.definition, rpc.handlers)
+      registrations.push(registration)
+      rpc.watch(() => registration.events.emit("changed", {}))
+    }
   } catch (error) {
     await stop()
     throw error

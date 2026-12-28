@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import visibility from "./visibility.cjs"
 import storage from "./preferences.cjs"
 import catalogs from "./catalog.cjs"
+import desktop from "./rpc.cjs"
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
@@ -135,9 +136,12 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
       : { status: "unsupported-host", paths: [], count: 0 }
     return { content: JSON.stringify(value), metadata: value }
   }
-  // One preferences object serves the engine and the copy's directory.
+  // One preferences object serves the engine, the copy's directory and Desktop.
+  let opened
+  const open = () => opened ??= preferences ?? storage.createPreferences()
+  const rpc = desktop.createRpc({ local, preferences: open, catalog: catalogs.createCatalog })
   function create() {
-    const prefs = preferences ?? storage.createPreferences()
+    const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
   }
   const registrations = []
@@ -145,6 +149,7 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   async function stop() {
     if (stopped) return
     stopped = true
+    rpc.stop()
     let failure
     for (const registration of [...registrations].reverse()) {
       try { await registration.dispose() } catch (error) { failure ??= error }
@@ -161,6 +166,11 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
     registrations.push(await ctx.tool.transform(editor => {
       editor.add({ name: TOOL, description, input, execute })
     }))
+    if (ctx.rpc?.register) {
+      const registration = await ctx.rpc.register(desktop.definition, rpc.handlers)
+      registrations.push(registration)
+      rpc.watch(() => registration.events.emit("changed", {}))
+    }
   } catch (error) {
     await stop()
     throw error
