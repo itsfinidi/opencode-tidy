@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import visibility from "./visibility.cjs"
 import storage from "./preferences.cjs"
 import catalogs from "./catalog.cjs"
+import desktop from "./rpc.cjs"
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
@@ -16,7 +17,7 @@ const input = {
     action: {
       type: "string",
       enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"],
-      description: "list, hide and restore act on one project at once. Batches and imports need preview, then a "
+      description: "list returns all hidden paths and their count. hide and restore act on one project at a time. Batches and imports need preview, then a "
         + "separate yes from the person, then apply with the token (or cancel). diagnose checks hidden folders "
         + "read-only. export saves a dated copy; backups lists copies. projects lists visible projects from "
         + "Tidy's local copy, least recently used first.",
@@ -48,7 +49,7 @@ const input = {
   required: ["action"],
   additionalProperties: false,
 }
-const description = "OpenCode Tidy: list, hide or restore local projects in the Desktop and terminal project lists, "
+const description = "OpenCode Tidy: list, hide or restore local projects for the terminal picker and Desktop sidebar, "
   + "with previews for batches, read-only diagnostics and portable copies. Changes only Tidy's visibility "
   + "preferences on the computer running this OpenCode server. Never deletes sessions, conversations or files. "
   + "Returns JSON with status, paths and count. Load the opencode-tidy skill first."
@@ -68,10 +69,10 @@ function readSkill() {
 }
 
 // Tidy's preferences belong to the person at this computer. The tool runs only
-// where OpenCode 2.5.1 can be reached from this computer alone:
+// where OpenCode can be reached from this computer alone:
 // - the background service (`serve --service`, as Desktop and the terminal
 //   start it) whose service.json binds loopback and has remote pairing off.
-//   2.5.1 binds `hostname` from that file, default 127.0.0.1, and turns remote
+//   The service binds `hostname` from that file, default 127.0.0.1, and turns remote
 //   access on by adding `remote`. Missing, unreadable or unknown → denied.
 // - a terminal's private server (`serve --stdio`), unless started over SSH.
 // Port forwarding, tunnels or other relays outside OpenCode cannot be
@@ -135,9 +136,12 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
       : { status: "unsupported-host", paths: [], count: 0 }
     return { content: JSON.stringify(value), metadata: value }
   }
-  // One preferences object serves the engine and the copy's directory.
+  // One preferences object serves the engine, the copy's directory and Desktop.
+  let opened
+  const open = () => opened ??= preferences ?? storage.createPreferences()
+  const rpc = desktop.createRpc({ local, preferences: open, catalog: catalogs.createCatalog })
   function create() {
-    const prefs = preferences ?? storage.createPreferences()
+    const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
   }
   const registrations = []
@@ -145,6 +149,7 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   async function stop() {
     if (stopped) return
     stopped = true
+    rpc.stop()
     let failure
     for (const registration of [...registrations].reverse()) {
       try { await registration.dispose() } catch (error) { failure ??= error }
@@ -161,6 +166,11 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
     registrations.push(await ctx.tool.transform(editor => {
       editor.add({ name: TOOL, description, input, execute })
     }))
+    if (ctx.rpc?.register) {
+      const registration = await ctx.rpc.register(desktop.definition, rpc.handlers)
+      registrations.push(registration)
+      rpc.watch(() => registration.events.emit("changed", {}))
+    }
   } catch (error) {
     await stop()
     throw error

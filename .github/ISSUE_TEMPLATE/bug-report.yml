@@ -8,14 +8,14 @@ body:
     id: client
     attributes:
       label: Affected client
-      options: [Desktop, Local terminal, Both]
+      options: [Desktop, Local terminal, Chat, Standalone skill, Multiple clients]
     validations:
       required: true
   - type: input
     id: environment
     attributes:
       label: OS, OpenCode version, Tidy version and locale
-      placeholder: Linux, OpenCode 2.5.1, Tidy 0.1.0, es-ES
+      placeholder: Linux, OpenCode 2.6.7, Tidy 0.5.0, es-ES
     validations:
       required: true
   - type: textarea

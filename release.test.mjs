@@ -1,9 +1,9 @@
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 import { crc32, inflateRawSync } from "node:zlib"
 import core from "./src/core.cjs"
@@ -15,7 +15,7 @@ import cleanupModule from "./src/cleanup.cjs"
 import { planInstall, applyInstall } from "./scripts/install.mjs"
 import terminal, { setupTerminal } from "./tui.mjs"
 
-const { key } = core
+const { normalize } = core
 const { messages, language } = locales
 const { createPreferences } = preferences
 const createCleanup = (...args) => cleanupModule.createCleanup(...args)
@@ -52,7 +52,7 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   assert.deepEqual(readdirSync(dir).sort(), [`opencode-tidy-${pkg.version}.tgz`, "package"])
   assert.equal(pkg.scripts["pack:skill"], "node scripts/build.mjs && node scripts/pack-skill.mjs")
   const unpacked = join(dir, "package")
-  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "server.mjs", "skills", "tui.mjs"])
+  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui", "package.json", "server.mjs", "skills", "tui.mjs"])
   assert.deepEqual(readdirSync(join(unpacked, "skills")), ["opencode-tidy"])
   assert.deepEqual(readdirSync(join(unpacked, "skills", "opencode-tidy")).sort(), ["SKILL.md", "tidy.mjs"])
   assert.match(readFileSync(join(unpacked, "README.md"), "utf8"), /^opencode plugin add opencode-tidy$/m)
@@ -62,14 +62,31 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   assert.ok(!manifest.private && !manifest.scripts && !manifest.devDependencies)
   assert.deepEqual(manifest.exports, pkg.exports)
   assert.deepEqual(Object.keys(manifest.exports).sort(), ["./gui-experimental", "./server", "./tui"])
-  assert.deepEqual([...pkg.files].sort(), ["LICENSE", "README.es.md", "README.md", "gui-experimental.cjs", "server.mjs",
+  assert.deepEqual([...pkg.files].sort(), ["LICENSE", "README.es.md", "README.md", "gui", "server.mjs",
     "skills/opencode-tidy/SKILL.md", "skills/opencode-tidy/tidy.mjs", "tui.mjs"])
-  for (const file of [...Object.values(manifest.exports), "./skills/opencode-tidy/SKILL.md", "./skills/opencode-tidy/tidy.mjs"]) {
+  assert.equal(manifest.exports["./gui-experimental"], "./gui/plugin.toml")
+  const gui = readdirSync(join(root, "gui"), { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+    .map(entry => relative(root, join(entry.parentPath, entry.name)))
+  assert.equal(gui.length, 12)
+  assert.deepEqual(readdirSync(join(unpacked, "gui"), { recursive: true }).sort(), readdirSync(join(root, "gui"), { recursive: true }).sort())
+  for (const file of [...gui, ...Object.values(manifest.exports), "./skills/opencode-tidy/SKILL.md", "./skills/opencode-tidy/tidy.mjs"]) {
     assert.deepEqual(readFileSync(join(unpacked, file)), readFileSync(join(root, file)))
   }
   for (const file of ["server.mjs", "skills/opencode-tidy/tidy.mjs"]) {
     assert.doesNotMatch(readFileSync(join(unpacked, file), "utf8"), /require\("\.|from "\.|import\("\./)
   }
+})
+
+test("packing excludes unrelated files in the Desktop folder", t => {
+  const dir = state(t)
+  for (const file of ["package.json", "scripts/pack.mjs", "server.mjs", "tui.mjs", "gui", "skills/opencode-tidy", "LICENSE"]) {
+    cpSync(join(import.meta.dirname, file), join(dir, file), { recursive: true })
+  }
+  writeFileSync(join(dir, "gui", "private.txt"), "sample")
+  writeFileSync(join(dir, "gui", "locales", "private.json"), "{}")
+  execFileSync(process.execPath, ["scripts/pack.mjs"], { cwd: dir })
+  const archive = readdirSync(dir).find(name => name.endsWith(".tgz"))
+  assert.doesNotMatch(execFileSync("tar", ["-tzf", archive], { cwd: dir, encoding: "utf8" }), /private/)
 })
 
 test("the packed server and helper work outside the checkout without the repository", async t => {
@@ -217,12 +234,11 @@ test("regional languages, POSIX locales and a complete fallback", () => {
 })
 
 test("UNC shares, drive roots, POSIX case and remote server isolation", () => {
-  assert.equal(key("x","\\\\HOST\\Share\\App\\"), key("x","//host/share/app"))
-  assert.equal(key("x","D:\\"), key("x","d:/"))
-  assert.equal(key("x","/work/code/"), key("x","/work/code"))
-  assert.notEqual(key("x","/A"), key("x","/a"))
-  assert.notEqual(key("x","/A"), key("y","/A"))
-  assert.notEqual(key("x","/"), key("x",""))
+  assert.equal(normalize("\\\\HOST\\Share\\App\\"), normalize("//host/share/app"))
+  assert.equal(normalize("D:\\"), normalize("d:/"))
+  assert.equal(normalize("/work/code/"), normalize("/work/code"))
+  assert.notEqual(normalize("/A"), normalize("/a"))
+  assert.notEqual(normalize("/"), normalize(""))
 })
 
 test("two clients update only their own selections, damaged files are not overwritten", t => {
@@ -236,13 +252,6 @@ test("two clients update only their own selections, damaged files are not overwr
   writeFileSync(join(dir,"projects.json"), "invalid")
   assert.throws(() => b.change({remove:["/c"],restore:[]}))
   assert.equal(readFileSync(join(dir,"projects.json"),"utf8"), "invalid")
-})
-
-test("a missing file is seeded once; an intentionally empty file stays empty", t => {
-  const prefs = createPreferences(state(t))
-  assert.deepEqual(prefs.initialize(["/work/old"]), ["/work/old"])
-  prefs.change({remove:[],restore:["/work/old"]})
-  assert.deepEqual(prefs.initialize(["/work/old"]), [])
 })
 
 test("terminal restores the current checkout when launched through a short path", async t => {
@@ -348,7 +357,7 @@ test("a hung or failing copy request never blocks /manage-projects", async t => 
 test("recovery restores the last saved list, requires damage and preserves raw damage", t => {
   const dir = state(t), prefs = createPreferences(dir)
   const file = join(dir, "projects.json")
-  prefs.initialize(["/first"])
+  prefs.change({ remove: ["/first"], restore: [] })
   writeFileSync(file, "{broken")
   assert.deepEqual(prefs.recover(), ["/first"])
   prefs.change({remove:["/second"],restore:[]})
@@ -372,7 +381,7 @@ test("lock retry yields, reads the winner's update and leaves persistent locks a
   const pending = prefs.retry(save)
   await Promise.resolve()
   rmSync(lock)
-  prefs.initialize(["/other"])
+  prefs.change({ remove: ["/other"], restore: [] })
   assert.deepEqual(await pending, ["/other","/mine"])
   writeFileSync(lock,"busy")
   await assert.rejects(prefs.retry(save), {code:"EEXIST"})
@@ -392,7 +401,7 @@ function simulation(project) {
 
 test("a displaced writer cannot promote or unlink a replacement lock", t => {
   const dir = state(t), prefs = createPreferences(dir)
-  prefs.initialize(["/first"])
+  prefs.change({ remove: ["/first"], restore: [] })
   const lock = join(dir,"projects.json.lock")
   function* displaced() {
     renameSync(lock,lock + ".moved")
@@ -456,7 +465,7 @@ test("terminal cache refreshes on watch, warns once per failure and releases own
 
 test("terminal explicitly confirms recovery before replacing damaged preferences", async t => {
   const dir = state(t), prefs = createPreferences(dir)
-  prefs.initialize(["/demo"])
+  prefs.change({ remove: ["/demo"], restore: [] })
   prefs.change({remove:["/other"],restore:[]})
   writeFileSync(join(dir,"projects.json"),"{")
   const project = {list:()=>[{canonical:"/demo"}]}
@@ -931,14 +940,14 @@ test("all ten guides document installation, undo, recovery and optional cleanup 
     const text = readFileSync(guide, "utf8")
     const copy = messages[locale]
     for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "projects.json.bak", ".tidy-backup-",
-      copy.cleanupOption, copy.undo, copy.recover, "catalog.json", copy.filter, copy.filterAll, copy.filterUnusedOne, copy.filterMissing,
+      copy.cleanupOption, copy.viewHidden, copy.showSelected, copy.undo, copy.recover, "catalog.json", copy.filter, copy.filterAll, copy.filterUnusedOne, copy.filterMissing,
       copy.selectAll.replace(" ({count})", ""), copy.menuHide, copy.menuShow, copy.menuHidden]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
   }
 })
 
-test("all ten guides share commands and links and document 0.4.x cleanup, chat use, the skill ZIP and pinned upgrades", () => {
+test("all ten guides share commands, links, compatibility, the skill ZIP and pinned upgrades", () => {
   const { version } = JSON.parse(readFileSync("package.json", "utf8"))
   const guides = readdirSync(".").filter(name => /^README(\.[a-z]{2})?\.md$/.test(name))
   assert.equal(guides.length, 10)
@@ -955,15 +964,17 @@ test("all ten guides share commands and links and document 0.4.x cleanup, chat u
       assert.ok(existsSync(link.split("#")[0]), `${guide}: ${link}`)
     }
     for (const needle of [`· v${version}`, "opencode plugin add opencode-tidy\n", `opencode plugin add github:itsfinidi/opencode-tidy#v${version}\n`,
-      "opencode plugin remove opencode-tidy@0.3.1\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.3.1\n",
+      "opencode plugin remove opencode-tidy@0.4.0\n", "opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0\n",
+      `opencode-tidy@${version}"`, `git clone --branch v${version} `, `archive/refs/tags/v${version}.zip`,
+      `unzip ${zip} `, `Expand-Archive ${zip} `, "server-rpc", "2.6.4", "2.5.1", "issues/72162",
       "opencode plugin update opencode-tidy\n", `https://github.com/itsfinidi/opencode-tidy/releases/download/v${version}/${zip}`,
       "~/.config/opencode/skills/opencode-tidy/", "~/.opencode-tidy/backups/", "tidy-snapshot-", "Ctrl+O", "tidy_visibility",
       "`opencode-tidy`"]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
     }
     // Older versions are named only in prose and in the pinned entries people must remove.
-    const pinned = /opencode plugin remove (?:opencode-tidy@0\.3\.1|github:itsfinidi\/opencode-tidy#v0\.3\.1)\n/g
-    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-3]\.\d/, guide)
+    const pinned = /opencode plugin remove (?:opencode-tidy@0\.4\.0|github:itsfinidi\/opencode-tidy#v0\.4\.0)\n/g
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-4]\.\d/, guide)
   }
   assert.ok(readFileSync("CHANGELOG.md", "utf8").startsWith(
     `# Changelog\n\n## [${version}](https://github.com/itsfinidi/opencode-tidy/releases/tag/v${version}) — `))
