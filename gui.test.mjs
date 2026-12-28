@@ -7,6 +7,8 @@ import { createPreferences } from "./src/preferences.cjs"
 import catalogs from "./src/catalog.cjs"
 import rpc from "./src/rpc.cjs"
 import model from "./src/gui/model.cjs"
+import marksModule from "./src/gui/marks.cjs"
+import syncModule from "./src/gui/sync.cjs"
 
 function store(t, { local = () => true, wrap = prefs => prefs } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "tidy-gui-"))
@@ -161,4 +163,278 @@ test("the catalog copy has no Global, archived or workspace projects", () => {
 test("Windows folders match in any case and keep the server's spelling", () => {
   const rows = model.toRows([proj("C:\\Work\\A", { name: "A" })], ["c:/work/a"])
   assert.deepEqual(rows.map(row => [row.path, row.directory, row.hidden]), [["c:/work/a", "C:\\Work\\A", true]])
+})
+
+// A fake Desktop: manual clock and signals, real RPC handlers and preferences.
+function signal() {
+  const listeners = new Set()
+  let version = 0
+  return {
+    Connect(callback) { listeners.add(callback); return { Disconnect: () => listeners.delete(callback) } },
+    Fire(...args) { version++; for (const callback of [...listeners]) callback(...args) },
+    Version: () => version,
+  }
+}
+// Lets every promise that needs no timer settle, including file reads behind the RPC.
+async function settle() { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
+function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden = [], withProjects = true, local = () => true } = {}) {
+  const backend = store(t, { local })
+  if (hidden.length) backend.prefs.change({ remove: hidden, restore: [] })
+  const calls = [], requests = [], timers = [], signals = {}
+  const on = name => signals[name] ??= signal()
+  const host = {
+    ...backend, calls, requests, signals, projects, sessions, open, routed, offline: false, intercept: undefined,
+    hiddenSessions: new Set(), hiddenProjects: new Set(),
+    async tick(seconds) {
+      for (const timer of timers) timer.at -= seconds
+      for (const timer of timers.filter(timer => timer.at <= 0)) { timers.splice(timers.indexOf(timer), 1); timer.run() }
+      await settle()
+    },
+  }
+  const answer = json => ({ ok: true, status: 200, json, text: "" })
+  const down = { ok: false, status: 0, text: "", error: "offline" }
+  const services = {
+    Sessions: {
+      List: () => host.sessions, Open: () => host.sessions.filter(s => host.open.includes(s.id)),
+      Routed: () => host.sessions.find(s => s.id === host.routed) ?? null,
+      SetOwner(id, spec) { calls.push(["session", id, spec]); host.hiddenSessions[spec?.hideFromList ? "add" : "delete"](id) },
+      Changed: on("sessions"), RoutedChanged: on("routed"),
+    },
+    Tabs: { Changed: on("tabs") },
+    Server: {
+      OnEvent: (type, options) => { assert.equal(options.server, "local"); return on(type) },
+      async RequestAsync(method, path, body, options) {
+        assert.deepEqual([method, path, options.server], ["GET", "/api/project?archived=true", "local"])
+        return host.offline ? down : answer(host.projects)
+      },
+      async RpcAsync(id, method, input, options) {
+        assert.deepEqual([id, options.server], ["opencode-tidy", "local"])
+        requests.push([method, input])
+        if (host.offline) return down
+        const data = await backend.call[method](structuredClone(input))
+        await host.intercept?.(method)
+        return answer({ data })
+      },
+    },
+  }
+  if (withProjects) services.Projects = {
+    SetOwner(directory, spec, server) {
+      calls.push(["project", directory, spec, server])
+      host.hiddenProjects[spec?.hideFromList ? "add" : "delete"](directory)
+    },
+  }
+  host.services = services
+  host.ctx = {
+    CreateSignal: signal, FocusChanged: on("focus"),
+    GetService(name) {
+      if (!services[name]) throw new Error(`there is no service "${name}"`)
+      return services[name]
+    },
+  }
+  host.task = {
+    spawn: run => { run() }, defer: run => { queueMicrotask(run) },
+    delay: (seconds, run) => { timers.push({ at: seconds, run }) },
+    wait: seconds => new Promise(resolve => timers.push({ at: seconds, run: resolve })),
+  }
+  host.sync = () => {
+    const marks = marksModule.createMarks(host.ctx)
+    return { marks, sync: syncModule.createSync({ ctx: host.ctx, marks, task: host.task }) }
+  }
+  host.started = async () => {
+    const made = host.sync()
+    made.sync.start()
+    await settle()
+    return made
+  }
+  return host
+}
+const session = (id, directory, projectId = directory) => ({ id, directory, projectId })
+const sample = extra => ({ projects: [proj("/work/a"), proj("/work/b")], sessions: [session("s1", "/work/a"), session("s2", "/work/b")],
+  hidden: ["/work/a"], ...extra })
+
+test("without Projects.SetOwner sessions are still hidden and the page can say so", async t => {
+  const host = fakeHost(t, sample({ withProjects: false }))
+  const { marks, sync } = await host.started()
+  assert.equal(marks.canHideProjects, false)
+  assert.equal(sync.state().status, "ready")
+  assert.deepEqual(host.calls, [["session", "s1", { hideFromList: true }]])
+})
+
+test("with Projects.SetOwner a hidden project is marked once and cleared when shown", async t => {
+  const host = fakeHost(t, sample())
+  const { marks, sync } = await host.started()
+  await sync.refresh()
+  assert.equal(marks.canHideProjects, true)
+  assert.deepEqual(host.calls, [["project", "/work/a", { hideFromList: true }, "local"], ["session", "s1", { hideFromList: true }]])
+  host.calls.length = 0
+  assert.equal(await sync.show(["/work/a"]), true)
+  assert.deepEqual(host.calls, [["project", "/work/a", undefined, "local"], ["session", "s1", null]])
+  assert.deepEqual(host.prefs.read(), [])
+})
+
+test("an open or current session is left alone until its tab closes", async t => {
+  const host = fakeHost(t, sample({ sessions: [session("s1", "/work/a"), session("s3", "/work/a")], open: ["s1"], routed: "s3" }))
+  await host.started()
+  assert.deepEqual([...host.hiddenSessions], [])
+  host.routed = undefined
+  host.signals.routed.Fire()
+  await settle()
+  assert.deepEqual([...host.hiddenSessions], ["s3"])
+  host.open = []
+  host.signals.tabs.Fire()
+  await settle()
+  assert.deepEqual([...host.hiddenSessions].sort(), ["s1", "s3"])
+  host.routed = "s1"
+  host.signals.routed.Fire()
+  await settle()
+  assert.deepEqual([...host.hiddenSessions], ["s3"])
+})
+
+test("a session that arrives later in a hidden project is hidden too", async t => {
+  const host = fakeHost(t, sample())
+  await host.started()
+  host.sessions = [...host.sessions, session("s9", "/work/a")]
+  host.signals.sessions.Fire(host.sessions.at(-1))
+  await settle()
+  assert.deepEqual([...host.hiddenSessions].sort(), ["s1", "s9"])
+})
+
+test("it waits for the server part and hides nothing meanwhile", async t => {
+  const host = fakeHost(t, sample())
+  host.offline = true
+  const { sync } = await host.started()
+  await host.tick(0.5)
+  assert.equal(sync.state().status, "loading")
+  assert.deepEqual(host.calls, [])
+  host.offline = false
+  await host.tick(1)
+  assert.equal(sync.state().status, "ready")
+  assert.deepEqual([...host.hiddenProjects], ["/work/a"])
+})
+
+test("a server part that never answers is reported, and picked up when it returns", async t => {
+  const host = fakeHost(t, sample())
+  host.offline = true
+  const { sync } = await host.started()
+  for (const seconds of [0.5, 1, 2, 4]) await host.tick(seconds)
+  assert.equal(sync.state().status, "unavailable")
+  host.offline = false
+  await host.tick(8)
+  assert.equal(sync.state().status, "ready")
+})
+
+test("a damaged list keeps the current marks and reports it, and recovery clears the notice", async t => {
+  const host = fakeHost(t, sample())
+  const { sync } = await host.started()
+  writeFileSync(host.file, "invalid")
+  await sync.refresh()
+  assert.equal(sync.state().error, "damaged")
+  assert.deepEqual([...host.hiddenProjects], ["/work/a"])
+  assert.equal(sync.state().rows.find(row => row.path === "/work/a").hidden, true)
+  assert.equal(await sync.hide(["/work/b"]), false)
+  assert.equal(readFileSync(host.file, "utf8"), "invalid")
+  assert.equal(await sync.recover(), true)
+  assert.equal(sync.state().error, "")
+})
+
+test("a change from the terminal arrives by event and by focus", async t => {
+  const host = fakeHost(t, sample())
+  await host.started()
+  host.prefs.change({ remove: ["/work/b"], restore: [] })
+  host.signals["rpc.opencode-tidy.changed"].Fire({ data: {} })
+  await settle()
+  assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
+  host.prefs.change({ remove: [], restore: ["/work/a"] })
+  host.signals.focus.Fire(false)
+  await settle()
+  assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
+  host.signals.focus.Fire(true)
+  await settle()
+  assert.deepEqual([...host.hiddenProjects], ["/work/b"])
+})
+
+test("undo restores only the last hide and expires if someone else restored it", async t => {
+  const host = fakeHost(t, sample())
+  const { sync } = await host.started()
+  assert.equal(sync.canUndo(), false)
+  assert.equal(await sync.hide(["/work/a", "/work/b"]), true)
+  assert.equal(sync.canUndo("/work/a"), false)
+  assert.equal(sync.canUndo("/work/b"), true)
+  assert.equal(await sync.undo(), true)
+  assert.deepEqual(host.prefs.read(), ["/work/a"])
+  assert.equal(sync.canUndo(), false)
+  await sync.hide(["/work/b"])
+  host.prefs.change({ remove: [], restore: ["/work/b"] })
+  await sync.refresh()
+  assert.equal(sync.canUndo(), false)
+  assert.equal(await sync.undo(), false)
+})
+
+test("a slow old answer never replaces a newer one", async t => {
+  const host = fakeHost(t, sample())
+  const { sync } = await host.started()
+  let release
+  host.intercept = method => {
+    if (method !== "state") return
+    host.intercept = undefined
+    return new Promise(resolve => { release = resolve })
+  }
+  const slow = sync.refresh()
+  await settle()
+  assert.equal(await sync.hide(["/work/b"]), true)
+  release()
+  await slow
+  assert.equal(sync.state().rows.find(row => row.path === "/work/b").hidden, true)
+  assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
+})
+
+test("two changes at once are saved one after the other", async t => {
+  const host = fakeHost(t, sample({ hidden: [] }))
+  const { sync } = await host.started()
+  assert.deepEqual(await Promise.all([sync.hide(["/work/a"]), sync.hide(["/work/b"])]), [true, true])
+  assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
+  assert.equal(sync.canUndo("/work/a"), false)
+  assert.equal(sync.canUndo("/work/b"), true)
+})
+
+test("a failed save says so and changes nothing on screen", async t => {
+  const host = fakeHost(t, sample())
+  const { sync } = await host.started()
+  host.offline = true
+  assert.equal(await sync.hide(["/work/b"]), false)
+  assert.equal(sync.state().error, "saveError")
+  assert.deepEqual([...host.hiddenProjects], ["/work/a"])
+  host.offline = false
+  assert.equal(await sync.hide(["/work/b"]), true)
+  assert.equal(sync.state().error, "")
+})
+
+test("read-only lists apply but do not save", async t => {
+  const host = fakeHost(t, sample({ local: () => false }))
+  const { sync } = await host.started()
+  assert.equal(sync.state().writable, false)
+  assert.deepEqual([...host.hiddenProjects], ["/work/a"])
+  assert.equal(await sync.hide(["/work/b"]), false)
+  assert.deepEqual(host.prefs.read(), ["/work/a"])
+})
+
+test("the local copy of the projects is refreshed after loading and after a change", async t => {
+  const host = fakeHost(t, sample())
+  const { sync } = await host.started()
+  assert.deepEqual(catalogs.createCatalog(host.dir).read().projects.map(p => p.path), ["/work/a", "/work/b"])
+  await sync.hide(["/work/b"])
+  await settle()
+  assert.equal(host.requests.filter(([method]) => method === "catalog").length, 2)
+})
+
+test("coming back to the window while the server part starts does not stop the retries", async t => {
+  const host = fakeHost(t, sample())
+  host.offline = true
+  const { sync } = host.sync()
+  sync.start()
+  host.signals.focus.Fire(true)
+  await settle()
+  host.offline = false
+  await host.tick(0.5)
+  assert.equal(sync.state().status, "ready")
 })
