@@ -33,7 +33,8 @@ opencode plugin add ${name}
 
 Desktop 2.6.4 or newer asks for \`server-rpc\` to share your local hidden list.
 Open **Settings → Manage projects** to hide projects or restore them from
-**Hidden → Show in list**. With remote access enabled Desktop is read-only.
+**Hidden → Show in list**. With remote access enabled Desktop is read-only
+unless you allow changes with \`/tidy-remote\` in the terminal.
 Local choices carry over; projects hidden on remote servers in 0.4.0 reappear.
 
 Ask the agent which projects are hidden, or to hide or restore them. Several

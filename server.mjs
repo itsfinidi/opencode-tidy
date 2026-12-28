@@ -615,6 +615,7 @@ function createPreferences(directory) {
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
   const backup = file + ".bak"
+  const settings = join(dir, "settings.json")
   const { randomUUID } = node_crypto
   function validate(paths) {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
@@ -703,6 +704,18 @@ function createPreferences(directory) {
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
   }
+  // Off unless the file says exactly true, so damage never allows more.
+  function remoteChanges() {
+    try { return JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChanges === true } catch { return false }
+  }
+  function setRemoteChanges(allowed) {
+    exclusive(() => {
+      const temp = settings + "." + randomUUID()
+      fs.writeFileSync(temp, JSON.stringify({ remoteChanges: allowed }) + "\n", {flag:"wx",mode:0o600})
+      try { fs.renameSync(temp, settings) }
+      catch (error) { fs.unlinkSync(temp); throw error }
+    })
+  }
   function recover() {
     return commit(() => {
       const data = fs.readFileSync(file)
@@ -719,10 +732,10 @@ function createPreferences(directory) {
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
-    fs.watchFile(file, { persistent: false, interval: 800 }, changed)
-    return () => fs.unwatchFile(file, changed)
+    for (const path of [file, settings]) fs.watchFile(path, { persistent: false, interval: 800 }, changed)
+    return () => { for (const path of [file, settings]) fs.unwatchFile(path, changed) }
   }
-  return { directory: dir, read, change, watch, recover, retry, exclusive }
+  return { directory: dir, read, change, watch, recover, retry, exclusive, remoteChanges, setRemoteChanges }
 }
 
 module.exports = { createPreferences }
@@ -928,9 +941,9 @@ function hideable(path) {
     (isAbsolute(path) || (process.platform === "win32" && /^[a-z]:$/i.test(path)))
 }
 
-// `local` says whether only this computer can reach the server. When others can,
-// the list still applies but cannot be changed, and callers learn only about
-// paths they supply.
+// `local` says whether only this computer can reach the server, or the person
+// allowed changes with remote access on. Otherwise the list still applies but
+// cannot be changed, and callers learn only about paths they supply.
 function createRpc({ local, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
@@ -1073,6 +1086,8 @@ function readSkill() {
 //   The service binds `hostname` from that file, default 127.0.0.1, and turns remote
 //   access on by adding `remote`. Missing, unreadable or unknown → denied.
 // - a terminal's private server (`serve --stdio`), unless started over SSH.
+// Desktop's RPC follows the same rule, except that the person can allow it while
+// that remote pairing is on (/tidy-remote in the terminal). The tool never does.
 // Port forwarding, tunnels or other relays outside OpenCode cannot be
 // detected; results still describe this computer's preferences only.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"])
@@ -1092,11 +1107,12 @@ function serverMode(argv) {
   }
 }
 
-function loopbackService(text) {
+function loopbackService(text, remoteAllowed) {
   let config
   try { config = JSON.parse(text) } catch { return false }
   if (!config || typeof config !== "object" || Array.isArray(config)) return false
-  if (Object.keys(config).some(name => !SERVICE_KEYS.has(name)) || config.remote !== undefined) return false
+  if (Object.keys(config).some(name => !SERVICE_KEYS.has(name))) return false
+  if (config.remote !== undefined && !remoteAllowed()) return false
   if (config.hostname !== undefined && !(typeof config.hostname === "string" && LOOPBACK.has(config.hostname.toLowerCase()))) {
     return false
   }
@@ -1107,7 +1123,7 @@ function loopbackService(text) {
   return !Object.keys(vars).some(name => /^(?:HOME|USERPROFILE|XDG_CONFIG_HOME)$/i.test(name))
 }
 
-export function localHost({ argv, location, env, serviceConfig }) {
+export function localHost({ argv, location, env, serviceConfig, remoteAllowed = () => false }) {
   const directory = location?.directory
   if (location?.workspaceID || typeof directory !== "string" || !isAbsolute(directory) || /^[^/\\]{2,}:/.test(directory)) {
     return false
@@ -1115,7 +1131,7 @@ export function localHost({ argv, location, env, serviceConfig }) {
   const mode = serverMode(argv)
   if (mode === "stdio") return !SSH.some(name => env?.[name])
   if (mode !== "service") return false
-  try { return loopbackService(String(serviceConfig())) } catch { return false }
+  try { return loopbackService(String(serviceConfig()), remoteAllowed) } catch { return false }
 }
 
 export async function setupServer(ctx, { preferences, argv = process.argv, env = process.env,
@@ -1137,7 +1153,8 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   // One preferences object serves the engine, the copy's directory and Desktop.
   let opened
   const open = () => opened ??= preferences ?? storage.createPreferences()
-  const rpc = desktop.createRpc({ local, preferences: open, catalog: catalogs.createCatalog })
+  const editable = () => localHost({ argv, location, env, serviceConfig, remoteAllowed: () => open().remoteChanges() })
+  const rpc = desktop.createRpc({ local: editable, preferences: open, catalog: catalogs.createCatalog })
   function create() {
     const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })

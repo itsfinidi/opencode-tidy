@@ -182,6 +182,9 @@ Only these exist. Name them only for what they do:
   last hide made in that client, not hides made with this tool.
 - `/recover-tidy` (terminal), or the recovery button that appears in the
   page: restore damaged preferences from Tidy's automatic copy.
+- `/tidy-remote` (terminal): the person allows, or stops allowing, changes
+  from Desktop while OpenCode's remote access is on. It never applies to
+  this tool, and only the person can run it.
 
 Desktop and the terminal have no command to import, export, list copies,
 check missing folders or confirm previews. Those exist only through this
@@ -212,7 +215,7 @@ tool or helper. Never invent other commands, menus or buttons.
 | `backups` | The copy names with their `kind` and `count`; `null` means unreadable or invalid. |
 | `invalid-backup` | The copy is damaged or invalid for this computer; nothing was imported. |
 | `storage-error` | Tidy's preferences or copies could not be read or saved; nothing changed. For damaged preferences suggest `/recover-tidy` in the terminal or the recovery button on Desktop's **Manage projects** page. |
-| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's local-only background service or a terminal's own server outside SSH. The helper refuses over SSH. Desktop is read-only with remote access on. Suggest `/manage-projects` in a local terminal on the intended computer. |
+| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's local-only background service or a terminal's own server outside SSH. The helper refuses over SSH. Desktop is read-only with remote access on, unless the person allowed changes with `/tidy-remote`. Suggest `/manage-projects` in a local terminal on the intended computer. |
 
 ## Rules
 

@@ -483,6 +483,51 @@ test("unload disposes every registration even if one dispose fails", async t => 
   assert.deepEqual(disposed, ["rpc", "tool", "skill"])
 })
 
+test("allowing changes with remote access opens only Desktop's RPC, and only for OpenCode's own remote access", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, b, preferences } = fixture(t)
+  const remote = { port: 4096, password: "sample", remote: { route: "0123456789abcdef" }, remoteAccepted: true }
+  let config = remote
+  const { ctx, added } = serverContext(project(a))
+  const stop = await setupServer(ctx, { preferences, ...host, serviceConfig: () => JSON.stringify(config) })
+  t.after(stop)
+  const [{ handlers }] = added.rpc, [tool] = added.tool
+  assert.equal((await handlers.change({ hide: [b], show: [] })).error, "readOnly")
+  preferences.setRemoteChanges(true)
+  assert.deepEqual((await handlers.change({ hide: [b], show: [] })).added, [id(b)])
+  assert.deepEqual(await handlers.state({ projects: [] }), { paths: [id(b)], writable: true, error: "" })
+  // The agent's tool keeps its own, stricter rule.
+  assert.deepEqual(await call(tool, { action: "list" }), result("unsupported-host"))
+  assert.deepEqual(await call(tool, { action: "restore", target: b }), result("unsupported-host"))
+  for (const other of [{ hostname: "0.0.0.0" }, { ...remote, hostname: "192.0.2.10" }, { ...remote, tunnel: "on" },
+    { ...remote, env: { HOME: "/elsewhere" } }]) {
+    config = other
+    assert.equal((await handlers.change({ hide: [], show: [b] })).error, "readOnly", JSON.stringify(other))
+  }
+  config = remote
+  preferences.setRemoteChanges(false)
+  assert.equal((await handlers.change({ hide: [], show: [b] })).error, "readOnly")
+  assert.deepEqual(preferences.read(), [id(b)])
+})
+
+test("allowing changes with remote access never opens workspaces or other servers", async t => {
+  const { setupServer } = await import("./server.mjs")
+  const { a, b, preferences } = fixture(t)
+  preferences.setRemoteChanges(true)
+  const serviceConfig = () => JSON.stringify({ password: "sample", remote: true })
+  const stdio = ["bun", "/$bunfs/root/opencode", "serve", "--stdio"]
+  for (const [location, argv, env] of [
+    [{ ...project(a), workspaceID: "w1" }, service, {}],
+    [project(a), ["bun", "/$bunfs/root/opencode", "serve"], {}],
+    [project(a), stdio, { SSH_CONNECTION: "192.0.2.1 5000 192.0.2.2 22" }],
+  ]) {
+    const { ctx, added } = serverContext(location)
+    t.after(await setupServer(ctx, { preferences, argv, env, serviceConfig }))
+    assert.equal((await added.rpc[0].handlers.change({ hide: [b], show: [] })).error, "readOnly")
+  }
+  assert.deepEqual(preferences.read(), [])
+})
+
 test("server allows only a loopback background service or the terminal's own stdio server", async t => {
   const { setupServer } = await import("./server.mjs")
   const { a } = fixture(t)

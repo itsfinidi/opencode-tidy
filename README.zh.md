@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-打开 **设置 → 管理项目**，按名称或路径搜索，选中项目并点击 **从列表中移除**。使用 **撤销上次隐藏** 可撤销上次隐藏。以后要恢复项目，请打开 **已隐藏**，勾选项目并点击 **在列表中显示**。启用远程访问时，Desktop 以只读方式应用列表。
+打开 **设置 → 管理项目**，按名称或路径搜索，选中项目并点击 **从列表中移除**。使用 **撤销上次隐藏** 可撤销上次隐藏。以后要恢复项目，请打开 **已隐藏**，勾选项目并点击 **在列表中显示**。启用远程访问时，Desktop 以只读方式应用列表。如果仍要在 Desktop 中更改，请在终端中运行 `/tidy-remote`。
 
 每次最多选择 5000 个项目。如果本地目录超过 5000 条记录，请在终端运行 `/manage-projects` 更新目录。
 
@@ -119,6 +119,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 - `/restore-project` — 将预填的当前目录替换为隐藏项目的**绝对路径**，例如 `/work/sandbox`。全局项目使用 `/`。
 - `/undo-hide` — 恢复最近一次 `/manage-projects` 移除的项目。
 - `/recover-tidy` — 确认后从备份恢复已损坏的偏好设置。
+- `/tidy-remote` — 确认后，允许在 OpenCode 自带的远程访问开启时从 Desktop 更改列表，或停止允许。默认关闭，保存在 `~/.opencode-tidy/settings.json` 中。允许后，能够远程打开 OpenCode 的人也可以查看和更改隐藏列表。智能体的工具仍被禁用。
 
 ### 批量清理项目
 

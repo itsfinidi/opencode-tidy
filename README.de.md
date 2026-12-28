@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Öffne **Einstellungen → Projekte verwalten**. Suche nach Name oder Pfad, markiere die Projekte und wähle **Aus Liste entfernen**. Mit **Letztes Ausblenden rückgängig machen** machst du den letzten Vorgang rückgängig. Öffne später **Ausgeblendet**, markiere die gewünschten Projekte und wähle **In Liste anzeigen**. Bei aktivem Fernzugriff wendet Desktop die Liste schreibgeschützt an.
+Öffne **Einstellungen → Projekte verwalten**. Suche nach Name oder Pfad, markiere die Projekte und wähle **Aus Liste entfernen**. Mit **Letztes Ausblenden rückgängig machen** machst du den letzten Vorgang rückgängig. Öffne später **Ausgeblendet**, markiere die gewünschten Projekte und wähle **In Liste anzeigen**. Bei aktivem Fernzugriff wendet Desktop die Liste schreibgeschützt an. Um sie dort trotzdem zu ändern, führe `/tidy-remote` im Terminal aus.
 
 Wähle bis zu 5.000 Projekte pro Vorgang aus. Bei mehr als 5.000 Einträgen aktualisiere den lokalen Katalog im Terminal mit `/manage-projects`.
 
@@ -119,6 +119,7 @@ Wähle bis zu 5.000 Projekte pro Vorgang aus. Bei mehr als 5.000 Einträgen aktu
 - `/restore-project` — Ersetze den voreingetragenen aktuellen Ordner durch den **absoluten Pfad** des ausgeblendeten Projekts, z. B. `/work/sandbox`. Für Global verwende `/`.
 - `/undo-hide` — Holt das mit dem letzten `/manage-projects` entfernte Projekt zurück.
 - `/recover-tidy` — Stellt beschädigte Einstellungen nach Rückfrage aus der Sicherung wieder her.
+- `/tidy-remote` — Erlaubt nach Rückfrage Änderungen in Desktop, während der Fernzugriff von OpenCode aktiv ist, oder nimmt die Erlaubnis zurück. Standardmäßig aus, gespeichert in `~/.opencode-tidy/settings.json`. Wer OpenCode aus der Ferne öffnen kann, kann dann auch die Liste der ausgeblendeten Projekte sehen und ändern. Das Werkzeug des Agenten bleibt gesperrt.
 
 ### Viele Projekte aufräumen
 

@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Open **Settings → Manage projects**. Search by name or path, select projects and choose **Remove from list**. Use **Undo last hide** to reverse the last hide. To restore any selection later, open **Hidden**, tick the rows and choose **Show in list**. With remote access enabled, Desktop applies the list in read-only mode.
+Open **Settings → Manage projects**. Search by name or path, select projects and choose **Remove from list**. Use **Undo last hide** to reverse the last hide. To restore any selection later, open **Hidden**, tick the rows and choose **Show in list**. With remote access enabled, Desktop applies the list in read-only mode. To make changes there anyway, run `/tidy-remote` in the terminal.
 
 Select up to 5,000 projects per change. If the local catalog exceeds 5,000 entries, run `/manage-projects` in the terminal to refresh it.
 
@@ -119,6 +119,7 @@ Select up to 5,000 projects per change. If the local catalog exceeds 5,000 entri
 - `/restore-project` — Replace the prefilled current folder with the hidden project's **absolute path**, e.g. `/work/sandbox`. Use `/` for Global.
 - `/undo-hide` — Brings back the project from your last `/manage-projects`.
 - `/recover-tidy` — Restores damaged preferences from their backup after asking.
+- `/tidy-remote` — After asking, allows changes from Desktop while OpenCode's own remote access is on, or stops allowing them. Off by default and saved in `~/.opencode-tidy/settings.json`. Anyone who can open OpenCode remotely could then also see and change the hidden list. The agent's tool stays blocked.
 
 ### Clean up many projects
 

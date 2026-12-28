@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Ouvrez **Paramètres → Gérer les projets**. Cherchez par nom ou chemin, cochez les projets et cliquez sur **Retirer de la liste**. Utilisez **Annuler le dernier masquage** pour revenir sur la dernière opération. Pour restaurer un projet plus tard, ouvrez **Masqués**, cochez-le et cliquez sur **Afficher dans la liste**. Si l’accès distant est activé, Desktop applique la liste en lecture seule.
+Ouvrez **Paramètres → Gérer les projets**. Cherchez par nom ou chemin, cochez les projets et cliquez sur **Retirer de la liste**. Utilisez **Annuler le dernier masquage** pour revenir sur la dernière opération. Pour restaurer un projet plus tard, ouvrez **Masqués**, cochez-le et cliquez sur **Afficher dans la liste**. Si l’accès distant est activé, Desktop applique la liste en lecture seule. Pour pouvoir tout de même la modifier, lancez `/tidy-remote` dans le terminal.
 
 Sélectionnez jusqu’à 5 000 projets par opération. Si le catalogue local dépasse 5 000 entrées, actualisez-le avec `/manage-projects` dans le terminal.
 
@@ -119,6 +119,7 @@ Sélectionnez jusqu’à 5 000 projets par opération. Si le catalogue local dé
 - `/restore-project` — Remplacez le dossier actuel prérempli par le **chemin absolu** du projet masqué, par exemple `/work/sandbox`. Pour Global, utilisez `/`.
 - `/undo-hide` — Rétablit le projet retiré par le dernier `/manage-projects`.
 - `/recover-tidy` — Après confirmation, restaure les préférences endommagées depuis leur sauvegarde.
+- `/tidy-remote` — Après confirmation, autorise les changements depuis Desktop pendant que l’accès distant d’OpenCode est activé, ou cesse de les autoriser. Désactivé par défaut et enregistré dans `~/.opencode-tidy/settings.json`. Toute personne pouvant ouvrir OpenCode à distance pourra alors aussi voir et modifier la liste des projets masqués. L’outil de l’agent reste bloqué.
 
 ### Nettoyer de nombreux projets
 

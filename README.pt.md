@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Abra **Definições → Gerir projetos**. Pesquise por nome ou caminho, selecione os projetos e clique em **Remover da lista**. Use **Desfazer a última ocultação** para anular a última operação. Para voltar a mostrar projetos mais tarde, abra **Ocultos**, selecione-os e clique em **Mostrar na lista**. Com o acesso remoto ativo, o Desktop aplica a lista em modo de leitura.
+Abra **Definições → Gerir projetos**. Pesquise por nome ou caminho, selecione os projetos e clique em **Remover da lista**. Use **Desfazer a última ocultação** para anular a última operação. Para voltar a mostrar projetos mais tarde, abra **Ocultos**, selecione-os e clique em **Mostrar na lista**. Com o acesso remoto ativo, o Desktop aplica a lista em modo de leitura. Para poder alterá-la mesmo assim, execute `/tidy-remote` no terminal.
 
 Selecione até 5000 projetos por operação. Se o catálogo local tiver mais de 5000 entradas, atualize-o com `/manage-projects` no terminal.
 
@@ -119,6 +119,7 @@ Selecione até 5000 projetos por operação. Se o catálogo local tiver mais de 
 - `/restore-project` — Substitua a pasta atual já preenchida pelo **caminho absoluto** do projeto oculto, por exemplo `/work/sandbox`. Para Global, use `/`.
 - `/undo-hide` — Repõe o projeto removido com o último `/manage-projects`.
 - `/recover-tidy` — Após confirmação, restaura as preferências danificadas a partir da cópia.
+- `/tidy-remote` — Após confirmação, permite alterações no Desktop enquanto o acesso remoto do OpenCode estiver ativo, ou deixa de as permitir. Desativado por predefinição e guardado em `~/.opencode-tidy/settings.json`. Quem puder abrir o OpenCode à distância também poderá ver e alterar a lista de projetos ocultos. A ferramenta do agente continua bloqueada.
 
 ### Limpar muitos projetos
 
