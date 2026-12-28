@@ -35,7 +35,7 @@ function createPage({ ctx, ui, sync, canHideProjects }) {
     return list
   }
   function row(item, disabled) {
-    const details = [item.directory, item.active ? I18n.Date(item.active, "date") : "", item.archived ? T("archived") : ""]
+    const details = [item.directory, item.active ? I18n.Date(item.active, "monthDayYear") : "", item.archived ? T("archived") : ""]
     return ui.checkbox({
       key: item.path, w: "full", py: 6, disabled, checked: selected.has(item.path),
       text: item.global ? `${T("global")} (/)` : item.name, description: details.filter(Boolean).join(" · "),

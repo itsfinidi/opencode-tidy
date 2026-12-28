@@ -151,13 +151,17 @@ const HIDE = { hideFromList: true }
 
 // The only place that asks OpenCode to hide something. OpenCode keeps these
 // marks in memory and drops them with the plugin, so nothing outlives Tidy.
-function createMarks(ctx) {
+function createMarks(ctx, task) {
   const Sessions = ctx.GetService("Sessions")
   // Hiding projects is newer than hiding sessions: older versions throw here.
   let Projects = null
   try { Projects = ctx.GetService("Projects") } catch {}
   const canHideProjects = typeof Projects?.SetOwner === "function"
   const projects = new Map(), sessions = new Set()
+  // OpenCode 2.6.7 keeps the sidebar as it was after a session's mark changes. It
+  // draws the list again when a slot of the sidebar does, just after the change.
+  const redraw = ctx.CreateSignal()
+  ctx.AddSlot({ id: "redraw", at: "sidebar.footer", render() { redraw.Version(); return null } })
   let current = { projects: [], hidden: new Set() }
 
   // Hiding a session also hides its tab, so open ones are left alone.
@@ -166,16 +170,20 @@ function createMarks(ctx) {
     const routed = Sessions.Routed()
     if (routed) keep.add(routed.id)
     const wanted = sessionsToHide(Sessions.List({ server: LOCAL }), current.projects, current.hidden, keep)
+    let changed = false
     for (const id of [...sessions]) {
       if (wanted.has(id)) continue
+      changed = true
       sessions.delete(id)
       Sessions.SetOwner(id, null)
     }
     for (const id of wanted) {
       if (sessions.has(id)) continue
+      changed = true
       sessions.add(id)
       Sessions.SetOwner(id, HIDE)
     }
+    if (changed) task.delay(0.1, () => redraw.Fire())
   }
   function applyProjects(rows) {
     if (!canHideProjects) return
@@ -427,7 +435,7 @@ function createSync({ ctx, marks, task }) {
   async function rpc(method, input) {
     try {
       const response = await Server.RpcAsync(RPC, method, input, LOCAL)
-      return response.ok ? response.json?.data : undefined
+      return response.ok ? response.json?.output : undefined
     } catch { return undefined }
   }
   async function listProjects() {
@@ -723,7 +731,7 @@ function createPage({ ctx, ui, sync, canHideProjects }) {
     return list
   }
   function row(item, disabled) {
-    const details = [item.directory, item.active ? I18n.Date(item.active, "date") : "", item.archived ? T("archived") : ""]
+    const details = [item.directory, item.active ? I18n.Date(item.active, "monthDayYear") : "", item.archived ? T("archived") : ""]
     return ui.checkbox({
       key: item.path, w: "full", py: 6, disabled, checked: selected.has(item.path),
       text: item.global ? `${T("global")} (/)` : item.name, description: details.filter(Boolean).join(" · "),
@@ -934,7 +942,7 @@ return module.exports
 
 module.exports = plugin.defineWindow(ctx => {
   const Sessions = ctx.GetService("Sessions"), I18n = ctx.GetService("I18n"), Toast = ctx.GetService("Toast")
-  const marks = createMarks(ctx)
+  const marks = createMarks(ctx, task)
   const sync = createSync({ ctx, marks, task })
   createPage({ ctx, ui, sync, canHideProjects: marks.canHideProjects })
 

@@ -8,7 +8,7 @@ const { menuRow } = require("./model.cjs")
 
 module.exports = plugin.defineWindow(ctx => {
   const Sessions = ctx.GetService("Sessions"), I18n = ctx.GetService("I18n"), Toast = ctx.GetService("Toast")
-  const marks = createMarks(ctx)
+  const marks = createMarks(ctx, task)
   const sync = createSync({ ctx, marks, task })
   createPage({ ctx, ui, sync, canHideProjects: marks.canHideProjects })
 

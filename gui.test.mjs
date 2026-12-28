@@ -185,7 +185,7 @@ function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden =
   const on = name => signals[name] ??= signal()
   const host = {
     ...backend, calls, requests, signals, projects, sessions, open, routed, offline, intercept: undefined,
-    hiddenSessions: new Set(), hiddenProjects: new Set(),
+    slots: new Map(), hiddenSessions: new Set(), hiddenProjects: new Set(),
     async tick(seconds) {
       for (const timer of timers) timer.at -= seconds
       for (const timer of timers.filter(timer => timer.at <= 0)) { timers.splice(timers.indexOf(timer), 1); timer.run() }
@@ -214,7 +214,7 @@ function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden =
         if (host.offline) return down
         const data = await backend.call[method](structuredClone(input))
         await host.intercept?.(method)
-        return answer({ data })
+        return answer({ output: data })
       },
     },
   }
@@ -227,6 +227,7 @@ function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden =
   host.services = services
   host.ctx = {
     CreateSignal: signal, FocusChanged: on("focus"),
+    AddSlot(spec) { host.slots.set(spec.at, spec); return { Withdraw() {}, Refresh() {} } },
     GetService(name) {
       if (!services[name]) throw new Error(`there is no service "${name}"`)
       return services[name]
@@ -238,7 +239,7 @@ function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden =
     wait: seconds => new Promise(resolve => timers.push({ at: seconds, run: resolve })),
   }
   host.sync = () => {
-    const marks = marksModule.createMarks(host.ctx)
+    const marks = marksModule.createMarks(host.ctx, host.task)
     return { marks, sync: syncModule.createSync({ ctx: host.ctx, marks, task: host.task }) }
   }
   host.started = async () => {
@@ -298,6 +299,25 @@ test("a session that arrives later in a hidden project is hidden too", async t =
   host.signals.sessions.Fire(host.sessions.at(-1))
   await settle()
   assert.deepEqual([...host.hiddenSessions].sort(), ["s1", "s9"])
+})
+
+test("the sidebar is asked to redraw once after session marks change, and only then", async t => {
+  const host = fakeHost(t, sample())
+  let version = 0
+  const { CreateSignal } = host.ctx
+  const signals = []
+  host.ctx.CreateSignal = () => { const made = CreateSignal(); signals.push({ ...made, Version: () => { version = made.Version(); return version } }); return signals.at(-1) }
+  const { sync } = await host.started()
+  const drawn = () => { assert.equal(host.slots.get("sidebar.footer").render(), null); return version }
+  assert.equal(drawn(), 0)
+  await host.tick(0.1)
+  assert.equal(drawn(), 1)
+  await sync.refresh()
+  await host.tick(1)
+  assert.equal(drawn(), 1)
+  await sync.show(["/work/a"])
+  await host.tick(0.1)
+  assert.equal(drawn(), 2)
 })
 
 test("it waits for the server part and hides nothing meanwhile", async t => {
@@ -454,11 +474,12 @@ test("the project menu follows the session's own project", () => {
 const catalog = id => JSON.parse(readFileSync(`gui/locales/${id}.json`, "utf8"))
 async function desktop(t, options) {
   const host = fakeHost(t, options)
-  const pages = new Map(), slots = new Map(), toasts = []
+  const pages = new Map(), { slots } = host, toasts = []
   let locale = "en"
   Object.assign(host.services, {
     I18n: {
-      Locale: () => ({ id: locale }), Changed: host.signals.locale = signal(), Date: ms => new Date(ms).toISOString().slice(0, 10),
+      Locale: () => ({ id: locale }), Changed: host.signals.locale = signal(), 
+      Date: (ms, style) => { assert.ok(["time", "monthDay", "monthDayYear", "dateTime"].includes(style), style); return new Date(ms).toISOString() },
       T: (key, args = {}) => (catalog(locale)[key] ?? assert.fail(key)).replace(/\{\{(\w+)\}\}/g, (_, name) => String(args[name] ?? "")),
     },
     Toast: { Show: spec => { toasts.push(spec) }, Error: title => { toasts.push({ title, variant: "error" }) } },
@@ -468,7 +489,6 @@ async function desktop(t, options) {
     CreateEditor() { let text = ""; const Changed = signal()
       return { Text: () => text, Version: Changed.Version, Changed, SetText(value) { text = value; Changed.Fire(value) } } },
     AddSettingsPage(spec) { pages.set(spec.id, spec); return { Withdraw: () => pages.delete(spec.id), Refresh() {} } },
-    AddSlot(spec) { slots.set(spec.at, spec); return { Withdraw() {}, Refresh() {} } },
   })
   const ui = new Proxy({}, { get: (_, type) => (...args) => {
     const children = args.find(Array.isArray) ?? [], props = args.find(arg => arg && typeof arg === "object" && !Array.isArray(arg)) ?? {}

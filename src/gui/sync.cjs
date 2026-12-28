@@ -20,7 +20,7 @@ function createSync({ ctx, marks, task }) {
   async function rpc(method, input) {
     try {
       const response = await Server.RpcAsync(RPC, method, input, LOCAL)
-      return response.ok ? response.json?.data : undefined
+      return response.ok ? response.json?.output : undefined
     } catch { return undefined }
   }
   async function listProjects() {
