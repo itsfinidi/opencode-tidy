@@ -48,17 +48,38 @@ function createSync({ ctx, marks, task }) {
     changed.Fire()
     return !error
   }
+  // Writable servers return the whole list. Read-only servers return only
+  // matches for the supplied paths, so collect every page before applying it.
+  async function readState(list, attempt) {
+    const known = list.map(project => project?.canonical).filter(path => typeof path === "string")
+    const paths = new Set()
+    for (let offset = 0; ; offset += MAX) {
+      const reply = await rpc("state", { projects: known.slice(offset, offset + MAX) })
+      if (attempt !== latest || !reply || reply.error || reply.writable) return reply
+      for (const path of reply.paths) paths.add(path)
+      if (offset + MAX >= known.length) return { ...reply, paths: [...paths] }
+    }
+  }
   // A newer load or a finished save makes this answer old, and it is dropped.
   async function refresh() {
     const attempt = ++latest
     const list = await listProjects()
-    if (!list) return
-    const known = list.map(project => project?.canonical).filter(path => typeof path === "string")
-    const reply = await rpc("state", { projects: known.slice(0, MAX) })
-    if (attempt !== latest || !reply) return
+    if (attempt !== latest) return
+    const reply = list && await readState(list, attempt)
+    if (attempt !== latest) return
+    if (!reply) {
+      if (status === "ready" && !error) {
+        error = "error"
+        changed.Fire()
+      }
+      return
+    }
     projects = list
-    // Only here: the copy is dated when saved, so the list must be fresh.
-    if (accept(reply) && writable) rpc("catalog", { projects: catalogEntries(projects).slice(0, MAX) })
+    // Never give a partial catalog a fresh timestamp.
+    if (accept(reply) && writable) {
+      const entries = catalogEntries(projects)
+      if (entries.length <= MAX) rpc("catalog", { projects: entries })
+    }
   }
   // OpenCode can announce several projects at once.
   function refreshSoon() {
@@ -138,7 +159,7 @@ function createSync({ ctx, marks, task }) {
         undo.record([], paths, added)
         changed.Fire()
       }
-      return saved
+      return saved && added
     },
     show: requested => change([], requested),
     canUndo: () => undo.keys().length > 0,

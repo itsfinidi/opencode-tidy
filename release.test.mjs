@@ -1,7 +1,7 @@
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -75,6 +75,18 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   for (const file of ["server.mjs", "skills/opencode-tidy/tidy.mjs"]) {
     assert.doesNotMatch(readFileSync(join(unpacked, file), "utf8"), /require\("\.|from "\.|import\("\./)
   }
+})
+
+test("packing excludes unrelated files in the Desktop folder", t => {
+  const dir = state(t)
+  for (const file of ["package.json", "scripts/pack.mjs", "server.mjs", "tui.mjs", "gui", "skills/opencode-tidy", "LICENSE"]) {
+    cpSync(join(import.meta.dirname, file), join(dir, file), { recursive: true })
+  }
+  writeFileSync(join(dir, "gui", "private.txt"), "sample")
+  writeFileSync(join(dir, "gui", "locales", "private.json"), "{}")
+  execFileSync(process.execPath, ["scripts/pack.mjs"], { cwd: dir })
+  const archive = readdirSync(dir).find(name => name.endsWith(".tgz"))
+  assert.doesNotMatch(execFileSync("tar", ["-tzf", archive], { cwd: dir, encoding: "utf8" }), /private/)
 })
 
 test("the packed server and helper work outside the checkout without the repository", async t => {

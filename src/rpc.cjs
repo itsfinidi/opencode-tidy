@@ -44,7 +44,7 @@ function hideable(path) {
 
 // `local` says whether only this computer can reach the server. When others can,
 // the list still applies but cannot be changed, and callers learn only about
-// projects they already know.
+// paths they supply.
 function createRpc({ local, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
@@ -60,13 +60,16 @@ function createRpc({ local, preferences, catalog }) {
   const reason = (error, failure) => error?.code === "EEXIST" ? "locked" :
     error instanceof SyntaxError && failure !== "recoveryError" ? "damaged" : failure
   // `failure` is what to report when the reason is not a more precise one.
-  async function run(failure, operation) {
+  async function run(mode, failure, operation) {
     follow()
     try {
       const saved = await preferences().retry(() => {
         if (stopped) throw new Error("Unloaded")
+        // Remote access can change while waiting for the preferences lock.
+        if (mode === "write" && !local()) return null
         return operation(preferences())
       })
+      if (saved === null) return refused()
       return { paths: [...saved], writable: true, error: "" }
     } catch (error) {
       return { paths: [], writable: true, error: reason(error, failure) }
@@ -75,7 +78,7 @@ function createRpc({ local, preferences, catalog }) {
   const refused = () => ({ paths: [], writable: false, error: "readOnly" })
   const handlers = {
     async state({ projects }) {
-      const result = await run("error", prefs => prefs.read())
+      const result = await run("read", "error", prefs => prefs.read())
       if (local()) return result
       const known = new Set(projects.map(normalize))
       return { ...result, writable: false, paths: result.paths.filter(path => known.has(path)) }
@@ -85,7 +88,7 @@ function createRpc({ local, preferences, catalog }) {
       if (!hide.every(hideable)) return { paths: [], writable: true, error: "saveError", added: [] }
       const remove = [...new Set(hide.map(normalize))], restore = show.flatMap(path => [path, normalize(path)])
       let added = []
-      const result = await run("saveError", prefs => prefs.change({
+      const result = await run("write", "saveError", prefs => prefs.change({
         plan(previous) {
           added = remove.filter(path => !previous.includes(path))
           return { remove, restore }
@@ -94,7 +97,7 @@ function createRpc({ local, preferences, catalog }) {
       return { ...result, added: result.error ? [] : added }
     },
     async recover() {
-      return local() ? run("recoveryError", prefs => prefs.recover()) : refused()
+      return local() ? run("write", "recoveryError", prefs => prefs.recover()) : refused()
     },
     async catalog({ projects }) {
       follow()

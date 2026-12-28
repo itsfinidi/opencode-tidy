@@ -19,7 +19,9 @@ module.exports = plugin.defineWindow(ctx => {
   }
   async function toggle(row) {
     if (row.hidden) return restore(row)
-    if (!await sync.hide([row.directory])) return failed()
+    const added = await sync.hide([row.directory])
+    if (!added) return failed()
+    if (!added.length) return // Another client already hid this project.
     Toast.Show({
       title: I18n.T("menuHidden"), description: row.name, variant: "success",
       actions: [{ label: I18n.T("undoShort"), run: () => restore(row) }],

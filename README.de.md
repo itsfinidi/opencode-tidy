@@ -111,6 +111,8 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 Öffne **Einstellungen → Projekte verwalten**. Suche nach Name oder Pfad, markiere die Projekte und wähle **Aus Liste entfernen**. Mit **Letztes Ausblenden rückgängig machen** machst du den letzten Vorgang rückgängig. Öffne später **Ausgeblendet**, markiere die gewünschten Projekte und wähle **In Liste anzeigen**. Bei aktivem Fernzugriff wendet Desktop die Liste schreibgeschützt an.
 
+Wähle bis zu 5.000 Projekte pro Vorgang aus. Bei mehr als 5.000 Einträgen aktualisiere den lokalen Katalog im Terminal mit `/manage-projects`.
+
 ### Terminal
 
 - `/manage-projects` — Wähle ein Projekt und bestätige. Öffne nach jedem Befehl die Liste erneut mit **Ctrl+O**.

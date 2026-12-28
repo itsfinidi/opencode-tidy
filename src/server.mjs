@@ -17,7 +17,7 @@ const input = {
     action: {
       type: "string",
       enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"],
-      description: "list, hide and restore act on one project at once. Batches and imports need preview, then a "
+      description: "list returns all hidden paths and their count. hide and restore act on one project at a time. Batches and imports need preview, then a "
         + "separate yes from the person, then apply with the token (or cancel). diagnose checks hidden folders "
         + "read-only. export saves a dated copy; backups lists copies. projects lists visible projects from "
         + "Tidy's local copy, least recently used first.",

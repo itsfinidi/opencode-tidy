@@ -111,6 +111,8 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 Ouvrez **Paramètres → Gérer les projets**. Cherchez par nom ou chemin, cochez les projets et cliquez sur **Retirer de la liste**. Utilisez **Annuler le dernier masquage** pour revenir sur la dernière opération. Pour restaurer un projet plus tard, ouvrez **Masqués**, cochez-le et cliquez sur **Afficher dans la liste**. Si l’accès distant est activé, Desktop applique la liste en lecture seule.
 
+Sélectionnez jusqu’à 5 000 projets par opération. Si le catalogue local dépasse 5 000 entrées, actualisez-le avec `/manage-projects` dans le terminal.
+
 ### Terminal
 
 - `/manage-projects` — Choisissez un projet et confirmez. Rouvrez **Ctrl+O** après chaque commande pour vérifier la liste.
