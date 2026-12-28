@@ -41,7 +41,7 @@ const en = {
   showSelected: "Show in list",
   emptyHidden: "No hidden projects.",
   projectsStillListed: "This version of OpenCode still shows hidden projects in Home and the project picker. Their sessions leave the sidebar.",
-  readOnly: "Remote access is on, so the list cannot be changed from here. Turn it off to make changes.",
+  readOnly: "Other computers may be able to reach OpenCode, so the list cannot be changed from here. If remote access is on, turn it off to make changes.",
   serverUnavailable: "Tidy's server part is not answering. Nothing is hidden. Restart OpenCode and try again.",
   desktopHint: "Files and conversations are always kept. To show a project again, open Hidden.",
 }
@@ -87,7 +87,7 @@ const es = {
   showSelected: "Mostrar en la lista",
   emptyHidden: "No hay proyectos ocultos.",
   projectsStillListed: "Esta versión de OpenCode sigue mostrando los proyectos ocultos en Inicio y en el selector de proyectos. Sus sesiones desaparecen de la barra lateral.",
-  readOnly: "El acceso remoto está activado y la lista no se puede cambiar desde aquí. Desactívalo para hacer cambios.",
+  readOnly: "Es posible que otros equipos puedan acceder a OpenCode, así que la lista no se puede cambiar desde aquí. Si el acceso remoto está activado, desactívalo para hacer cambios.",
   serverUnavailable: "La parte de servidor de Tidy no responde. No hay nada oculto. Reinicia OpenCode e inténtalo de nuevo.",
   desktopHint: "Los archivos y las conversaciones siempre se conservan. Para volver a mostrar un proyecto, abre Ocultos.",
 }
@@ -133,7 +133,7 @@ const fr = {
   showSelected: "Afficher dans la liste",
   emptyHidden: "Aucun projet masqué.",
   projectsStillListed: "Cette version d’OpenCode affiche encore les projets masqués dans l’accueil et le sélecteur de projets. Leurs sessions disparaissent de la barre latérale.",
-  readOnly: "L’accès à distance est activé : la liste ne peut pas être modifiée ici. Désactivez-le pour faire des changements.",
+  readOnly: "D’autres ordinateurs peuvent peut-être accéder à OpenCode : la liste ne peut donc pas être modifiée ici. Si l’accès à distance est activé, désactivez-le pour faire des changements.",
   serverUnavailable: "La partie serveur de Tidy ne répond pas. Rien n’est masqué. Redémarrez OpenCode et réessayez.",
   desktopHint: "Les fichiers et les conversations sont toujours conservés. Pour réafficher un projet, ouvrez Masqués.",
 }
@@ -179,7 +179,7 @@ const de = {
   showSelected: "In Liste anzeigen",
   emptyHidden: "Keine ausgeblendeten Projekte.",
   projectsStillListed: "Diese OpenCode-Version zeigt ausgeblendete Projekte weiterhin auf der Startseite und in der Projektauswahl. Ihre Sitzungen verschwinden aus der Seitenleiste.",
-  readOnly: "Der Fernzugriff ist aktiv, daher lässt sich die Liste hier nicht ändern. Schalte ihn aus, um Änderungen vorzunehmen.",
+  readOnly: "Andere Computer können möglicherweise auf OpenCode zugreifen, daher lässt sich die Liste hier nicht ändern. Falls der Fernzugriff aktiv ist, schalte ihn aus, um Änderungen vorzunehmen.",
   serverUnavailable: "Der Serverteil von Tidy antwortet nicht. Es ist nichts ausgeblendet. Starte OpenCode neu und versuche es erneut.",
   desktopHint: "Dateien und Chats bleiben immer erhalten. Um ein Projekt wieder anzuzeigen, öffne „Ausgeblendet“.",
 }
@@ -225,7 +225,7 @@ const it = {
   showSelected: "Mostra nell’elenco",
   emptyHidden: "Nessun progetto nascosto.",
   projectsStillListed: "Questa versione di OpenCode mostra ancora i progetti nascosti nella Home e nel selettore dei progetti. Le loro sessioni spariscono dalla barra laterale.",
-  readOnly: "L’accesso remoto è attivo, quindi l’elenco non si può modificare da qui. Disattivalo per fare modifiche.",
+  readOnly: "Altri computer potrebbero accedere a OpenCode, quindi l’elenco non si può modificare da qui. Se l’accesso remoto è attivo, disattivalo per fare modifiche.",
   serverUnavailable: "La parte server di Tidy non risponde. Non è nascosto nulla. Riavvia OpenCode e riprova.",
   desktopHint: "I file e le conversazioni vengono sempre conservati. Per mostrare di nuovo un progetto, apri Nascosti.",
 }
@@ -271,7 +271,7 @@ const pt = {
   showSelected: "Mostrar na lista",
   emptyHidden: "Não há projetos ocultos.",
   projectsStillListed: "Esta versão do OpenCode ainda mostra os projetos ocultos no Início e no seletor de projetos. As sessões desaparecem da barra lateral.",
-  readOnly: "O acesso remoto está ativo, por isso a lista não pode ser alterada aqui. Desative-o para fazer alterações.",
+  readOnly: "É possível que outros computadores consigam aceder ao OpenCode, por isso a lista não pode ser alterada aqui. Se o acesso remoto estiver ativo, desative-o para fazer alterações.",
   serverUnavailable: "A parte de servidor do Tidy não responde. Nada está oculto. Reinicie o OpenCode e tente de novo.",
   desktopHint: "Os ficheiros e as conversas são sempre mantidos. Para voltar a ver um projeto, abra Ocultos.",
 }
@@ -299,7 +299,7 @@ const br = {
   showSelected: "Mostrar na lista",
   emptyHidden: "Nenhum projeto oculto.",
   projectsStillListed: "Esta versão do OpenCode ainda mostra os projetos ocultos no Início e no seletor de projetos. As sessões deles somem da barra lateral.",
-  readOnly: "O acesso remoto está ativado, então a lista não pode ser alterada por aqui. Desative-o para fazer alterações.",
+  readOnly: "Outros computadores talvez consigam acessar o OpenCode, então a lista não pode ser alterada por aqui. Se o acesso remoto estiver ativado, desative-o para fazer alterações.",
   serverUnavailable: "A parte de servidor do Tidy não está respondendo. Nada está oculto. Reinicie o OpenCode e tente novamente.",
   desktopHint: "Os arquivos e as conversas são sempre mantidos. Para exibir um projeto novamente, abra Ocultos.",
 }
@@ -345,7 +345,7 @@ const zh = {
   showSelected: "在列表中显示",
   emptyHidden: "没有隐藏的项目。",
   projectsStillListed: "此版本的 OpenCode 仍会在主页和项目选择器中显示已隐藏的项目。它们的会话会从侧边栏消失。",
-  readOnly: "远程访问已开启，因此无法在此更改列表。请先将其关闭。",
+  readOnly: "其他电脑可能可以访问 OpenCode，因此无法在此更改列表。如果已开启远程访问，请先将其关闭。",
   serverUnavailable: "Tidy 的服务器部分没有响应。当前没有隐藏任何内容。请重启 OpenCode 后重试。",
   desktopHint: "文件和对话始终保留。要重新显示项目，请打开“已隐藏”。",
 }
@@ -391,7 +391,7 @@ const ja = {
   showSelected: "一覧に表示",
   emptyHidden: "非表示のプロジェクトはありません。",
   projectsStillListed: "このバージョンの OpenCode では、非表示のプロジェクトがホームとプロジェクト選択に引き続き表示されます。セッションはサイドバーから消えます。",
-  readOnly: "リモートアクセスが有効なため、ここでは一覧を変更できません。変更するには無効にしてください。",
+  readOnly: "他のコンピューターから OpenCode にアクセスできる可能性があるため、ここでは一覧を変更できません。リモートアクセスが有効な場合は、無効にしてから変更してください。",
   serverUnavailable: "Tidy のサーバー部分が応答していません。何も非表示になっていません。OpenCode を再起動してもう一度お試しください。",
   desktopHint: "ファイルと会話は常に保持されます。プロジェクトを再表示するには「非表示」を開いてください。",
 }
@@ -437,7 +437,7 @@ const ko = {
   showSelected: "목록에 표시",
   emptyHidden: "숨긴 프로젝트가 없습니다.",
   projectsStillListed: "이 버전의 OpenCode는 숨긴 프로젝트를 홈과 프로젝트 선택기에 계속 표시합니다. 해당 세션은 사이드바에서 사라집니다.",
-  readOnly: "원격 액세스가 켜져 있어 여기에서 목록을 변경할 수 없습니다. 변경하려면 끄세요.",
+  readOnly: "다른 컴퓨터에서 OpenCode에 접근할 수도 있어 여기에서는 목록을 변경할 수 없습니다. 원격 액세스가 켜져 있다면 끈 뒤 변경하세요.",
   serverUnavailable: "Tidy의 서버 부분이 응답하지 않습니다. 숨겨진 항목이 없습니다. OpenCode를 다시 시작한 후 다시 시도하세요.",
   desktopHint: "파일과 대화는 항상 유지됩니다. 프로젝트를 다시 표시하려면 ‘숨김’을 여세요.",
 }

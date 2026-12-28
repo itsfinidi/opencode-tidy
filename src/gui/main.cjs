@@ -13,15 +13,16 @@ module.exports = plugin.defineWindow(ctx => {
   createPage({ ctx, ui, sync, canHideProjects: marks.canHideProjects })
 
   const failed = () => { Toast.Error(I18n.T(sync.state().writable ? sync.state().error || "saveError" : "readOnly")) }
+  async function restore(row) {
+    if (!await sync.show([row.path])) return failed()
+    Toast.Show({ title: I18n.T("restored"), description: row.name, variant: "success" })
+  }
   async function toggle(row) {
-    if (row.hidden) {
-      if (!await sync.show([row.path])) return failed()
-      return Toast.Show({ title: I18n.T("restored"), variant: "success" })
-    }
+    if (row.hidden) return restore(row)
     if (!await sync.hide([row.directory])) return failed()
     Toast.Show({
-      title: I18n.T("menuHidden"), variant: "success",
-      actions: [{ label: I18n.T("undoShort"), run: async () => { if (sync.canUndo(row.path) && !await sync.undo()) failed() } }],
+      title: I18n.T("menuHidden"), description: row.name, variant: "success",
+      actions: [{ label: I18n.T("undoShort"), run: () => restore(row) }],
     })
   }
   ctx.AddSlot({

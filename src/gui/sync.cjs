@@ -1,21 +1,23 @@
 "use strict"
-const { createUndo, normalize } = require("../core.cjs")
+const { createUndo } = require("../core.cjs")
 const { toRows, catalogEntries } = require("./model.cjs")
 
 const LOCAL = { server: "local" }
 const RPC = "opencode-tidy"
 const MAX = 5000 // The RPC's limit per list.
 const DELAYS = [0.5, 1, 2, 4, 8], LATER = 30 // Seconds between attempts to load.
+const CHECK = 60 // Seconds between checks for changes that no event announced.
 
 // The state the page and the project menu share. Tidy's server part owns the
 // list; this only reads it, asks for changes and applies the answers.
 function createSync({ ctx, marks, task }) {
   const Server = ctx.GetService("Server"), Sessions = ctx.GetService("Sessions"), Tabs = ctx.GetService("Tabs")
+  const App = ctx.GetService("App")
   const changed = ctx.CreateSignal()
   const undo = createUndo()
   let status = "loading", writable = false, error = "", rows = []
   let projects = [], paths = []
-  let latest = 0, saving = Promise.resolve(), queued = false
+  let latest = 0, saving = Promise.resolve(), queued = false, due = false
 
   async function rpc(method, input) {
     try {
@@ -42,7 +44,6 @@ function createSync({ ctx, marks, task }) {
     rows = toRows(projects, paths)
     if (!error) {
       marks.apply({ rows, projects, hidden: new Set(paths) })
-      if (writable) rpc("catalog", { projects: catalogEntries(projects).slice(0, MAX) })
     }
     changed.Fire()
     return !error
@@ -56,11 +57,23 @@ function createSync({ ctx, marks, task }) {
     const reply = await rpc("state", { projects: known.slice(0, MAX) })
     if (attempt !== latest || !reply) return
     projects = list
-    accept(reply)
+    // Only here: the copy is dated when saved, so the list must be fresh.
+    if (accept(reply) && writable) rpc("catalog", { projects: catalogEntries(projects).slice(0, MAX) })
+  }
+  // OpenCode can announce several projects at once.
+  function refreshSoon() {
+    if (due) return
+    due = true
+    task.delay(1, () => {
+      due = false
+      refresh()
+    })
   }
   async function load(failures = 0) {
     await refresh()
-    if (status === "ready") return
+    // OpenCode may unload an idle folder and Tidy's watcher with it, so events
+    // alone could leave this window behind.
+    if (status === "ready") return task.delay(CHECK, () => { load() })
     failures++
     if (failures === DELAYS.length) {
       status = "unavailable"
@@ -104,25 +117,31 @@ function createSync({ ctx, marks, task }) {
       Sessions.RoutedChanged.Connect(followSessions)
       Tabs.Changed.Connect(followSessions)
       Server.OnEvent(`rpc.${RPC}.changed`, LOCAL).Connect(() => { refresh() })
-      // OpenCode may unload an idle folder and Tidy's watcher with it.
+      // A new project is announced only by its first session. Moving between
+      // settings pages is not announced at all in 2.6.7, only opening Settings.
+      for (const event of ["session.created", "project.updated"]) Server.OnEvent(event, LOCAL).Connect(refreshSoon)
+      Server.Connected.Connect(connected => { if (connected) refresh() })
+      App.RouteChanged.Connect(route => { if (route?.kind === "settings") refresh() })
       ctx.FocusChanged.Connect(focused => { if (focused) refresh() })
       load()
     },
     refresh,
     async hide(requested) {
-      let before
-      const saved = await save(() => {
-        before = paths
-        return rpc("change", { hide: requested, show: [] })
+      let added = []
+      const saved = await save(async () => {
+        const reply = await rpc("change", { hide: requested, show: [] })
+        added = reply?.added ?? []
+        return reply
       })
-      if (saved) {
-        undo.record(before, paths, requested.map(normalize))
+      // Hiding what was already hidden leaves the previous undo in place.
+      if (saved && added.length) {
+        undo.record([], paths, added)
         changed.Fire()
       }
       return saved
     },
     show: requested => change([], requested),
-    canUndo: path => path === undefined ? undo.keys().length > 0 : undo.keys().includes(path),
+    canUndo: () => undo.keys().length > 0,
     async undo() {
       const keys = undo.keys()
       if (!keys.length || !await change([], keys)) return false

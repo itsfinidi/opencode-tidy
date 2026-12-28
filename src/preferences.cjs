@@ -109,22 +109,13 @@ function createPreferences(directory) {
       throw new Error("Preferences are valid")
     })
   }
-  function initialize(seed) {
-    if (fs.existsSync(file)) return read()
-    return commit(() => {
-      if (fs.existsSync(file)) return read()
-      const paths = validate([...new Set(seed)])
-      keep(paths)
-      return paths
-    })
-  }
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
     fs.watchFile(file, { persistent: false, interval: 800 }, changed)
     return () => fs.unwatchFile(file, changed)
   }
-  return { directory: dir, read, change, watch, initialize, recover, retry, exclusive }
+  return { directory: dir, read, change, watch, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }

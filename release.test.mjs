@@ -15,7 +15,7 @@ import cleanupModule from "./src/cleanup.cjs"
 import { planInstall, applyInstall } from "./scripts/install.mjs"
 import terminal, { setupTerminal } from "./tui.mjs"
 
-const { key } = core
+const { normalize } = core
 const { messages, language } = locales
 const { createPreferences } = preferences
 const createCleanup = (...args) => cleanupModule.createCleanup(...args)
@@ -222,12 +222,11 @@ test("regional languages, POSIX locales and a complete fallback", () => {
 })
 
 test("UNC shares, drive roots, POSIX case and remote server isolation", () => {
-  assert.equal(key("x","\\\\HOST\\Share\\App\\"), key("x","//host/share/app"))
-  assert.equal(key("x","D:\\"), key("x","d:/"))
-  assert.equal(key("x","/work/code/"), key("x","/work/code"))
-  assert.notEqual(key("x","/A"), key("x","/a"))
-  assert.notEqual(key("x","/A"), key("y","/A"))
-  assert.notEqual(key("x","/"), key("x",""))
+  assert.equal(normalize("\\\\HOST\\Share\\App\\"), normalize("//host/share/app"))
+  assert.equal(normalize("D:\\"), normalize("d:/"))
+  assert.equal(normalize("/work/code/"), normalize("/work/code"))
+  assert.notEqual(normalize("/A"), normalize("/a"))
+  assert.notEqual(normalize("/"), normalize(""))
 })
 
 test("two clients update only their own selections, damaged files are not overwritten", t => {
@@ -241,13 +240,6 @@ test("two clients update only their own selections, damaged files are not overwr
   writeFileSync(join(dir,"projects.json"), "invalid")
   assert.throws(() => b.change({remove:["/c"],restore:[]}))
   assert.equal(readFileSync(join(dir,"projects.json"),"utf8"), "invalid")
-})
-
-test("a missing file is seeded once; an intentionally empty file stays empty", t => {
-  const prefs = createPreferences(state(t))
-  assert.deepEqual(prefs.initialize(["/work/old"]), ["/work/old"])
-  prefs.change({remove:[],restore:["/work/old"]})
-  assert.deepEqual(prefs.initialize(["/work/old"]), [])
 })
 
 test("terminal restores the current checkout when launched through a short path", async t => {
@@ -353,7 +345,7 @@ test("a hung or failing copy request never blocks /manage-projects", async t => 
 test("recovery restores the last saved list, requires damage and preserves raw damage", t => {
   const dir = state(t), prefs = createPreferences(dir)
   const file = join(dir, "projects.json")
-  prefs.initialize(["/first"])
+  prefs.change({ remove: ["/first"], restore: [] })
   writeFileSync(file, "{broken")
   assert.deepEqual(prefs.recover(), ["/first"])
   prefs.change({remove:["/second"],restore:[]})
@@ -377,7 +369,7 @@ test("lock retry yields, reads the winner's update and leaves persistent locks a
   const pending = prefs.retry(save)
   await Promise.resolve()
   rmSync(lock)
-  prefs.initialize(["/other"])
+  prefs.change({ remove: ["/other"], restore: [] })
   assert.deepEqual(await pending, ["/other","/mine"])
   writeFileSync(lock,"busy")
   await assert.rejects(prefs.retry(save), {code:"EEXIST"})
@@ -397,7 +389,7 @@ function simulation(project) {
 
 test("a displaced writer cannot promote or unlink a replacement lock", t => {
   const dir = state(t), prefs = createPreferences(dir)
-  prefs.initialize(["/first"])
+  prefs.change({ remove: ["/first"], restore: [] })
   const lock = join(dir,"projects.json.lock")
   function* displaced() {
     renameSync(lock,lock + ".moved")
@@ -461,7 +453,7 @@ test("terminal cache refreshes on watch, warns once per failure and releases own
 
 test("terminal explicitly confirms recovery before replacing damaged preferences", async t => {
   const dir = state(t), prefs = createPreferences(dir)
-  prefs.initialize(["/demo"])
+  prefs.change({ remove: ["/demo"], restore: [] })
   prefs.change({remove:["/other"],restore:[]})
   writeFileSync(join(dir,"projects.json"),"{")
   const project = {list:()=>[{canonical:"/demo"}]}

@@ -8,10 +8,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -20,17 +16,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -51,4 +36,4 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }

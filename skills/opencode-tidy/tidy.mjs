@@ -34,10 +34,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -46,17 +42,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -77,7 +62,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
@@ -740,22 +725,13 @@ function createPreferences(directory) {
       throw new Error("Preferences are valid")
     })
   }
-  function initialize(seed) {
-    if (fs.existsSync(file)) return read()
-    return commit(() => {
-      if (fs.existsSync(file)) return read()
-      const paths = validate([...new Set(seed)])
-      keep(paths)
-      return paths
-    })
-  }
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
     fs.watchFile(file, { persistent: false, interval: 800 }, changed)
     return () => fs.unwatchFile(file, changed)
   }
-  return { directory: dir, read, change, watch, initialize, recover, retry, exclusive }
+  return { directory: dir, read, change, watch, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }
@@ -781,10 +757,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -793,17 +765,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -824,7 +785,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()

@@ -20,10 +20,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -32,17 +28,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -63,7 +48,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
@@ -166,6 +151,7 @@ function createMarks(ctx, task) {
 
   // Hiding a session also hides its tab, so open ones are left alone.
   function applySessions() {
+    if (!current.hidden.size && !sessions.size) return
     const keep = new Set(Sessions.Open().map(session => session.id))
     const routed = Sessions.Routed()
     if (routed) keep.add(routed.id)
@@ -217,7 +203,7 @@ return module.exports
 const { createSync } = (() => {
 const module = { exports: {} }
 "use strict"
-const { createUndo, normalize } = (() => {
+const { createUndo } = (() => {
 const module = { exports: {} }
 "use strict"
 
@@ -229,10 +215,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -241,17 +223,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -272,7 +243,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
@@ -291,10 +262,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -303,17 +270,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -334,7 +290,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
@@ -421,16 +377,18 @@ const LOCAL = { server: "local" }
 const RPC = "opencode-tidy"
 const MAX = 5000 // The RPC's limit per list.
 const DELAYS = [0.5, 1, 2, 4, 8], LATER = 30 // Seconds between attempts to load.
+const CHECK = 60 // Seconds between checks for changes that no event announced.
 
 // The state the page and the project menu share. Tidy's server part owns the
 // list; this only reads it, asks for changes and applies the answers.
 function createSync({ ctx, marks, task }) {
   const Server = ctx.GetService("Server"), Sessions = ctx.GetService("Sessions"), Tabs = ctx.GetService("Tabs")
+  const App = ctx.GetService("App")
   const changed = ctx.CreateSignal()
   const undo = createUndo()
   let status = "loading", writable = false, error = "", rows = []
   let projects = [], paths = []
-  let latest = 0, saving = Promise.resolve(), queued = false
+  let latest = 0, saving = Promise.resolve(), queued = false, due = false
 
   async function rpc(method, input) {
     try {
@@ -457,7 +415,6 @@ function createSync({ ctx, marks, task }) {
     rows = toRows(projects, paths)
     if (!error) {
       marks.apply({ rows, projects, hidden: new Set(paths) })
-      if (writable) rpc("catalog", { projects: catalogEntries(projects).slice(0, MAX) })
     }
     changed.Fire()
     return !error
@@ -471,11 +428,23 @@ function createSync({ ctx, marks, task }) {
     const reply = await rpc("state", { projects: known.slice(0, MAX) })
     if (attempt !== latest || !reply) return
     projects = list
-    accept(reply)
+    // Only here: the copy is dated when saved, so the list must be fresh.
+    if (accept(reply) && writable) rpc("catalog", { projects: catalogEntries(projects).slice(0, MAX) })
+  }
+  // OpenCode can announce several projects at once.
+  function refreshSoon() {
+    if (due) return
+    due = true
+    task.delay(1, () => {
+      due = false
+      refresh()
+    })
   }
   async function load(failures = 0) {
     await refresh()
-    if (status === "ready") return
+    // OpenCode may unload an idle folder and Tidy's watcher with it, so events
+    // alone could leave this window behind.
+    if (status === "ready") return task.delay(CHECK, () => { load() })
     failures++
     if (failures === DELAYS.length) {
       status = "unavailable"
@@ -519,25 +488,31 @@ function createSync({ ctx, marks, task }) {
       Sessions.RoutedChanged.Connect(followSessions)
       Tabs.Changed.Connect(followSessions)
       Server.OnEvent(`rpc.${RPC}.changed`, LOCAL).Connect(() => { refresh() })
-      // OpenCode may unload an idle folder and Tidy's watcher with it.
+      // A new project is announced only by its first session. Moving between
+      // settings pages is not announced at all in 2.6.7, only opening Settings.
+      for (const event of ["session.created", "project.updated"]) Server.OnEvent(event, LOCAL).Connect(refreshSoon)
+      Server.Connected.Connect(connected => { if (connected) refresh() })
+      App.RouteChanged.Connect(route => { if (route?.kind === "settings") refresh() })
       ctx.FocusChanged.Connect(focused => { if (focused) refresh() })
       load()
     },
     refresh,
     async hide(requested) {
-      let before
-      const saved = await save(() => {
-        before = paths
-        return rpc("change", { hide: requested, show: [] })
+      let added = []
+      const saved = await save(async () => {
+        const reply = await rpc("change", { hide: requested, show: [] })
+        added = reply?.added ?? []
+        return reply
       })
-      if (saved) {
-        undo.record(before, paths, requested.map(normalize))
+      // Hiding what was already hidden leaves the previous undo in place.
+      if (saved && added.length) {
+        undo.record([], paths, added)
         changed.Fire()
       }
       return saved
     },
     show: requested => change([], requested),
-    canUndo: path => path === undefined ? undo.keys().length > 0 : undo.keys().includes(path),
+    canUndo: () => undo.keys().length > 0,
     async undo() {
       const keys = undo.keys()
       if (!keys.length || !await change([], keys)) return false
@@ -571,10 +546,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -583,17 +554,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -614,7 +574,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
@@ -814,10 +774,6 @@ function normalize(directory) {
   return directory === "/" ? directory : directory.replace(/\/+$/, "")
 }
 
-function key(server, directory) {
-  return JSON.stringify([server, normalize(directory)])
-}
-
 // True when a project was last used before the same calendar moment `months`
 // months before `now`, or has no usable last-used time. UTC keeps it identical
 // on every machine.
@@ -826,17 +782,6 @@ function unused(lastUsed, months, now) {
   const limit = new Date(now)
   limit.setUTCMonth(limit.getUTCMonth() - months)
   return lastUsed < limit.getTime()
-}
-
-function localPaths(keys) {
-  const paths = []
-  for (const id of keys) {
-    try {
-      const [server, path] = JSON.parse(id)
-      if (server === "sidecar" && typeof path === "string" && path) paths.push(path)
-    } catch { /* Ignore unknown entries from another plugin version. */ }
-  }
-  return paths
 }
 
 // Remembers only what the last successful hide added, so undo never restores a
@@ -857,7 +802,7 @@ function createUndo() {
   }
 }
 
-module.exports = { key, normalize, unused, localPaths, createUndo }
+module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
@@ -947,15 +892,16 @@ module.exports = plugin.defineWindow(ctx => {
   createPage({ ctx, ui, sync, canHideProjects: marks.canHideProjects })
 
   const failed = () => { Toast.Error(I18n.T(sync.state().writable ? sync.state().error || "saveError" : "readOnly")) }
+  async function restore(row) {
+    if (!await sync.show([row.path])) return failed()
+    Toast.Show({ title: I18n.T("restored"), description: row.name, variant: "success" })
+  }
   async function toggle(row) {
-    if (row.hidden) {
-      if (!await sync.show([row.path])) return failed()
-      return Toast.Show({ title: I18n.T("restored"), variant: "success" })
-    }
+    if (row.hidden) return restore(row)
     if (!await sync.hide([row.directory])) return failed()
     Toast.Show({
-      title: I18n.T("menuHidden"), variant: "success",
-      actions: [{ label: I18n.T("undoShort"), run: async () => { if (sync.canUndo(row.path) && !await sync.undo()) failed() } }],
+      title: I18n.T("menuHidden"), description: row.name, variant: "success",
+      actions: [{ label: I18n.T("undoShort"), run: () => restore(row) }],
     })
   }
   ctx.AddSlot({

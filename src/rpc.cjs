@@ -9,16 +9,18 @@ const MAX = 5000
 const object = (properties, required = Object.keys(properties)) =>
   ({ type: "object", properties, required, additionalProperties: false })
 const paths = { type: "array", items: { type: "string" }, maxItems: MAX }
-const state = object({
-  paths: { type: "array", items: { type: "string" } },
+const list = { type: "array", items: { type: "string" } }
+const fields = {
+  paths: list,
   writable: { type: "boolean" },
-  error: { type: "string", enum: ["", "locked", "damaged", "saveError", "recoveryError", "readOnly"] },
-})
+  error: { type: "string", enum: ["", "error", "locked", "damaged", "saveError", "recoveryError", "readOnly"] },
+}
+const state = object(fields)
 const definition = {
   id: "opencode-tidy",
   methods: {
     state: { input: object({ projects: paths }), output: state },
-    change: { input: object({ hide: paths, show: paths }), output: state },
+    change: { input: object({ hide: paths, show: paths }), output: object({ ...fields, added: list }) },
     recover: { input: object({}), output: state },
     catalog: {
       input: object({
@@ -47,15 +49,19 @@ function createRpc({ local, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
   function watch(callback) { emit = callback }
+  // Every call starts it: OpenCode unloads idle folders, and the next call, of
+  // any kind, reaches a new instance that is not watching yet.
   function follow() {
     if (stopped || unwatch || !emit) return
     unwatch = preferences().watch(() => {
       if (!stopped) Promise.resolve().then(() => emit()).catch(() => {})
     })
   }
-  const reason = (error, recovery) => error?.code === "EEXIST" ? "locked" : recovery ? "recoveryError" :
-    error instanceof SyntaxError ? "damaged" : "saveError"
-  async function run(operation, recovery = false) {
+  const reason = (error, failure) => error?.code === "EEXIST" ? "locked" :
+    error instanceof SyntaxError && failure !== "recoveryError" ? "damaged" : failure
+  // `failure` is what to report when the reason is not a more precise one.
+  async function run(failure, operation) {
+    follow()
     try {
       const saved = await preferences().retry(() => {
         if (stopped) throw new Error("Unloaded")
@@ -63,30 +69,35 @@ function createRpc({ local, preferences, catalog }) {
       })
       return { paths: [...saved], writable: true, error: "" }
     } catch (error) {
-      return { paths: [], writable: true, error: reason(error, recovery) }
+      return { paths: [], writable: true, error: reason(error, failure) }
     }
   }
   const refused = () => ({ paths: [], writable: false, error: "readOnly" })
   const handlers = {
     async state({ projects }) {
-      follow()
-      const result = await run(prefs => prefs.read())
+      const result = await run("error", prefs => prefs.read())
       if (local()) return result
       const known = new Set(projects.map(normalize))
       return { ...result, writable: false, paths: result.paths.filter(path => known.has(path)) }
     },
     async change({ hide, show }) {
-      if (!local()) return refused()
-      if (!hide.every(hideable)) return { paths: [], writable: true, error: "saveError" }
-      return run(prefs => prefs.change({
-        remove: hide.map(normalize),
-        restore: show.flatMap(path => [path, normalize(path)]),
+      if (!local()) return { ...refused(), added: [] }
+      if (!hide.every(hideable)) return { paths: [], writable: true, error: "saveError", added: [] }
+      const remove = [...new Set(hide.map(normalize))], restore = show.flatMap(path => [path, normalize(path)])
+      let added = []
+      const result = await run("saveError", prefs => prefs.change({
+        plan(previous) {
+          added = remove.filter(path => !previous.includes(path))
+          return { remove, restore }
+        },
       }))
+      return { ...result, added: result.error ? [] : added }
     },
     async recover() {
-      return local() ? run(prefs => prefs.recover(), true) : refused()
+      return local() ? run("recoveryError", prefs => prefs.recover()) : refused()
     },
     async catalog({ projects }) {
+      follow()
       if (!local()) return { saved: false }
       try { return { saved: catalog(preferences().directory).write(projects) } }
       catch { return { saved: false } }

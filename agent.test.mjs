@@ -79,7 +79,7 @@ test("Global is preserved and only selected explicitly; host identities collapse
   const { preferences, app } = fixture(t)
   const { run } = createVisibility({ preferences, projects: [{ worktree: "/", name: "Global" }] })
   const path = id(app)
-  preferences.initialize(["/", app + "/", path])
+  preferences.change({ remove: ["/", app + "/", path], restore: [] })
   assert.deepEqual(await run({ action: "list" }), result("listed", "/", path))
   assert.deepEqual(await run({ action: "restore", target: app }), result("restored", path))
   assert.deepEqual(preferences.read(), ["/"])
@@ -92,7 +92,7 @@ test("Global is preserved and only selected explicitly; host identities collapse
 
 test("invalid storage and concurrent changes fail closed", async t => {
   const { preferences, dir, run, a, b } = fixture(t)
-  preferences.initialize([])
+  preferences.change({ remove: [], restore: [] })
   const json = join(dir, "projects.json")
   for (const data of ["{", '["relative"]']) {
     writeFileSync(json, data)
@@ -113,7 +113,7 @@ test("invalid storage and concurrent changes fail closed", async t => {
 
 test("a lock retry cannot redirect a named restore to another project", async t => {
   const { preferences, dir, a, b } = fixture(t)
-  preferences.initialize([id(a)])
+  preferences.change({ remove: [id(a)], restore: [] })
   const json = join(dir, "projects.json")
   writeFileSync(json + ".lock", JSON.stringify([id(b)]))
   const pending = createVisibility({ preferences }).run({ action: "restore", target: "alpha" })
@@ -322,7 +322,7 @@ function spy(preferences) {
     return preferences ? preferences[name](...args) : []
   }
   return { calls, preferences: { read: wrap("read"), change: wrap("change"), retry: wrap("retry"),
-    initialize: wrap("initialize"), recover: wrap("recover"), watch: wrap("watch"), exclusive: wrap("exclusive"),
+    recover: wrap("recover"), watch: wrap("watch"), exclusive: wrap("exclusive"),
     directory: preferences?.directory } }
 }
 // Every batch, backup and diagnostic action is denied on an unverified host too.
@@ -711,7 +711,7 @@ const only = (value, keys) => Object.fromEntries(keys.map(key => [key, value[key
 test("restore all previews exact paths without Global, and cancel leaves preferences untouched", async t => {
   const { run, folder, preferences, bytes, pending, dir } = batch(t)
   const a = folder("work", "a"), b = folder("work", "b")
-  preferences.initialize(["/", a, b])
+  preferences.change({ remove: ["/", a, b], restore: [] })
   const before = bytes()
   const preview = await run({ action: "preview", operation: "restore-all" })
   const token = tokenOf(preview)
@@ -742,7 +742,7 @@ test("restore all previews exact paths without Global, and cancel leaves prefere
 test("a preview whose list changed before the yes, under the lock or not, writes nothing and stays spent", async t => {
   const { run, folder, preferences, bytes, dir, time } = batch(t)
   const a = folder("work", "a"), b = folder("work", "b"), c = folder("work", "c")
-  preferences.initialize([a, b])
+  preferences.change({ remove: [a, b], restore: [] })
   const token = tokenOf(await run({ action: "preview", operation: "restore-all" }))
   // Another client hides c meanwhile; the user then says yes.
   preferences.change({ remove: [c], restore: [] })
@@ -772,7 +772,7 @@ test("a preview whose list changed before the yes, under the lock or not, writes
 test("expired, replayed, forged and malformed tokens never write", async t => {
   const { run, folder, preferences, bytes, time } = batch(t)
   const a = folder("work", "a")
-  preferences.initialize([a])
+  preferences.change({ remove: [a], restore: [] })
   const before = bytes()
   const late = tokenOf(await run({ action: "preview", operation: "restore", targets: [a] }))
   time.now += 600001
@@ -826,7 +826,7 @@ test("explicit batches resolve every target first and reject malformed, traversi
 test("a busy lock or damaged preferences leave the file and pending previews intact", async t => {
   const { run, folder, preferences, bytes, json, pending, copies } = batch(t)
   const a = folder("work", "a"), b = folder("work", "b")
-  preferences.initialize([a])
+  preferences.change({ remove: [a], restore: [] })
   const token = tokenOf(await run({ action: "preview", operation: "restore-all" }))
   writeFileSync(json + ".lock", "busy")
   const before = bytes()
@@ -867,7 +867,7 @@ test("diagnostics are read-only and keep missing, inaccessible and uncertain apa
   const absent = join(media, "usb", "demo"), empty = join(media, "card", "demo")
   mkdirSync(join(media, "card"), { recursive: true })
   const stored = ["/", present, gone, file, broken, linked, absent, empty, ...(privileged ? [] : [denied])].map(id)
-  preferences.initialize(stored)
+  preferences.change({ remove: stored, restore: [] })
   if (!privileged && posix) deny(join(root, "locked"))
   const before = bytes(), files = readdirSync(dir).sort()
   const report = await run({ action: "diagnose" })
@@ -906,7 +906,7 @@ test("diagnostics are read-only and keep missing, inaccessible and uncertain apa
 test("exports are dated, exclusive, private and never overwrite", async t => {
   const { run, folder, preferences, copies, time, root } = batch(t)
   const a = folder("work", "a")
-  preferences.initialize(["/", a])
+  preferences.change({ remove: ["/", a], restore: [] })
   assert.deepEqual(await run({ action: "export" }),
     { status: "exported", name: "tidy-20261215-103000.json", paths: ["/", a], count: 2 })
   const first = join(copies, "tidy-20261215-103000.json"), original = readFileSync(first, "utf8")
@@ -945,7 +945,7 @@ test("exports are dated, exclusive, private and never overwrite", async t => {
 test("imports accept only bare export names and reject malformed copies as a whole", async t => {
   const { run, folder, preferences, bytes, copies, root, pending } = batch(t)
   const a = folder("work", "a")
-  preferences.initialize([a])
+  preferences.change({ remove: [a], restore: [] })
   assert.equal((await run({ action: "export" })).status, "exported")
   const before = bytes()
   const save = (name, value) => writeFileSync(join(copies, name), typeof value === "string" ? value : JSON.stringify(value))
@@ -979,7 +979,7 @@ test("imports accept only bare export names and reject malformed copies as a who
 test("a valid import merges with duplicates, snapshots the prior list and repeats as a no-op", async t => {
   const { run, folder, preferences, bytes, copies, json, time } = batch(t)
   const a = folder("work", "a"), b = id(join(folder("work"), "b-missing")), c = folder("work", "c")
-  preferences.initialize([a])
+  preferences.change({ remove: [a], restore: [] })
   await run({ action: "export" })
   const name = "tidy-20261214-090000.json"
   const write = paths => writeFileSync(join(copies, name), JSON.stringify({ format: "opencode-tidy-export", version: 1,
@@ -1029,7 +1029,7 @@ test("a valid import merges with duplicates, snapshots the prior list and repeat
 test("a failed snapshot leaves preferences unwritten", { skip: !posix || privileged }, async t => {
   const { run, folder, preferences, bytes, copies, deny } = batch(t)
   const a = folder("work", "a"), b = folder("work", "b")
-  preferences.initialize([b])
+  preferences.change({ remove: [b], restore: [] })
   await run({ action: "export" })
   preferences.change({ remove: [], restore: [b] })
   preferences.change({ remove: [a], restore: [] })

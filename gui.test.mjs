@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createPreferences } from "./src/preferences.cjs"
@@ -41,10 +41,11 @@ test("with remote access, state answers only about supplied projects and nothing
 
 test("change hides a missing folder, shows it again and rejects relative paths as a whole", async t => {
   const { call, prefs } = store(t)
-  assert.deepEqual(await call.change({ hide: ["/work/gone/"], show: [] }), ok("/work/gone"))
+  assert.deepEqual(await call.change({ hide: ["/work/gone/"], show: [] }), { ...ok("/work/gone"), added: ["/work/gone"] })
   assert.equal((await call.change({ hide: ["/work/x", "rel"], show: [] })).error, "saveError")
   assert.deepEqual(prefs.read(), ["/work/gone"])
-  assert.deepEqual(await call.change({ hide: ["/"], show: ["/work/gone"] }), ok("/"))
+  assert.deepEqual(await call.change({ hide: ["/work/gone"], show: [] }), { ...ok("/work/gone"), added: [] })
+  assert.deepEqual(await call.change({ hide: ["/"], show: ["/work/gone"] }), { ...ok("/"), added: ["/"] })
 })
 
 test("a damaged list is reported, kept and recoverable", async t => {
@@ -65,6 +66,33 @@ test("a held lock reports locked", async t => {
   writeFileSync(file + ".lock", "")
   assert.equal((await call.change({ hide: ["/work/b"], show: [] })).error, "locked")
   assert.deepEqual(prefs.read(), ["/work/a"])
+})
+
+test("a list that cannot be read is not reported as a failed save", async t => {
+  const { call, file } = store(t)
+  mkdirSync(file)
+  assert.equal((await call.state({ projects: [] })).error, "error")
+  assert.equal((await call.change({ hide: ["/work/a"], show: [] })).error, "saveError")
+})
+
+test("any call starts the watcher, since OpenCode may have unloaded the previous one", async t => {
+  for (const [method, input] of [["change", { hide: [], show: [] }], ["catalog", { projects: [] }], ["recover", {}]]) {
+    let subscribed = 0
+    const { call, watch } = store(t, { wrap: prefs => ({ ...prefs, watch() { subscribed++; return () => {} } }) })
+    watch(() => {})
+    await call[method](input)
+    assert.equal(subscribed, 1, method)
+  }
+})
+
+test("a call still waiting for the lock saves nothing after Tidy unloads", async t => {
+  const { call, prefs, file, stop } = store(t)
+  writeFileSync(file + ".lock", "")
+  const pending = call.change({ hide: ["/work/a"], show: [] })
+  stop()
+  rmSync(file + ".lock")
+  assert.equal((await pending).error, "saveError")
+  assert.deepEqual(prefs.read(), [])
 })
 
 test("the watcher starts with the first state call, emits once per change and stops", async t => {
@@ -176,6 +204,18 @@ function signal() {
     Version: () => version,
   }
 }
+// The real server rejects calls and answers that break the RPC's schemas.
+function conforms(schema, value, at) {
+  if (schema.type === "array") {
+    assert.ok(Array.isArray(value), at)
+    assert.ok(value.length <= (schema.maxItems ?? Infinity), `${at}: too long`)
+    value.forEach((item, i) => conforms(schema.items, item, `${at}[${i}]`))
+  } else if (schema.type === "object") {
+    for (const key of schema.required) assert.ok(key in value, `${at}.${key} is missing`)
+    for (const key of Object.keys(value)) conforms(schema.properties[key] ?? assert.fail(`${at}.${key} is unknown`), value[key], `${at}.${key}`)
+  } else assert.equal(typeof value, schema.type, at)
+  if (schema.enum) assert.ok(schema.enum.includes(value), `${at}: ${value}`)
+}
 // Lets every promise that needs no timer settle, including file reads behind the RPC.
 async function settle() { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
 function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden = [], withProjects = true, local = () => true, offline = false } = {}) {
@@ -185,24 +225,26 @@ function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden =
   const on = name => signals[name] ??= signal()
   const host = {
     ...backend, calls, requests, signals, projects, sessions, open, routed, offline, intercept: undefined,
-    slots: new Map(), hiddenSessions: new Set(), hiddenProjects: new Set(),
+    broken: [], listed: 0, slots: new Map(), hiddenSessions: new Set(), hiddenProjects: new Set(),
     async tick(seconds) {
       for (const timer of timers) timer.at -= seconds
       for (const timer of timers.filter(timer => timer.at <= 0)) { timers.splice(timers.indexOf(timer), 1); timer.run() }
       await settle()
     },
   }
+  t.after(() => assert.deepEqual(host.broken, []))
   const answer = json => ({ ok: true, status: 200, json, text: "" })
   const down = { ok: false, status: 0, text: "", error: "offline" }
   const services = {
     Sessions: {
-      List: () => host.sessions, Open: () => host.sessions.filter(s => host.open.includes(s.id)),
+      List: () => { host.listed++; return host.sessions }, Open: () => host.sessions.filter(s => host.open.includes(s.id)),
       Routed: () => host.sessions.find(s => s.id === host.routed) ?? null,
       SetOwner(id, spec) { calls.push(["session", id, spec]); host.hiddenSessions[spec?.hideFromList ? "add" : "delete"](id) },
       Changed: on("sessions"), RoutedChanged: on("routed"),
     },
-    Tabs: { Changed: on("tabs") },
+    Tabs: { Changed: on("tabs") }, App: { RouteChanged: on("route") },
     Server: {
+      Connected: on("connected"),
       OnEvent: (type, options) => { assert.equal(options.server, "local"); return on(type) },
       async RequestAsync(method, path, body, options) {
         assert.deepEqual([method, path, options.server], ["GET", "/api/project?archived=true", "local"])
@@ -212,7 +254,10 @@ function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden =
         assert.deepEqual([id, options.server], ["opencode-tidy", "local"])
         requests.push([method, input])
         if (host.offline) return down
+        const { input: takes, output: gives } = rpc.definition.methods[method]
+        try { conforms(takes, input, method) } catch (error) { host.broken.push(error); return down }
         const data = await backend.call[method](structuredClone(input))
+        try { conforms(gives, data, method) } catch (error) { host.broken.push(error); return down }
         await host.intercept?.(method)
         return answer({ output: data })
       },
@@ -379,8 +424,7 @@ test("undo restores only the last hide and expires if someone else restored it",
   const { sync } = await host.started()
   assert.equal(sync.canUndo(), false)
   assert.equal(await sync.hide(["/work/a", "/work/b"]), true)
-  assert.equal(sync.canUndo("/work/a"), false)
-  assert.equal(sync.canUndo("/work/b"), true)
+  assert.equal(sync.canUndo(), true)
   assert.equal(await sync.undo(), true)
   assert.deepEqual(host.prefs.read(), ["/work/a"])
   assert.equal(sync.canUndo(), false)
@@ -412,10 +456,44 @@ test("a slow old answer never replaces a newer one", async t => {
 test("two changes at once are saved one after the other", async t => {
   const host = fakeHost(t, sample({ hidden: [] }))
   const { sync } = await host.started()
-  assert.deepEqual(await Promise.all([sync.hide(["/work/a"]), sync.hide(["/work/b"])]), [true, true])
+  let release
+  host.intercept = () => { host.intercept = undefined; return new Promise(resolve => { release = resolve }) }
+  const both = Promise.all([sync.hide(["/work/a"]), sync.hide(["/work/b"])])
+  await settle()
+  assert.equal(host.requests.filter(([method]) => method === "change").length, 1)
+  release()
+  assert.deepEqual(await both, [true, true])
   assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
-  assert.equal(sync.canUndo("/work/a"), false)
-  assert.equal(sync.canUndo("/work/b"), true)
+  assert.equal(await sync.undo(), true)
+  assert.deepEqual(host.prefs.read(), ["/work/a"])
+})
+
+test("hiding the same project twice keeps its undo", async t => {
+  const host = fakeHost(t, sample({ hidden: [] }))
+  const { sync } = await host.started()
+  await Promise.all([sync.hide(["/work/a"]), sync.hide(["/work/a"])])
+  assert.equal(await sync.undo(), true)
+  assert.deepEqual(host.prefs.read(), [])
+})
+
+test("undo leaves alone what the terminal hid just before", async t => {
+  const host = fakeHost(t, sample({ hidden: [] }))
+  const { sync } = await host.started()
+  host.prefs.change({ remove: ["/work/a"], restore: [] })
+  await sync.hide(["/work/a", "/work/b"])
+  await sync.undo()
+  assert.deepEqual(host.prefs.read(), ["/work/a"])
+})
+
+test("remote access turned on meanwhile blocks the next save and says so", async t => {
+  let alone = true
+  const host = fakeHost(t, sample({ local: () => alone }))
+  const { sync } = await host.started()
+  alone = false
+  assert.equal(await sync.hide(["/work/b"]), false)
+  assert.equal(sync.state().writable, false)
+  assert.equal(sync.state().error, "")
+  assert.deepEqual([...host.hiddenProjects], ["/work/a"])
 })
 
 test("a failed save says so and changes nothing on screen", async t => {
@@ -439,13 +517,67 @@ test("read-only lists apply but do not save", async t => {
   assert.deepEqual(host.prefs.read(), ["/work/a"])
 })
 
-test("the local copy of the projects is refreshed after loading and after a change", async t => {
+test("the local copy of the projects is written only from a list just read", async t => {
   const host = fakeHost(t, sample())
   const { sync } = await host.started()
-  assert.deepEqual(catalogs.createCatalog(host.dir).read().projects.map(p => p.path), ["/work/a", "/work/b"])
+  const copy = () => catalogs.createCatalog(host.dir).read().projects.map(p => p.path)
+  assert.deepEqual(copy(), ["/work/a", "/work/b"])
   await sync.hide(["/work/b"])
   await settle()
-  assert.equal(host.requests.filter(([method]) => method === "catalog").length, 2)
+  assert.equal(host.requests.filter(([method]) => method === "catalog").length, 1)
+  host.projects = [...host.projects, proj("/work/c")]
+  await sync.refresh()
+  await settle()
+  assert.deepEqual(copy(), ["/work/a", "/work/b", "/work/c"])
+})
+
+test("a new project shows up without leaving the window", async t => {
+  const host = fakeHost(t, sample())
+  const { sync } = await host.started()
+  const known = path => sync.state().rows.some(row => row.path === path)
+  const add = path => { host.projects = [...host.projects, proj(path)] }
+  add("/work/c")
+  host.signals.route.Fire({ kind: "session" })
+  await settle()
+  assert.equal(known("/work/c"), false)
+  host.signals.route.Fire({ kind: "settings", settingsPage: "any" })
+  await settle()
+  assert.equal(known("/work/c"), true)
+
+  for (const [event, path] of [["session.created", "/work/d"], ["project.updated", "/work/e"]]) {
+    add(path)
+    const loads = () => host.requests.filter(([method]) => method === "state").length, before = loads()
+    for (let i = 0; i < 5; i++) host.signals[event]?.Fire({})
+    await host.tick(1)
+    assert.equal(known(path), true, event)
+    assert.equal(loads(), before + 1)
+  }
+})
+
+test("a missed change is picked up on reconnecting and within a minute", async t => {
+  const host = fakeHost(t, sample())
+  await host.started()
+  host.prefs.change({ remove: ["/work/b"], restore: [] })
+  host.signals.connected.Fire(false)
+  await settle()
+  assert.deepEqual([...host.hiddenProjects], ["/work/a"])
+  host.signals.connected.Fire(true)
+  await settle()
+  assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
+  for (const path of ["/work/a", "/work/b"]) {
+    host.prefs.change({ remove: [], restore: [path] })
+    await host.tick(60)
+    assert.ok(!host.hiddenProjects.has(path))
+  }
+})
+
+test("with nothing hidden, session changes cost nothing", async t => {
+  const host = fakeHost(t, sample({ hidden: [] }))
+  const { sync } = await host.started()
+  for (let i = 0; i < 3; i++) { host.signals.sessions.Fire(); await settle() }
+  assert.equal(host.listed, 0)
+  await sync.hide(["/work/a"])
+  assert.ok(host.listed > 0)
 })
 
 test("coming back to the window while the server part starts does not stop the retries", async t => {
@@ -620,6 +752,20 @@ test("the project menu hides, shows and undoes its own project", async t => {
   await choose()
   assert.deepEqual(app.prefs.read(), ["/work/a"])
   assert.equal(app.toasts.at(-1).title, "Project restored")
+})
+
+test("each notice undoes its own project", async t => {
+  const app = await desktop(t, sample({ hidden: [], sessions: ["a", "b"].map(name => ({ ...session(name, `/work/${name}`), serverId: "local" })) }))
+  for (const id of ["a", "b"]) { app.menu(id).find(node => node.props.onPress).props.onPress({}); await settle() }
+  const [first, second] = app.toasts.slice()
+  assert.deepEqual([first.description, second.description], ["a", "b"])
+  first.actions[0].run()
+  await settle()
+  assert.deepEqual(app.prefs.read(), ["/work/b"])
+  assert.equal(app.toasts.at(-1).title, "Project restored")
+  second.actions[0].run()
+  await settle()
+  assert.deepEqual(app.prefs.read(), [])
 })
 
 test("the project menu stays out of a read-only list and explains a failed save", async t => {

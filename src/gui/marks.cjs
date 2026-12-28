@@ -21,6 +21,7 @@ function createMarks(ctx, task) {
 
   // Hiding a session also hides its tab, so open ones are left alone.
   function applySessions() {
+    if (!current.hidden.size && !sessions.size) return
     const keep = new Set(Sessions.Open().map(session => session.id))
     const routed = Sessions.Routed()
     if (routed) keep.add(routed.id)

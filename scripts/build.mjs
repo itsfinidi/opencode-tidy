@@ -31,7 +31,7 @@ emit("gui/plugin.toml", `${[
   ["id", pkg.name], ["name", "OpenCode Tidy"], ["version", pkg.version], ["contract", "1.22"],
   ["description", pkg.description], ["license", pkg.license], ["capabilities", ["server-rpc"]],
 ].map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join("\n")}\n`, `# ${NOTE}\n`)
-const texts = ["title", "desktopHint", "loading", "serverUnavailable", "locked", "damaged", "saveError", "recoveryError", "readOnly",
+const texts = ["title", "desktopHint", "loading", "serverUnavailable", "error", "locked", "damaged", "saveError", "recoveryError", "readOnly",
   "projectsStillListed", "recover", "recovered", "viewVisible", "viewHidden", "search", "filter", "filterAll", "filterUnusedOne",
   "filterUnused", "filterMissing", "selectAll", "clear", "undo", "remove", "showSelected", "global", "archived", "empty",
   "emptyHidden", "noMatch", "menuHide", "menuShow", "menuHidden", "undoShort", "restored"]
