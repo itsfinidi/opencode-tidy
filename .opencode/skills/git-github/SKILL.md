@@ -18,8 +18,8 @@ Users install through npm, a GitHub tag, the local installer (`node scripts/inst
 ## From change to pull request
 
 1. Check `git status -sb`, `git remote -v`, `git diff` and `git diff --cached`. Confirm the intended remote (a fork may differ from `itsfinidi/opencode-tidy`). Preserve unrelated edits and the contributor's identity.
-2. Use a short-lived branch. Edit `src/`, add a regression test for fixes and run `npm ci --ignore-scripts` then `npm test` on Node 24. Review every generated entrypoint: `server.mjs`, `gui-experimental.cjs`, `tui.mjs` and `skills/opencode-tidy/tidy.mjs`. Stage changed outputs with their source, not a separate build commit.
-3. Check `git diff --cached --check` and read the staged patch. Exclude real project paths, preferences, tokens, logs and unrelated files. Review screenshots too. After committing, rebuild and require `git diff --exit-code -- gui-experimental.cjs tui.mjs server.mjs skills/opencode-tidy/tidy.mjs` to pass.
+2. Use a short-lived branch. Edit `src/`, add a regression test for fixes and run `npm ci --ignore-scripts` then `npm test` on Node 24. Review every generated entrypoint: `server.mjs`, `gui/`, `tui.mjs` and `skills/opencode-tidy/tidy.mjs`. Stage changed outputs with their source, not a separate build commit.
+3. Check `git diff --cached --check` and read the staged patch. Exclude real project paths, preferences, tokens, logs and unrelated files. Review screenshots too. After committing, rebuild and require `git diff --exit-code -- gui tui.mjs server.mjs skills/opencode-tidy/tidy.mjs` to pass.
 4. With push authorization, open a PR against `main` using `.github/pull_request_template.md`. Link the issue if there is one. Report the client, OS, locale, checks and limitations. Use the scoped title for a squash merge. Wait for review and passing CI.
 
 ## Release example: 0.1.0 → 0.1.1

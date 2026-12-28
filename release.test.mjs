@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
 import { crc32, inflateRawSync } from "node:zlib"
 import core from "./src/core.cjs"
@@ -52,7 +52,7 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   assert.deepEqual(readdirSync(dir).sort(), [`opencode-tidy-${pkg.version}.tgz`, "package"])
   assert.equal(pkg.scripts["pack:skill"], "node scripts/build.mjs && node scripts/pack-skill.mjs")
   const unpacked = join(dir, "package")
-  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui-experimental.cjs", "package.json", "server.mjs", "skills", "tui.mjs"])
+  assert.deepEqual(readdirSync(unpacked).sort(), ["LICENSE", "README.md", "gui", "package.json", "server.mjs", "skills", "tui.mjs"])
   assert.deepEqual(readdirSync(join(unpacked, "skills")), ["opencode-tidy"])
   assert.deepEqual(readdirSync(join(unpacked, "skills", "opencode-tidy")).sort(), ["SKILL.md", "tidy.mjs"])
   assert.match(readFileSync(join(unpacked, "README.md"), "utf8"), /^opencode plugin add opencode-tidy$/m)
@@ -62,9 +62,14 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   assert.ok(!manifest.private && !manifest.scripts && !manifest.devDependencies)
   assert.deepEqual(manifest.exports, pkg.exports)
   assert.deepEqual(Object.keys(manifest.exports).sort(), ["./gui-experimental", "./server", "./tui"])
-  assert.deepEqual([...pkg.files].sort(), ["LICENSE", "README.es.md", "README.md", "gui-experimental.cjs", "server.mjs",
+  assert.deepEqual([...pkg.files].sort(), ["LICENSE", "README.es.md", "README.md", "gui", "server.mjs",
     "skills/opencode-tidy/SKILL.md", "skills/opencode-tidy/tidy.mjs", "tui.mjs"])
-  for (const file of [...Object.values(manifest.exports), "./skills/opencode-tidy/SKILL.md", "./skills/opencode-tidy/tidy.mjs"]) {
+  assert.equal(manifest.exports["./gui-experimental"], "./gui/plugin.toml")
+  const gui = readdirSync(join(root, "gui"), { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+    .map(entry => relative(root, join(entry.parentPath, entry.name)))
+  assert.equal(gui.length, 12)
+  assert.deepEqual(readdirSync(join(unpacked, "gui"), { recursive: true }).sort(), readdirSync(join(root, "gui"), { recursive: true }).sort())
+  for (const file of [...gui, ...Object.values(manifest.exports), "./skills/opencode-tidy/SKILL.md", "./skills/opencode-tidy/tidy.mjs"]) {
     assert.deepEqual(readFileSync(join(unpacked, file)), readFileSync(join(root, file)))
   }
   for (const file of ["server.mjs", "skills/opencode-tidy/tidy.mjs"]) {

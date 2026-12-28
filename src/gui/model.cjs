@@ -60,9 +60,18 @@ function sessionsToHide(sessions, projects, hiddenPaths, keep) {
   return marked
 }
 
+// The row a session's project menu acts on. Nothing for Global, another server,
+// an unknown project or a project ID that covers two folders.
+function menuRow(session, projects, rows) {
+  if (!session?.projectId || session.projectId === "global" || session.serverId !== "local") return undefined
+  const folders = new Set(projects.filter(project => project?.id === session.projectId && typeof project.canonical === "string")
+    .map(project => normalize(project.canonical)))
+  return folders.size === 1 ? rows.find(row => folders.has(row.path) && !row.global) : undefined
+}
+
 function catalogEntries(projects) {
   return projects.filter(project => project?.canonical && !isGlobal(project) && !project.time?.archived && !project.workspaceID)
     .map(project => ({ path: project.canonical, name: project.name || "", lastUsed: project.time?.active || 0 }))
 }
 
-module.exports = { toRows, visibleRows, selectable, sessionsToHide, catalogEntries }
+module.exports = { toRows, visibleRows, selectable, sessionsToHide, menuRow, catalogEntries }

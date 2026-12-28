@@ -98,7 +98,7 @@ function createSync({ ctx, marks, task }) {
   }
   return {
     changed,
-    state: () => ({ status, rows, writable, error }),
+    state: () => ({ status, rows, projects, writable, error }),
     start() {
       Sessions.Changed.Connect(followSessions)
       Sessions.RoutedChanged.Connect(followSessions)

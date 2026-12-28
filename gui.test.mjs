@@ -1,10 +1,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createPreferences } from "./src/preferences.cjs"
 import catalogs from "./src/catalog.cjs"
+import locales from "./src/i18n.cjs"
 import rpc from "./src/rpc.cjs"
 import model from "./src/gui/model.cjs"
 import marksModule from "./src/gui/marks.cjs"
@@ -177,13 +178,13 @@ function signal() {
 }
 // Lets every promise that needs no timer settle, including file reads behind the RPC.
 async function settle() { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
-function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden = [], withProjects = true, local = () => true } = {}) {
+function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden = [], withProjects = true, local = () => true, offline = false } = {}) {
   const backend = store(t, { local })
   if (hidden.length) backend.prefs.change({ remove: hidden, restore: [] })
   const calls = [], requests = [], timers = [], signals = {}
   const on = name => signals[name] ??= signal()
   const host = {
-    ...backend, calls, requests, signals, projects, sessions, open, routed, offline: false, intercept: undefined,
+    ...backend, calls, requests, signals, projects, sessions, open, routed, offline, intercept: undefined,
     hiddenSessions: new Set(), hiddenProjects: new Set(),
     async tick(seconds) {
       for (const timer of timers) timer.at -= seconds
@@ -437,4 +438,208 @@ test("coming back to the window while the server part starts does not stop the r
   host.offline = false
   await host.tick(0.5)
   assert.equal(sync.state().status, "ready")
+})
+
+test("the project menu follows the session's own project", () => {
+  const projects = [proj("/", { id: "global" }), proj("/work", { id: "w" }), proj("/two", { id: "t" }), proj("/three", { id: "t" })]
+  const rows = model.toRows(projects, [])
+  const target = (projectId, serverId = "local") => model.menuRow({ id: "s", projectId, serverId, directory: "/work/tree" }, projects, rows)?.path
+  assert.equal(target("w"), "/work")
+  for (const id of ["global", "t", "x", undefined]) assert.equal(target(id), undefined, String(id))
+  assert.equal(target("w", "https://remote"), undefined)
+  assert.equal(model.menuRow(null, projects, rows), undefined)
+})
+
+// The built plugin, drawn through a fake ui that returns plain objects.
+const catalog = id => JSON.parse(readFileSync(`gui/locales/${id}.json`, "utf8"))
+async function desktop(t, options) {
+  const host = fakeHost(t, options)
+  const pages = new Map(), slots = new Map(), toasts = []
+  let locale = "en"
+  Object.assign(host.services, {
+    I18n: {
+      Locale: () => ({ id: locale }), Changed: host.signals.locale = signal(), Date: ms => new Date(ms).toISOString().slice(0, 10),
+      T: (key, args = {}) => (catalog(locale)[key] ?? assert.fail(key)).replace(/\{\{(\w+)\}\}/g, (_, name) => String(args[name] ?? "")),
+    },
+    Toast: { Show: spec => { toasts.push(spec) }, Error: title => { toasts.push({ title, variant: "error" }) } },
+  })
+  host.services.Sessions.Get = id => host.sessions.find(s => s.id === id) ?? null
+  Object.assign(host.ctx, {
+    CreateEditor() { let text = ""; const Changed = signal()
+      return { Text: () => text, Version: Changed.Version, Changed, SetText(value) { text = value; Changed.Fire(value) } } },
+    AddSettingsPage(spec) { pages.set(spec.id, spec); return { Withdraw: () => pages.delete(spec.id), Refresh() {} } },
+    AddSlot(spec) { slots.set(spec.at, spec); return { Withdraw() {}, Refresh() {} } },
+  })
+  const ui = new Proxy({}, { get: (_, type) => (...args) => {
+    const children = args.find(Array.isArray) ?? [], props = args.find(arg => arg && typeof arg === "object" && !Array.isArray(arg)) ?? {}
+    if (type === "virtualList") return { type, props, children: Array.from({ length: props.count }, (_, i) => props.renderRow(i)) }
+    return { type, props: typeof args[0] === "string" ? { text: args[0], ...props } : props, children }
+  } })
+  const module = { exports: {} }
+  const load = new Function("module", "exports", "require", "task", readFileSync("gui/init.js", "utf8"))
+  load(module, module.exports, id => ({ "@opencode/plugin": { defineWindow: setup => setup }, "@opencode/ui": ui })[id] ?? assert.fail(id), host.task)
+  module.exports(host.ctx)
+  await settle()
+  const memos = new Map()
+  const view = { Handler: run => run, Memo(key, version, build) {
+    if (memos.get(key)?.version !== version) memos.set(key, { version, node: build() })
+    return memos.get(key).node
+  } }
+  const flat = node => node ? [node, ...node.children.flatMap(flat)] : []
+  const all = () => flat(pages.get("manage").render(view, {}))
+  const menu = id => flat(slots.get("session.location.menu").render(view, { sessionId: id, shown: true }))
+  const labels = nodes => nodes.map(node => node.props.text).filter(Boolean)
+  return {
+    ...host, host, pages, toasts, all, menu,
+    texts: () => labels(all()), menuTexts: id => labels(menu(id)),
+    rows: () => all().filter(node => node.type === "checkbox").map(node => node.props.text),
+    find: (type, text) => all().find(node => node.type === type && (!text || node.props.text?.startsWith(text))),
+    async press(text) { const node = all().find(n => n.type === "button" && n.props.text.startsWith(text)); assert.ok(node && !node.props.disabled, text); node.props.onPress({}); await settle() },
+    tick(text, checked = true) { all().find(node => node.type === "checkbox" && node.props.text === text).props.onChange({ checked }) },
+    choose(type, value) { all().find(node => node.type === type).props.onChange({ value }) },
+    async language(id) { locale = id; host.signals.locale.Fire({ id }); await settle() },
+  }
+}
+
+test("the page hides the selection, shows it again from Hidden and offers undo", async t => {
+  const app = await desktop(t, sample({ hidden: [] }))
+  assert.deepEqual(app.rows(), ["a", "b"])
+  assert.equal(app.find("button", "Remove from list").props.disabled, true)
+  assert.equal(app.find("button", "Undo last hide"), undefined)
+  app.tick("a")
+  await app.press("Remove from list (1)")
+  assert.deepEqual(app.prefs.read(), ["/work/a"])
+  assert.deepEqual(app.rows(), ["b"])
+  await app.press("Undo last hide")
+  assert.deepEqual(app.rows(), ["a", "b"])
+  app.tick("b")
+  await app.press("Remove from list (1)")
+  app.choose("tabs", "hidden")
+  assert.deepEqual(app.rows(), ["b"])
+  app.tick("b")
+  await app.press("Show in list (1)")
+  assert.deepEqual(app.prefs.read(), [])
+  assert.ok(app.texts().includes("No hidden projects."))
+})
+
+test("select all shows the count and leaves Global unticked", async t => {
+  const app = await desktop(t, sample({ hidden: [], projects: [proj("/", { id: "global" }), proj("/work/a"), proj("/work/b")] }))
+  assert.ok(app.rows().includes("Global (/)"))
+  await app.press("Select all shown (2)")
+  assert.equal(app.find("button", "Select all shown"), undefined)
+  assert.equal(app.find("checkbox", "Global").props.checked, false)
+  await app.press("Remove from list (2)")
+  assert.deepEqual(app.prefs.read().sort(), ["/work/a", "/work/b"])
+})
+
+test("changing the view clears the selection, and a row hidden elsewhere leaves it", async t => {
+  const app = await desktop(t, sample({ hidden: [] }))
+  app.tick("a")
+  app.tick("b")
+  app.prefs.change({ remove: ["/work/a"], restore: [] })
+  app.signals.focus.Fire(true)
+  await settle()
+  assert.ok(app.find("button", "Remove from list (1)"))
+  app.choose("tabs", "hidden")
+  app.choose("tabs", "visible")
+  assert.equal(app.find("button", "Remove from list").props.disabled, true)
+})
+
+test("search and filter narrow the list", async t => {
+  const app = await desktop(t, sample({ hidden: [], projects: [proj("/work/a", { active: 1 }), proj("/work/b", { active: Date.now() })] }))
+  app.choose("select", "12")
+  assert.deepEqual(app.rows(), ["a"])
+  app.find("field").props.editor.SetText("zzz")
+  assert.deepEqual(app.rows(), [])
+  assert.ok(app.texts().includes("No matches"))
+})
+
+test("notices appear only when they apply", async t => {
+  const notice = catalog("en").projectsStillListed
+  assert.ok(!(await desktop(t, sample())).texts().includes(notice))
+  assert.ok((await desktop(t, sample({ withProjects: false }))).texts().includes(notice))
+
+  const remote = await desktop(t, sample({ local: () => false }))
+  assert.ok(remote.texts().includes(catalog("en").readOnly))
+  assert.ok(remote.all().filter(node => node.type === "checkbox" || node.type === "button").every(node => node.props.disabled))
+
+  const damaged = await desktop(t, sample())
+  writeFileSync(damaged.file, "invalid")
+  await damaged.press("Restore Tidy preferences").then(() => assert.fail("no recovery while healthy"), () => {})
+  damaged.signals.focus.Fire(true)
+  await settle()
+  assert.ok(damaged.texts().includes(catalog("en").damaged))
+  await damaged.press("Restore Tidy preferences")
+  assert.ok(!damaged.texts().includes(catalog("en").damaged))
+  assert.equal(damaged.toasts.at(-1).title, "Tidy preferences restored.")
+})
+
+test("a server part that does not answer replaces the list", async t => {
+  const app = await desktop(t, sample({ offline: true }))
+  assert.ok(app.texts().includes("Loading projects…"))
+  for (const seconds of [0.5, 1, 2, 4]) await app.host.tick(seconds)
+  assert.ok(app.texts().includes(catalog("en").serverUnavailable))
+  assert.equal(app.find("checkbox"), undefined)
+})
+
+test("the project menu hides, shows and undoes its own project", async t => {
+  const local = session("s2", "/work/b"), remote = { ...session("r", "/work/b"), serverId: "https://remote" }
+  const app = await desktop(t, sample({ projects: [...sample().projects, proj("/", { id: "global" })],
+    sessions: [{ ...local, serverId: "local" }, { ...session("g", "/tmp", "global"), serverId: "local" }, remote] }))
+  assert.deepEqual([app.menuTexts("g"), app.menuTexts("r"), app.menuTexts("none")], [[], [], []])
+  assert.deepEqual(app.menuTexts("s2"), ["Hide this project"])
+  const choose = async () => { app.menu("s2").find(node => node.props.onPress).props.onPress({}); await settle() }
+  await choose()
+  assert.deepEqual(app.prefs.read(), ["/work/a", "/work/b"])
+  assert.deepEqual(app.menuTexts("s2"), ["Show this project again"])
+  assert.equal(app.toasts.at(-1).title, "Hidden from the list")
+  app.toasts.at(-1).actions[0].run()
+  await settle()
+  assert.deepEqual(app.prefs.read(), ["/work/a"])
+  await choose()
+  await choose()
+  assert.deepEqual(app.prefs.read(), ["/work/a"])
+  assert.equal(app.toasts.at(-1).title, "Project restored")
+})
+
+test("the project menu stays out of a read-only list and explains a failed save", async t => {
+  const sessions = [{ ...session("s2", "/work/b"), serverId: "local" }]
+  assert.deepEqual((await desktop(t, sample({ sessions, local: () => false }))).menuTexts("s2"), [])
+  const app = await desktop(t, sample({ sessions }))
+  app.host.offline = true
+  app.menu("s2").find(node => node.props.onPress).props.onPress({})
+  await settle()
+  assert.deepEqual(app.toasts, [{ title: catalog("en").saveError, variant: "error" }])
+})
+
+test("the page follows the interface language", async t => {
+  const app = await desktop(t, sample())
+  assert.equal(app.pages.get("manage").title, "Manage projects")
+  await app.language("es")
+  assert.equal(app.pages.get("manage").title, "Gestionar proyectos")
+  assert.ok(app.find("button", "Quitar de la lista"))
+})
+
+test("the build writes ten complete catalogs", () => {
+  const files = { en: "en", es: "es", fr: "fr", de: "de", it: "it", pt: "pt", br: "pt-BR", zh: "zh", ja: "ja", ko: "ko" }
+  assert.deepEqual(readdirSync("gui/locales").sort(), Object.keys(files).map(id => `${id}.json`).sort())
+  const keys = Object.keys(catalog("en"))
+  for (const [id, locale] of Object.entries(files)) {
+    assert.deepEqual(Object.keys(catalog(id)), keys)
+    for (const [key, text] of Object.entries(catalog(id))) {
+      assert.equal(text, locales.messages[locale][key].replace(/\{(\w+)\}/g, "{{$1}}"), `${id}: ${key}`)
+    }
+  }
+})
+
+test("gui/init.js is self-contained and asks for one permission", () => {
+  const source = readFileSync("gui/init.js", "utf8")
+  assert.deepEqual([...new Set([...source.matchAll(/require\("([^"]+)"\)/g)].map(match => match[1]))].sort(), ["@opencode/plugin", "@opencode/ui"])
+  assert.doesNotMatch(source, /Symbol\(|\bProxy\b|setTimeout|queueMicrotask|node:/)
+  assert.ok(source.length < 2 * 1024 * 1024)
+  const manifest = readFileSync("gui/plugin.toml", "utf8"), { version } = JSON.parse(readFileSync("package.json", "utf8"))
+  for (const line of ['id = "opencode-tidy"', `version = "${version}"`, 'contract = "1.22"', 'capabilities = ["server-rpc"]']) {
+    assert.ok(manifest.split("\n").includes(line), line)
+  }
+  assert.ok(!existsSync("gui-experimental.cjs"))
 })
