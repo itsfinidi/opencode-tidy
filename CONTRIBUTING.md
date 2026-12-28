@@ -51,7 +51,7 @@ which it must answer with an HTTP error such as 404 (behind a throwaway CA
 trusted through `NODE_EXTRA_CA_CERTS`). npm tries that tarball first for
 `github:` specifiers and clones the mirror only after an HTTP error; with a
 closed proxy port the install fails with `ECONNREFUSED`. Check that pinned
-entries (`@0.3.1`, `#v0.3.1`) stay put until removed and added again, that
+entries (`@0.4.0`, `#v0.4.0`) stay put until removed and added again, that
 `opencode plugin update` moves an unpinned npm entry, and that hidden projects
 survive. Run the service on a free port, never the default one, and stop it
 afterwards.
@@ -66,7 +66,7 @@ committing, run `npm test` again and check
 
 ### Desktop part
 
-OpenCode Desktop 2.6 loads the `gui/` folder: a manifest, one script and a
+OpenCode Desktop 2.6.4+ (contract 1.22) loads the `gui/` folder: a manifest, one script and a
 catalog per language, all built from `src/gui/` and `src/i18n.cjs`. It asks for
 one permission, `server-rpc`, and has no file access. Tidy's server part reads
 and changes `projects.json` for it through the `opencode-tidy` RPC
@@ -78,7 +78,16 @@ about projects the caller names.
 is newer than `Sessions.SetOwner`: without it, projects stay in Home and the
 project picker and the page says so. Hiding a session also hides its tab, so
 open sessions are never marked. OpenCode forgets the marks when the plugin
-stops. `opencode-desktop --plugin-dir gui` runs a checkout's build.
+stops. `opencode-desktop --plugin-dir gui` runs a checkout's build without
+the trust prompt. Also test a packaged installation: enable it, check that
+only `server-rpc` is requested, then check a second launch in a normal
+window. Headless runs keep approval in memory for just that run.
+
+Desktop 2.5.1 needs Tidy 0.4.0. Its remote choices are not imported.
+On 2.6.4–2.6.7 expect the limitation notice and visible projects in Home
+and the picker. Test a host with `Projects.SetOwner` separately and check
+that the notice disappears. Settings → Projects and Home’s session history
+are outside the scope of both marks.
 
 ### Agent tool locality
 
@@ -118,6 +127,10 @@ Use a separate profile with disposable projects for manual checks:
 
 1. Select two projects, clear the selection, then remove just one.
 2. Check Home, the project picker, the sidebar and keyboard navigation.
+   Create a new project with Settings open and check that it appears.
+   Hide a project in the terminal and confirm Desktop updates without
+   regaining focus. Check that a missed event is caught on the next
+   one-minute refresh.
 3. Check that the folder and previous conversations still open. Hide a project
    with a session open in a tab: the tab stays, and the session leaves the
    sidebar when the tab closes. Show the project again from **Hidden**.

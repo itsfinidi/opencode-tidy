@@ -1044,7 +1044,7 @@ const input = {
   required: ["action"],
   additionalProperties: false,
 }
-const description = "OpenCode Tidy: list, hide or restore local projects in the Desktop and terminal project lists, "
+const description = "OpenCode Tidy: list, hide or restore local projects for the terminal picker and Desktop sidebar, "
   + "with previews for batches, read-only diagnostics and portable copies. Changes only Tidy's visibility "
   + "preferences on the computer running this OpenCode server. Never deletes sessions, conversations or files. "
   + "Returns JSON with status, paths and count. Load the opencode-tidy skill first."
@@ -1064,10 +1064,10 @@ function readSkill() {
 }
 
 // Tidy's preferences belong to the person at this computer. The tool runs only
-// where OpenCode 2.5.1 can be reached from this computer alone:
+// where OpenCode can be reached from this computer alone:
 // - the background service (`serve --service`, as Desktop and the terminal
 //   start it) whose service.json binds loopback and has remote pairing off.
-//   2.5.1 binds `hostname` from that file, default 127.0.0.1, and turns remote
+//   The service binds `hostname` from that file, default 127.0.0.1, and turns remote
 //   access on by adding `remote`. Missing, unreadable or unknown → denied.
 // - a terminal's private server (`serve --stdio`), unless started over SSH.
 // Port forwarding, tunnels or other relays outside OpenCode cannot be

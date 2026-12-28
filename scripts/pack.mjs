@@ -20,17 +20,26 @@ try {
 
 ${description}
 
+**Desktop 2.6.4–2.6.7:** Tidy hides sessions in the sidebar. Projects still
+appear in Home and the project picker ([OpenCode #72162](https://github.com/anomalyco/opencode/issues/72162)).
+The terminal filters projects in Ctrl+O. For Desktop 2.5.1, stay on Tidy 0.4.0.
+
 Install this unofficial plugin for OpenCode Desktop, the terminal and agent chat:
 
 \`\`\`sh
 opencode plugin add ${name}
 \`\`\`
 
+Desktop 2.6.4 or newer asks for \`server-rpc\` to share your local hidden list.
+Open **Settings → Manage projects** to hide projects or restore them from
+**Hidden → Show in list**. With remote access enabled Desktop is read-only.
+Local choices carry over; projects hidden on remote servers in 0.4.0 reappear.
+
 Ask the agent which projects are hidden, or to hide or restore them. Several
 projects and imports change only after your separate confirmation. What you
-write in chat goes to your model provider; Tidy itself makes no network requests.
+write in chat goes to your model provider. Tidy uses the local OpenCode service.
 
-Session deletion is off by default and requires separate confirmation.
+Session deletion is terminal-only, off by default and requires separate confirmation.
 Deleted sessions cannot be recovered. Undo only restores visibility.
 
 [Installation, upgrades and all ten guides](https://github.com/itsfinidi/opencode-tidy#readme)

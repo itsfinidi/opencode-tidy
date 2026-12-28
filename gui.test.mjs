@@ -610,7 +610,7 @@ async function desktop(t, options) {
   let locale = "en"
   Object.assign(host.services, {
     I18n: {
-      Locale: () => ({ id: locale }), Changed: host.signals.locale = signal(), 
+      Locale: () => ({ id: locale }), Changed: host.signals.locale = signal(),
       Date: (ms, style) => { assert.ok(["time", "monthDay", "monthDayYear", "dateTime"].includes(style), style); return new Date(ms).toISOString() },
       T: (key, args = {}) => (catalog(locale)[key] ?? assert.fail(key)).replace(/\{\{(\w+)\}\}/g, (_, name) => String(args[name] ?? "")),
     },

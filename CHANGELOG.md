@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.5.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.5.0) — Manage local projects in Desktop 2.6
+
+**Desktop 2.6.4–2.6.7 still shows hidden projects in Home and the project
+picker.** Tidy hides their sessions from the sidebar and filters the terminal’s
+Ctrl+O project list. Open tabs stay available. Filtering Home and the picker
+requires [OpenCode #72162](https://github.com/anomalyco/opencode/issues/72162).
+
+- Open **Settings → Manage projects** to search, filter and hide local
+  projects. To bring one back, select it in **Hidden** and choose **Show in
+  list**. **Add project** no longer restores hidden projects.
+- Hide or restore a project from a session’s project menu. Each notice names
+  the project it affects. **Undo last hide** restores only the projects added
+  by that action, even if another client changed the list.
+- Desktop requests one permission, `server-rpc`, to share the local list
+  with the terminal and chat. It checks for missed changes every minute.
+  When Tidy cannot verify that the server is local only, Desktop applies
+  the list in read-only mode.
+
+### Upgrading
+
+- **Desktop 2.5.1 users should stay on Tidy 0.4.0.** The new Desktop plugin
+  requires OpenCode 2.6.4 or newer (plugin contract 1.22).
+- Local hidden paths are preserved. Projects hidden on remote servers in
+  0.4.0 reappear. This version manages local projects only.
+- Hiding in Desktop keeps files and conversations. Optional permanent
+  session deletion is now available only in the terminal’s `/manage-projects`,
+  for one local project with separate confirmation.
+
+### Verification
+
+Linux, disposable projects: Desktop 2.6.7 in headless mode, including the
+permission prompt, and terminal 2.6.6. The npm upgrade from 0.4.0 used a
+local registry. Filtering Home and the picker was verified only on a
+development build with `Projects.SetOwner`. Windows and macOS: automated
+tests only.
+
 ## [0.4.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.4.0) — Clean up many projects at once
 
 - Desktop's **Manage projects** has a **Show** filter (All projects, Unused for
@@ -26,7 +62,7 @@
 ### Compatibility
 
 **OpenCode 2.6 and later:** OpenCode Desktop 2.6 no longer loads Tidy's
-Desktop part (any Tidy version). Its release notes say GUI plugins moved to a
+Desktop part in Tidy 0.4.0 and earlier. Its release notes say GUI plugins moved to a
 new format, and its plugin API offers no way we found to filter Desktop's
 project or session lists, so the Desktop features need OpenCode Desktop 2.5.1
 or earlier. Checked on 2.6.0 (Linux, disposable profile): the terminal part

@@ -5,9 +5,9 @@ description: Use when someone asks which projects are hidden, or asks to hide, r
 
 # OpenCode Tidy: project visibility
 
-OpenCode Tidy hides local projects from the OpenCode Desktop and terminal
-project lists. Hiding never deletes or moves anything; restoring shows the
-project again. Answer in the person's language.
+OpenCode Tidy manages one hidden list for local projects. Hiding keeps
+files and conversations. Answer in the person's language. Check **What
+changes on screen** below before describing what Desktop will show.
 
 ## Choose the interface
 
@@ -152,10 +152,10 @@ restore the added paths (with a preview).
 
 ## Local copy
 
-Desktop and the terminal save `~/.opencode-tidy/catalog.json`: the path, name
+Desktop with a writable local list and the terminal save `~/.opencode-tidy/catalog.json`: the path, name
 and last use of each local project (never Global, archived, remote or workspace
-projects) and the date of the copy. Desktop writes it when it starts, when
-**Manage projects** opens and after each hide or restore; the terminal on start
+projects) and the date of the copy. Desktop refreshes it when it fetches
+projects, including at startup and on opening Settings; the terminal on start
 and on `/manage-projects`. `projects`, `under`, `unusedMonths` and name
 matching read it. Never read or edit the file yourself.
 
@@ -168,18 +168,20 @@ again. Never guess the projects, read conversations or use another source.
 
 Only these exist. Name them only for what they do:
 
-- Desktop's **Manage projects** dialog and the terminal's `/manage-projects`:
-  choose projects to hide or show (filter by **Show** → unused for over a
-  month, 3, 6 or 12 months, or folder not found; **Select all shown (N)**
-  never ticks Global), and opt in to deleting one project's
-  sessions with its own confirmation.
+- Tidy 0.5.0 requires Desktop 2.6.4 or newer (permission: `server-rpc`).
+  Desktop 2.5.1 needs Tidy 0.4.0. Remote project choices from 0.4.0 do not
+  carry over. In **Settings → Manage projects**, choose **In the list** to
+  hide or **Hidden → Show in list** to restore. **Show** filters by last
+  use or missing folder. **Select all shown (N)** skips Global.
+- `/manage-projects` (terminal): hide one local project. Only the person
+  can choose optional session deletion here, with separate confirmation.
 - Desktop's project menu: **Hide this project** or **Show this project again**,
   with a **Hidden from the list** notice and an **Undo** button.
 - `/restore-project` (terminal): show one hidden project again by path.
-- **Undo last hide** in the dialog, `/undo-hide` in the terminal: undo the
+- **Undo last hide** on the page, `/undo-hide` in the terminal: undo the
   last hide made in that client, not hides made with this tool.
 - `/recover-tidy` (terminal), or the recovery button that appears in the
-  dialog: restore damaged preferences from Tidy's automatic copy.
+  page: restore damaged preferences from Tidy's automatic copy.
 
 Desktop and the terminal have no command to import, export, list copies,
 check missing folders or confirm previews. Those exist only through this
@@ -209,8 +211,8 @@ tool or helper. Never invent other commands, menus or buttons.
 | `exported` | The copy `name` and how many paths it holds. |
 | `backups` | The copy names with their `kind` and `count`; `null` means unreadable or invalid. |
 | `invalid-backup` | The copy is damaged or invalid for this computer; nothing was imported. |
-| `storage-error` | Tidy's preferences or copies could not be read or saved; nothing changed. Suggest `/recover-tidy` in the terminal or the recovery button in Desktop's **Manage projects** dialog. |
-| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's background service when it listens on this computer alone (loopback, remote access off), or in a terminal's own server not started over SSH; the helper refuses in a shell opened over SSH. Suggest **Manage projects** in Desktop or `/manage-projects` in the terminal on the computer whose projects should change. |
+| `storage-error` | Tidy's preferences or copies could not be read or saved; nothing changed. For damaged preferences suggest `/recover-tidy` in the terminal or the recovery button on Desktop's **Manage projects** page. |
+| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's local-only background service or a terminal's own server outside SSH. The helper refuses over SSH. Desktop is read-only with remote access on. Suggest `/manage-projects` in a local terminal on the intended computer. |
 
 ## Rules
 
@@ -224,17 +226,18 @@ tool or helper. Never invent other commands, menus or buttons.
   even if asked, and change nothing by any other means: the OpenCode
   that answered may be reachable from elsewhere, and the helper would change
   the preferences of the computer it runs on, not the person's. Report the
-  refusal and point to **Manage projects** or `/manage-projects` on the
-  computer whose projects should change.
+  refusal and point to `/manage-projects` in a local terminal on the
+  intended computer.
 - **What changes on screen.** Results describe Tidy's preferences on the
   computer where the tool or helper ran, not a verified screen change. Desktop
   and the terminal hide or show the project only where the OpenCode Tidy
   plugin is installed and active on that same computer and connected to its
-  local OpenCode. OpenCode Desktop 2.5.1 or earlier shows the change within a
-  few seconds. On Desktop 2.6 or later Tidy's Desktop part does not load, so
-  Desktop 2.6 does not reflect the change; it applies to the terminal (reopen
-  the Ctrl+O project picker). Never claim a Desktop update you cannot know
-  about; if unsure of the Desktop version, mention both briefly. Tidy cannot
+  local OpenCode. Reopen the Ctrl+O project picker in the terminal.
+  On Desktop 2.6.4–2.6.7, Tidy 0.5.0 hides sessions from the sidebar
+  except while open in a tab. Projects remain in Home and the project
+  picker unless OpenCode supports `Projects.SetOwner`. Settings → Projects
+  and Home's session history remain visible. Never claim a Desktop update
+  you cannot verify. Tidy cannot
   detect port forwarding or tunnels set up outside OpenCode, so never claim the
   person's own screen changed if they may be connected from another computer.
   With the standalone helper, say only that the preferences changed, and
@@ -243,7 +246,7 @@ tool or helper. Never invent other commands, menus or buttons.
 - **No deletion.** Never delete, archive or move sessions, conversations,
   projects or files, by any tool, shell command or API. If asked, explain that
   hiding keeps everything, and that optional session cleanup exists only in
-  Tidy's **Manage projects** dialog, done by the person with its own
+  the terminal's `/manage-projects`, done by the person with its own
   confirmation.
 - **No conversation reading.** Never read sessions, messages, chat history or
   OpenCode's database to find projects or guess a catalog. Tidy knows hidden
