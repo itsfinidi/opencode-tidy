@@ -113,6 +113,8 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
   async function remote() {
     const allowed = prefs.remoteChanges()
     if (!await dialog.confirm({ title: copy.remoteTitle, message: allowed ? copy.remoteBlock : copy.remoteAllow }) || !running) return
+    // Repeat the same warning: silence would read as done.
+    warning = undefined
     try {
       await prefs.retry(() => prefs.setRemoteChanges(!allowed))
       toast.show({ variant: "success", message: allowed ? copy.remoteBlocked : copy.remoteAllowed })

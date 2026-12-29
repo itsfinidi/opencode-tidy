@@ -509,6 +509,30 @@ test("clients hear about the remote changes setting as they do about the list", 
   await Promise.race([heard, timeout])
 })
 
+test("unloading stops watching both the list and the remote changes setting", async t => {
+  const prefs = createPreferences(state(t))
+  let calls = 0
+  const stop = prefs.watch(() => { calls++ })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  stop()
+  prefs.setRemoteChanges(true)
+  prefs.change({ remove: ["/demo"], restore: [] })
+  await new Promise(resolve => setTimeout(resolve, 1800))
+  assert.equal(calls, 0)
+})
+
+test("every failed /tidy-remote says so, since the setting stays as it was", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  prefs.setRemoteChanges(true)
+  writeFileSync(join(dir, "projects.json.lock"), "another writer")
+  const { ctx, commands, warnings } = simulation({ list: () => [] })
+  t.after(setupTerminal(ctx, prefs))
+  await commands["tidy.remote"]()
+  await commands["tidy.remote"]()
+  assert.deepEqual(warnings, [messages.en.locked, messages.en.locked])
+  assert.equal(prefs.remoteChanges(), true)
+})
+
 test("/tidy-remote asks before allowing or stopping changes from Desktop with remote access", async t => {
   const prefs = createPreferences(state(t))
   const { ctx, commands, warnings } = simulation({ list: () => [] })
