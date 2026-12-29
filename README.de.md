@@ -26,15 +26,15 @@
 
 Dieses inoffizielle OpenCode-Plugin blendet lokale Projekte in der **Ctrl+O**-Auswahl des Terminals und ihre Sitzungen in der Desktop-Seitenleiste aus. Offene Tabs bleiben verfügbar. Dateien, Gespräche und Zugriffsrechte bleiben erhalten.
 
-> **Desktop 2.6.4–2.6.7:** Ausgeblendete Projekte erscheinen weiterhin auf der Startseite und in der Projektauswahl. Um diese Listen zu filtern, ist eine Änderung an OpenCode nötig. [#72162](https://github.com/anomalyco/opencode/issues/72162)
+> **Desktop 2.6.4–2.7.0:** Ausgeblendete Projekte erscheinen weiterhin auf der Startseite und in der Projektauswahl. Um diese Listen zu filtern, ist eine Änderung an OpenCode nötig. [#72162](https://github.com/anomalyco/opencode/issues/72162)
 >
-> Bleibe für Desktop 2.5.1 bei Tidy 0.4.0. Tidy 0.5.0 braucht mindestens Desktop 2.6.4.
+> Bleibe für Desktop 2.5.1 bei Tidy 0.4.0. Tidy 0.6.0 braucht mindestens Desktop 2.6.4.
 
 ![Projekte verwalten → Ausgeblendet → sandbox](docs/screenshots/en.png)
 
 `sandbox` → **In Liste anzeigen (1)**
 
-## Installation · v0.5.0
+## Installation · v0.6.0
 
 ### Desktop, Terminal und Chat
 
@@ -49,7 +49,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (auf diese Version festgelegt)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.5.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.6.0
 ```
 
 Ersetze zum Deinstallieren `add` durch `remove` im verwendeten Befehl. Der npm-Eintrag bleibt auf der installierten Version, bis du ihn aktualisierst:
@@ -70,14 +70,14 @@ opencode plugin remove opencode-tidy@0.4.0
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
-**Nur Terminal:** Füge statt der Befehle `"opencode-tidy@0.5.0"` unter `plugins` in `~/.config/opencode/cli.json` ein. Entferne diesen Eintrag zur Deinstallation; ersetze ihn für ein Update. So kommen nur die Terminal-Befehle hinzu. Für den Chat installiere zusätzlich den eigenständigen Skill (siehe **Mit dem Agenten chatten**).
+**Nur Terminal:** Füge statt der Befehle `"opencode-tidy@0.6.0"` unter `plugins` in `~/.config/opencode/cli.json` ein. Entferne diesen Eintrag zur Deinstallation; ersetze ihn für ein Update. So kommen nur die Terminal-Befehle hinzu. Für den Chat installiere zusätzlich den eigenständigen Skill (siehe **Mit dem Agenten chatten**).
 
 ### Lokale Installation
 
-1. Entpacke die [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.5.0.zip)-Datei in einen dauerhaften Ordner oder klone diese Version. Alle kompilierten Dateien sind enthalten. Eine Installation mit npm ist nicht nötig.
+1. Entpacke die [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.6.0.zip)-Datei in einen dauerhaften Ordner oder klone diese Version. Alle kompilierten Dateien sind enthalten. Eine Installation mit npm ist nicht nötig.
 
    ```sh
-   git clone --branch v0.5.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.6.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Führe in diesem Ordner das Installationsprogramm aus (Node.js 24 oder neuer). Wähle Desktop, Terminal oder beides, prüfe die Vorschau und bestätige.
@@ -158,15 +158,15 @@ Was dich erwartet:
 
 ### Eigenständiger Skill
 
-Ohne das Plugin, etwa bei einer reinen Terminal-Installation, kannst du nur den Skill hinzufügen. Er braucht Node.js 24 oder neuer. Lade [opencode-tidy-skill-0.5.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.5.0/opencode-tidy-skill-0.5.0.zip) herunter und entpacke es nach `~/.config/opencode/skills/opencode-tidy/`, sodass `SKILL.md` direkt in diesem Ordner liegt (Linux und macOS, danach Windows PowerShell):
+Ohne das Plugin, etwa bei einer reinen Terminal-Installation, kannst du nur den Skill hinzufügen. Er braucht Node.js 24 oder neuer. Lade [opencode-tidy-skill-0.6.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.6.0/opencode-tidy-skill-0.6.0.zip) herunter und entpacke es nach `~/.config/opencode/skills/opencode-tidy/`, sodass `SKILL.md` direkt in diesem Ordner liegt (Linux und macOS, danach Windows PowerShell):
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.5.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.6.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.5.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.6.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 Dieser Ordner wurde nur unter Linux geprüft; unter macOS und Windows ist er nicht verifiziert. Wenn du `XDG_CONFIG_HOME` gesetzt hast, nimm stattdessen `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. OpenCode erkennt den Skill ohne Neustart. Der Agent führt das enthaltene Hilfsprogramm `tidy.mjs` mit Node.js über sein Shell-Werkzeug aus, daher fragt OpenCode eventuell vor jedem Befehl nach. Das Hilfsprogramm ändert die Einstellungen des Computers, auf dem es läuft, und ändert in einer über SSH geöffneten Shell nichts. Ist das Plugin ebenfalls installiert, ersetzt diese Kopie den Skill des Plugins und der Agent nutzt weiterhin das Werkzeug des Plugins. Lösche für ein Update den Ordner und führe die Befehle oben mit dem neueren ZIP erneut aus. Lösche den Ordner, um den Skill zu entfernen.
@@ -185,7 +185,7 @@ Entferne zur Deinstallation einer lokalen Kopie den Plugin-Pfad aus beiden Konfi
 
 ## Kompatibilität und Grenzen
 
-Mit Testprojekten unter Linux geprüft: Desktop 2.6.7 (ohne Fenster, einschließlich Berechtigungsabfrage) und Terminal 2.6.6. Die Mindestversion von Desktop ergibt sich aus dem Plugin-Vertrag 1.22. Windows und macOS: nur automatisierte Tests.
+Mit Testprojekten unter Linux geprüft: Desktop 2.7.0 (ohne Fenster, einschließlich Berechtigungsabfrage) und Terminal 2.7.0. Die Mindestversion von Desktop ergibt sich aus dem Plugin-Vertrag 1.22. Windows und macOS: nur automatisierte Tests.
 
 Das Filtern von Startseite und Projektauswahl wurde nur mit einer Entwicklungsversion mit `Projects.SetOwner` geprüft. Einstellungen → Projekte und der Sitzungsverlauf auf der Startseite bleiben sichtbar. Das Terminal filtert Projekte; in `/sessions` und den Sitzungstreffern von **Ctrl+O** können Gespräche weiterhin erscheinen.
 

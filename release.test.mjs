@@ -1025,7 +1025,7 @@ test("all ten guides share commands, links, compatibility, the skill ZIP and pin
     }
     // Older versions are named only in prose and in the pinned entries people must remove.
     const pinned = /opencode plugin remove (?:opencode-tidy@0\.4\.0|github:itsfinidi\/opencode-tidy#v0\.4\.0)\n/g
-    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-4]\.\d/, guide)
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-5]\.\d/, guide)
   }
   // Work merged after a release waits in one section above it.
   assert.ok(readFileSync("CHANGELOG.md", "utf8").replace(/^# Changelog\n\n## Unreleased\n[^#]*(?=## )/, "# Changelog\n\n").startsWith(

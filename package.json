@@ -1,6 +1,6 @@
 {
   "name": "opencode-tidy",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "repository": "github:itsfinidi/opencode-tidy",
   "description": "Hide local projects in OpenCode’s terminal picker and their sessions in the Desktop sidebar. Hiding keeps files and conversations.",
   "license": "MIT",

@@ -21,7 +21,7 @@ try {
 
 ${description}
 
-**Desktop 2.6.4–2.6.7:** Tidy hides sessions in the sidebar. Projects still
+**Desktop 2.6.4–2.7.0:** Tidy hides sessions in the sidebar. Projects still
 appear in Home and the project picker ([OpenCode #72162](https://github.com/anomalyco/opencode/issues/72162)).
 The terminal filters projects in Ctrl+O. For Desktop 2.5.1, stay on Tidy 0.4.0.
 

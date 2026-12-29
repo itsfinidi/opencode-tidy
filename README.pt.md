@@ -26,15 +26,15 @@
 
 Este plugin não oficial do OpenCode oculta projetos locais no seletor **Ctrl+O** do terminal e as respetivas sessões na barra lateral do Desktop. Os separadores abertos continuam disponíveis. Os ficheiros, as conversas e as permissões de acesso mantêm-se.
 
-> **Desktop 2.6.4–2.6.7:** Os projetos ocultos continuam visíveis no Início e no seletor de projetos. O filtro destas listas depende de uma alteração no OpenCode. [#72162](https://github.com/anomalyco/opencode/issues/72162)
+> **Desktop 2.6.4–2.7.0:** Os projetos ocultos continuam visíveis no Início e no seletor de projetos. O filtro destas listas depende de uma alteração no OpenCode. [#72162](https://github.com/anomalyco/opencode/issues/72162)
 >
-> Para o Desktop 2.5.1, mantenha o Tidy 0.4.0. O Tidy 0.5.0 requer o Desktop 2.6.4 ou posterior.
+> Para o Desktop 2.5.1, mantenha o Tidy 0.4.0. O Tidy 0.6.0 requer o Desktop 2.6.4 ou posterior.
 
 ![Gerir projetos → Ocultos → sandbox](docs/screenshots/en.png)
 
 `sandbox` → **Mostrar na lista (1)**
 
-## Instalação · v0.5.0
+## Instalação · v0.6.0
 
 ### Desktop, terminal e chat
 
@@ -49,7 +49,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (fixado nesta versão)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.5.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.6.0
 ```
 
 Para desinstalar, substitua `add` por `remove` no comando utilizado. A entrada npm mantém-se na versão que instalou até a atualizar:
@@ -70,14 +70,14 @@ opencode plugin remove opencode-tidy@0.4.0
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
-**Apenas terminal:** em vez de executar os comandos, adicione `"opencode-tidy@0.5.0"` a `plugins` em `~/.config/opencode/cli.json`. Retire a entrada para desinstalar; substitua-a para atualizar. Assim só são adicionados os comandos do terminal. Para usar o chat, instale também a skill autónoma (consulte **Conversar com o agente**).
+**Apenas terminal:** em vez de executar os comandos, adicione `"opencode-tidy@0.6.0"` a `plugins` em `~/.config/opencode/cli.json`. Retire a entrada para desinstalar; substitua-a para atualizar. Assim só são adicionados os comandos do terminal. Para usar o chat, instale também a skill autónoma (consulte **Conversar com o agente**).
 
 ### Instalação local
 
-1. Extraia o [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.5.0.zip) para uma pasta permanente ou clone esta versão. Todos os ficheiros compilados estão incluídos. Não precisa de instalar dependências com npm.
+1. Extraia o [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.6.0.zip) para uma pasta permanente ou clone esta versão. Todos os ficheiros compilados estão incluídos. Não precisa de instalar dependências com npm.
 
    ```sh
-   git clone --branch v0.5.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.6.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. Nessa pasta, execute o instalador (Node.js 24 ou mais recente). Escolha o Desktop, o terminal ou ambos, reveja a pré-visualização e confirme.
@@ -158,15 +158,15 @@ O que esperar:
 
 ### Skill autónoma
 
-Sem o plugin, por exemplo com uma instalação apenas para o terminal, pode adicionar só a skill. Requer Node.js 24 ou posterior. Transfira [opencode-tidy-skill-0.5.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.5.0/opencode-tidy-skill-0.5.0.zip) e extraia-o para `~/.config/opencode/skills/opencode-tidy/`, de modo que `SKILL.md` fique diretamente nessa pasta (Linux e macOS; depois, Windows PowerShell):
+Sem o plugin, por exemplo com uma instalação apenas para o terminal, pode adicionar só a skill. Requer Node.js 24 ou posterior. Transfira [opencode-tidy-skill-0.6.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.6.0/opencode-tidy-skill-0.6.0.zip) e extraia-o para `~/.config/opencode/skills/opencode-tidy/`, de modo que `SKILL.md` fique diretamente nessa pasta (Linux e macOS; depois, Windows PowerShell):
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.5.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.6.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.5.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.6.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 Esta pasta só foi verificada em Linux; em macOS e Windows não foi verificada. Se definir `XDG_CONFIG_HOME`, use antes `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`. O OpenCode deteta a skill sem reiniciar. O agente executa com Node.js o auxiliar `tidy.mjs` incluído através da sua ferramenta de shell, por isso o OpenCode pode pedir autorização antes de cada comando. O auxiliar altera as preferências do computador onde é executado e não altera nada numa shell aberta por SSH. Se o plugin também estiver instalado, esta cópia substitui a skill do plugin e o agente continua a usar a ferramenta do plugin. Para atualizar, apague a pasta e volte a executar os comandos acima com o ZIP mais recente. Para remover a skill, apague a pasta.
@@ -185,7 +185,7 @@ Para desinstalar uma cópia local, retire o caminho do plugin das duas configura
 
 ## Compatibilidade e limites
 
-Testes com projetos temporários em Linux: Desktop 2.6.7 (sem janela, incluindo o pedido de permissão) e terminal 2.6.6. O contrato 1.22 determina a versão mínima do Desktop. Windows e macOS: apenas testes automáticos.
+Testes com projetos temporários em Linux: Desktop 2.7.0 (sem janela, incluindo o pedido de permissão) e terminal 2.7.0. O contrato 1.22 determina a versão mínima do Desktop. Windows e macOS: apenas testes automáticos.
 
 O filtro do Início e do seletor só foi verificado numa versão de desenvolvimento com `Projects.SetOwner`. Definições → Projetos e o histórico do Início continuam visíveis. O terminal filtra projetos; `/sessions` e os resultados de sessões de **Ctrl+O** podem continuar a mostrar conversas.
 

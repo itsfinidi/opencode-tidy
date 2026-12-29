@@ -1,12 +1,29 @@
 # Changelog
 
-## Unreleased
+## [0.6.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.6.0) — Change the list from Desktop with remote access on
 
 - **Change the list from Desktop with remote access on.** Run `/tidy-remote`
   in the terminal to allow it, and again to stop. It is off by default, asks
   first and covers only OpenCode's own remote access. Anyone who can open
   OpenCode remotely could then also see and change the hidden list. The
   agent's tool stays blocked, and Desktop still never deletes sessions.
+- Desktop's read-only notice now names the command.
+- Checked with OpenCode 2.7.0. It still shows hidden projects in Home and the
+  project picker: that part waits for
+  [OpenCode #72162](https://github.com/anomalyco/opencode/issues/72162).
+
+### Upgrading
+
+Run `opencode plugin update opencode-tidy` for an npm entry. For a GitHub
+entry pinned to a tag, remove it and add `#v0.6.0`. Then restart Desktop, which
+may ask for `server-rpc` again. Your hidden list is kept. If you use the
+standalone skill, replace its folder with the new ZIP.
+
+### Verification
+
+Linux, disposable projects: Desktop 2.7.0 and 2.6.7 in headless mode, terminal
+2.7.0 and 2.6.6, with remote access simulated in the service configuration. No
+real remote connection was used. Windows and macOS: automated tests only.
 
 ## [0.5.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.5.0) — Manage local projects in Desktop 2.6
 

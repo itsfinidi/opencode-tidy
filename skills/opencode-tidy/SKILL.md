@@ -168,7 +168,7 @@ again. Never guess the projects, read conversations or use another source.
 
 Only these exist. Name them only for what they do:
 
-- Tidy 0.5.0 requires Desktop 2.6.4 or newer (permission: `server-rpc`).
+- Tidy 0.5.0 and newer require Desktop 2.6.4 or newer (permission: `server-rpc`).
   Desktop 2.5.1 needs Tidy 0.4.0. Remote project choices from 0.4.0 do not
   carry over. In **Settings → Manage projects**, choose **In the list** to
   hide or **Hidden → Show in list** to restore. **Show** filters by last
@@ -236,7 +236,7 @@ tool or helper. Never invent other commands, menus or buttons.
   and the terminal hide or show the project only where the OpenCode Tidy
   plugin is installed and active on that same computer and connected to its
   local OpenCode. Reopen the Ctrl+O project picker in the terminal.
-  On Desktop 2.6.4–2.6.7, Tidy 0.5.0 hides sessions from the sidebar
+  On Desktop 2.6.4–2.7.0, Tidy hides sessions from the sidebar
   except while open in a tab. Projects remain in Home and the project
   picker unless OpenCode supports `Projects.SetOwner`. Settings → Projects
   and Home's session history remain visible. Never claim a Desktop update

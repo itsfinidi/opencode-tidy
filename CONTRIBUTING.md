@@ -86,7 +86,7 @@ only `server-rpc` is requested, then check a second launch in a normal
 window. Headless runs keep approval in memory for just that run.
 
 Desktop 2.5.1 needs Tidy 0.4.0. Its remote choices are not imported.
-On 2.6.4–2.6.7 expect the limitation notice and visible projects in Home
+On 2.6.4–2.7.0 expect the limitation notice and visible projects in Home
 and the picker. Test a host with `Projects.SetOwner` separately and check
 that the notice disappears. Settings → Projects and Home’s session history
 are outside the scope of both marks.
