@@ -26,15 +26,15 @@
 
 이 비공식 OpenCode 플러그인은 터미널의 **Ctrl+O** 선택기에서 로컬 프로젝트를 숨기고 Desktop 사이드바에서 해당 세션을 숨깁니다. 열린 탭은 계속 사용할 수 있습니다. 파일, 대화, 접근 권한은 그대로 유지됩니다.
 
-> **Desktop 2.6.4–2.6.7:** 홈과 프로젝트 선택기에는 숨긴 프로젝트가 계속 표시됩니다. 이 두 목록을 필터링하려면 OpenCode의 지원이 필요합니다. [#72162](https://github.com/anomalyco/opencode/issues/72162)
+> **Desktop 2.6.4–2.7.0:** 홈과 프로젝트 선택기에는 숨긴 프로젝트가 계속 표시됩니다. 이 두 목록을 필터링하려면 OpenCode의 지원이 필요합니다. [#72162](https://github.com/anomalyco/opencode/issues/72162)
 >
-> Desktop 2.5.1에서는 Tidy 0.4.0을 유지하세요. Tidy 0.5.0에는 Desktop 2.6.4 이상이 필요합니다.
+> Desktop 2.5.1에서는 Tidy 0.4.0을 유지하세요. Tidy 0.6.0에는 Desktop 2.6.4 이상이 필요합니다.
 
 ![프로젝트 관리 → 숨김 → sandbox](docs/screenshots/en.png)
 
 `sandbox` → **목록에 표시 (1)**
 
-## 설치 · v0.5.0
+## 설치 · v0.6.0
 
 ### 데스크톱, 터미널 및 채팅
 
@@ -49,7 +49,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (이 릴리스에 고정)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.5.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.6.0
 ```
 
 제거하려면 사용한 명령에서 `add`를 `remove`로 바꾸세요. npm 항목은 업데이트할 때까지 설치된 버전에 머무릅니다:
@@ -70,14 +70,14 @@ opencode plugin remove opencode-tidy@0.4.0
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
-**터미널만 사용:** 위 명령 대신 `~/.config/opencode/cli.json`의 `plugins`에 `"opencode-tidy@0.5.0"`을 추가하세요. 제거하려면 이 항목을 삭제하고, 업그레이드하려면 바꾸세요. 이렇게 하면 터미널 명령만 추가됩니다. 채팅을 사용하려면 독립 실행형 스킬도 설치하세요(**에이전트와 채팅** 참고).
+**터미널만 사용:** 위 명령 대신 `~/.config/opencode/cli.json`의 `plugins`에 `"opencode-tidy@0.6.0"`을 추가하세요. 제거하려면 이 항목을 삭제하고, 업그레이드하려면 바꾸세요. 이렇게 하면 터미널 명령만 추가됩니다. 채팅을 사용하려면 독립 실행형 스킬도 설치하세요(**에이전트와 채팅** 참고).
 
 ### 로컬 설치
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.5.0.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일이 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.6.0.zip) 파일을 계속 사용할 폴더에 풀거나 해당 버전을 복제하세요. 빌드된 파일이 모두 포함되어 있어 npm으로 설치할 필요가 없습니다.
 
    ```sh
-   git clone --branch v0.5.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.6.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. 해당 폴더에서 설치 프로그램을 실행하세요(Node.js 24 이상). Desktop, 터미널 또는 둘 다를 선택하고 미리보기를 확인한 후 확정하세요.
@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-**설정 → 프로젝트 관리** 에서 이름이나 경로로 검색하고 프로젝트를 선택한 뒤 **목록에서 제거** 버튼을 누르세요. **마지막 숨기기 실행 취소** 버튼으로 마지막 작업을 취소할 수 있습니다. 나중에 복원하려면 **숨김** 탭에서 프로젝트를 선택하고 **목록에 표시** 버튼을 누르세요. 원격 접근이 켜져 있으면 Desktop은 목록을 읽기 전용으로 적용합니다.
+**설정 → 프로젝트 관리** 에서 이름이나 경로로 검색하고 프로젝트를 선택한 뒤 **목록에서 제거** 버튼을 누르세요. **마지막 숨기기 실행 취소** 버튼으로 마지막 작업을 취소할 수 있습니다. 나중에 복원하려면 **숨김** 탭에서 프로젝트를 선택하고 **목록에 표시** 버튼을 누르세요. 원격 접근이 켜져 있으면 Desktop은 목록을 읽기 전용으로 적용합니다. 그래도 Desktop에서 변경하려면 터미널에서 `/tidy-remote`를 실행하세요.
 
 한 번에 최대 5,000개 프로젝트를 선택하세요. 로컬 카탈로그 항목이 5,000개를 넘으면 터미널에서 `/manage-projects`로 갱신하세요.
 
@@ -119,6 +119,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 - `/restore-project` — 미리 입력된 현재 폴더를 숨긴 프로젝트의 **절대 경로**(예: `/work/sandbox`)로 바꾸세요. 전역 프로젝트는 `/`를 사용하세요.
 - `/undo-hide` — 마지막 `/manage-projects`로 제거한 프로젝트를 되돌립니다.
 - `/recover-tidy` — 확인 후 손상된 설정을 백업에서 복원합니다.
+- `/tidy-remote` — 확인 후 OpenCode 원격 접근이 켜져 있는 동안 Desktop에서의 변경을 허용하거나 허용을 취소합니다. 기본값은 꺼짐이며 `~/.opencode-tidy/settings.json`에 저장됩니다. 허용하면 OpenCode를 원격으로 열 수 있는 사람도 숨긴 목록을 보고 변경할 수 있습니다. 에이전트 도구는 계속 차단됩니다.
 
 ### 많은 프로젝트 정리
 
@@ -157,15 +158,15 @@ Desktop에서 **프로젝트 관리**을 열고 **표시**로 목록을 좁힙�
 
 ### 독립 실행형 스킬
 
-플러그인이 없을 때, 예를 들어 터미널 전용 설치에서는 스킬만 추가할 수 있습니다. Node.js 24 이상이 필요합니다. [opencode-tidy-skill-0.5.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.5.0/opencode-tidy-skill-0.5.0.zip)을 내려받아 `SKILL.md`가 폴더 바로 아래에 오도록 `~/.config/opencode/skills/opencode-tidy/`에 압축을 푸세요(Linux 및 macOS, 그다음 Windows PowerShell):
+플러그인이 없을 때, 예를 들어 터미널 전용 설치에서는 스킬만 추가할 수 있습니다. Node.js 24 이상이 필요합니다. [opencode-tidy-skill-0.6.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.6.0/opencode-tidy-skill-0.6.0.zip)을 내려받아 `SKILL.md`가 폴더 바로 아래에 오도록 `~/.config/opencode/skills/opencode-tidy/`에 압축을 푸세요(Linux 및 macOS, 그다음 Windows PowerShell):
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.5.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.6.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.5.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.6.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 이 폴더는 Linux에서만 확인했으며 macOS와 Windows에서는 확인하지 않았습니다. `XDG_CONFIG_HOME`을 설정했다면 대신 `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/`를 사용하세요. OpenCode는 재시작 없이 스킬을 인식합니다. 에이전트는 포함된 도우미 `tidy.mjs`를 셸 도구로 Node.js에서 실행하므로, OpenCode가 명령마다 허락을 구할 수 있습니다. 도우미는 실행되는 컴퓨터의 설정을 바꾸며, SSH로 연 셸에서는 아무것도 바꾸지 않습니다. 플러그인도 설치되어 있으면 이 사본이 플러그인의 스킬을 대신하고, 에이전트는 계속 플러그인의 도구를 사용합니다. 업데이트하려면 폴더를 삭제한 다음 새 ZIP으로 위 명령을 다시 실행하세요. 스킬을 제거하려면 폴더를 삭제하세요.
@@ -184,7 +185,7 @@ Expand-Archive opencode-tidy-skill-0.5.0.zip "$HOME\.config\opencode\skills\open
 
 ## 호환성 및 제한 사항
 
-Linux에서 임시 프로젝트로 Desktop 2.6.7(헤드리스, 권한 요청 포함)과 터미널 2.6.6을 확인했습니다. Desktop 최소 버전은 플러그인 계약 1.22 기준입니다. Windows와 macOS는 자동 테스트만 진행합니다.
+Linux에서 임시 프로젝트로 Desktop 2.7.0(헤드리스, 권한 요청 포함)과 터미널 2.7.0을 확인했습니다. Desktop 최소 버전은 플러그인 계약 1.22 기준입니다. Windows와 macOS는 자동 테스트만 진행합니다.
 
 홈과 선택기 필터링은 `Projects.SetOwner`를 지원하는 개발 버전에서만 확인했습니다. 설정 → 프로젝트 및 홈의 세션 기록에는 계속 표시됩니다. 터미널에서는 프로젝트를 필터링하므로 `/sessions`와 **Ctrl+O** 의 세션 결과에 대화가 계속 표시될 수 있습니다.
 

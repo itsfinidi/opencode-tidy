@@ -72,7 +72,9 @@ one permission, `server-rpc`, and has no file access. Tidy's server part reads
 and changes `projects.json` for it through the `opencode-tidy` RPC
 (`src/rpc.cjs`), under the locality rule below. When that rule is not met,
 Desktop still applies the list but cannot change it, and the RPC answers only
-about projects the caller names.
+about projects the caller names. `/tidy-remote` in the terminal is the only way to
+allow changes while OpenCode's own remote access (`remote`) is on. It relaxes that
+one condition for the RPC, never for the agent tool, and every other one still applies.
 
 `src/gui/marks.cjs` holds every request to hide something. `Projects.SetOwner`
 is newer than `Sessions.SetOwner`: without it, projects stay in Home and the
@@ -84,7 +86,7 @@ only `server-rpc` is requested, then check a second launch in a normal
 window. Headless runs keep approval in memory for just that run.
 
 Desktop 2.5.1 needs Tidy 0.4.0. Its remote choices are not imported.
-On 2.6.4–2.6.7 expect the limitation notice and visible projects in Home
+On 2.6.4–2.7.0 expect the limitation notice and visible projects in Home
 and the picker. Test a host with `Projects.SetOwner` separately and check
 that the notice disappears. Settings → Projects and Home’s session history
 are outside the scope of both marks.
@@ -113,7 +115,7 @@ its input or any preference, when `SSH_CONNECTION`, `SSH_CLIENT` or `SSH_TTY`
 is set to a non-empty value. The skill tells the agent never to fall back to
 the helper after an `unsupported-host` answer from either.
 
-Only `src/preferences.cjs` writes `projects.json`. `src/previews.cjs`
+Only `src/preferences.cjs` writes `projects.json` and `settings.json`. `src/previews.cjs`
 (`previews.json`, pending confirmations) and `src/backups.cjs` (`backups/`)
 write their own files, and only inside the preferences directory.
 `src/catalog.cjs` writes only `catalog.json` there: the local copy of project
@@ -135,7 +137,8 @@ Use a separate profile with disposable projects for manual checks:
    with a session open in a tab: the tab stays, and the session leaves the
    sidebar when the tab closes. Show the project again from **Hidden**.
 4. Repeat with duplicate names, different languages, light and dark themes, and
-   remote access on (the list applies, the buttons are disabled).
+   remote access on (the list applies, the buttons are disabled). Then run
+   `/tidy-remote`: the buttons work within a minute, and stop after running it again.
 5. In a local TUI, check Ctrl+O before and after each command and reopen Desktop.
 6. Hide a project with the default settings. Use **Undo last hide** in Desktop
    or `/undo-hide` in the terminal. Check that the project returns with its sessions.

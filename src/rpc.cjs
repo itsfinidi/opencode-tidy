@@ -42,9 +42,9 @@ function hideable(path) {
     (isAbsolute(path) || (process.platform === "win32" && /^[a-z]:$/i.test(path)))
 }
 
-// `local` says whether only this computer can reach the server. When others can,
-// the list still applies but cannot be changed, and callers learn only about
-// paths they supply.
+// `local` says whether only this computer can reach the server, or the person
+// allowed changes with remote access on. Otherwise the list still applies but
+// cannot be changed, and callers learn only about paths they supply.
 function createRpc({ local, preferences, catalog }) {
   let emit, unwatch
   let stopped = false

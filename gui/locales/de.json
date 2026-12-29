@@ -8,7 +8,7 @@
   "damaged": "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
   "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
   "recoveryError": "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
-  "readOnly": "Andere Computer können möglicherweise auf OpenCode zugreifen, daher lässt sich die Liste hier nicht ändern. Falls der Fernzugriff aktiv ist, schalte ihn aus, um Änderungen vorzunehmen.",
+  "readOnly": "Andere Computer können möglicherweise auf OpenCode zugreifen, daher lässt sich die Liste hier nicht ändern. Falls der Fernzugriff aktiv ist, schalte ihn aus oder erlaube Änderungen mit /tidy-remote im Terminal.",
   "projectsStillListed": "Diese OpenCode-Version zeigt ausgeblendete Projekte weiterhin auf der Startseite und in der Projektauswahl. Ihre Sitzungen verschwinden aus der Seitenleiste.",
   "recover": "Tidy-Einstellungen aus Sicherung wiederherstellen",
   "recovered": "Tidy-Einstellungen wiederhergestellt.",

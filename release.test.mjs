@@ -479,6 +479,81 @@ test("terminal explicitly confirms recovery before replacing damaged preferences
   assert.deepEqual(project.list(),[])
 })
 
+test("the remote changes setting is off unless its file says exactly true, and never touches the list", t => {
+  const dir = state(t), prefs = createPreferences(dir), file = join(dir, "settings.json")
+  assert.equal(prefs.remoteChanges(), false)
+  prefs.change({ remove: ["/demo"], restore: [] })
+  prefs.setRemoteChanges(true)
+  assert.equal(prefs.remoteChanges(), true)
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { remoteChanges: true })
+  for (const text of ["{", "null", "[]", "true", '{"remoteChanges":"true"}', '{"remoteChanges":1}', "{}"]) {
+    writeFileSync(file, text)
+    assert.equal(prefs.remoteChanges(), false, text)
+  }
+  prefs.setRemoteChanges(true)
+  prefs.setRemoteChanges(false)
+  assert.equal(prefs.remoteChanges(), false)
+  assert.deepEqual(prefs.read(), ["/demo"])
+  assert.deepEqual(readdirSync(dir).sort(), ["projects.json", "projects.json.bak", "settings.json"])
+})
+
+test("clients hear about the remote changes setting as they do about the list", async t => {
+  const prefs = createPreferences(state(t))
+  let stop
+  const heard = new Promise(resolve => { stop = prefs.watch(resolve) })
+  t.after(() => stop())
+  // A first reading of the missing file, so the change that follows is seen.
+  await new Promise(resolve => setTimeout(resolve, 100))
+  prefs.setRemoteChanges(true)
+  const timeout = new Promise((_, reject) => setTimeout(reject, 5000, new Error("no notice")))
+  await Promise.race([heard, timeout])
+})
+
+test("unloading stops watching both the list and the remote changes setting", async t => {
+  const prefs = createPreferences(state(t))
+  let calls = 0
+  const stop = prefs.watch(() => { calls++ })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  stop()
+  prefs.setRemoteChanges(true)
+  prefs.change({ remove: ["/demo"], restore: [] })
+  await new Promise(resolve => setTimeout(resolve, 1800))
+  assert.equal(calls, 0)
+})
+
+test("every failed /tidy-remote says so, since the setting stays as it was", async t => {
+  const dir = state(t), prefs = createPreferences(dir)
+  prefs.setRemoteChanges(true)
+  writeFileSync(join(dir, "projects.json.lock"), "another writer")
+  const { ctx, commands, warnings } = simulation({ list: () => [] })
+  t.after(setupTerminal(ctx, prefs))
+  await commands["tidy.remote"]()
+  await commands["tidy.remote"]()
+  assert.deepEqual(warnings, [messages.en.locked, messages.en.locked])
+  assert.equal(prefs.remoteChanges(), true)
+})
+
+test("/tidy-remote asks before allowing or stopping changes from Desktop with remote access", async t => {
+  const prefs = createPreferences(state(t))
+  const { ctx, commands, warnings } = simulation({ list: () => [] })
+  const shown = [], asked = []
+  let answer = false
+  ctx.ui.toast.show = toast => (toast.variant === "warning" ? warnings : shown).push(toast.message)
+  ctx.ui.dialog.confirm = async ({ message }) => { asked.push(message); return answer }
+  t.after(setupTerminal(ctx, prefs))
+  await commands["tidy.remote"]()
+  assert.equal(prefs.remoteChanges(), false)
+  answer = true
+  await commands["tidy.remote"]()
+  assert.equal(prefs.remoteChanges(), true)
+  await commands["tidy.remote"]()
+  assert.equal(prefs.remoteChanges(), false)
+  const { remoteAllow, remoteBlock, remoteAllowed, remoteBlocked } = messages.en
+  assert.deepEqual(asked, [remoteAllow, remoteAllow, remoteBlock])
+  assert.deepEqual(shown, [remoteAllowed, remoteBlocked])
+  assert.deepEqual(warnings, [])
+})
+
 test("undo keeps only newly hidden keys and external restores invalidate it", () => {
   const undo = core.createUndo()
   undo.record(["/a"], ["/a","/b"], ["/a","/b"])
@@ -939,7 +1014,7 @@ test("all ten guides document installation, undo, recovery and optional cleanup 
   for (const [guide, locale] of Object.entries(guides)) {
     const text = readFileSync(guide, "utf8")
     const copy = messages[locale]
-    for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "projects.json.bak", ".tidy-backup-",
+    for (const needle of ["node scripts/install.mjs", "/undo-hide", "/recover-tidy", "/tidy-remote", "settings.json", "projects.json.bak", ".tidy-backup-",
       copy.cleanupOption, copy.viewHidden, copy.showSelected, copy.undo, copy.recover, "catalog.json", copy.filter, copy.filterAll, copy.filterUnusedOne, copy.filterMissing,
       copy.selectAll.replace(" ({count})", ""), copy.menuHide, copy.menuShow, copy.menuHidden]) {
       assert.ok(text.includes(needle), `${guide}: ${needle}`)
@@ -974,9 +1049,10 @@ test("all ten guides share commands, links, compatibility, the skill ZIP and pin
     }
     // Older versions are named only in prose and in the pinned entries people must remove.
     const pinned = /opencode plugin remove (?:opencode-tidy@0\.4\.0|github:itsfinidi\/opencode-tidy#v0\.4\.0)\n/g
-    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-4]\.\d/, guide)
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-5]\.\d/, guide)
   }
-  assert.ok(readFileSync("CHANGELOG.md", "utf8").startsWith(
+  // Work merged after a release waits in one section above it.
+  assert.ok(readFileSync("CHANGELOG.md", "utf8").replace(/^# Changelog\n\n## Unreleased\n[^#]*(?=## )/, "# Changelog\n\n").startsWith(
     `# Changelog\n\n## [${version}](https://github.com/itsfinidi/opencode-tidy/releases/tag/v${version}) — `))
 })
 

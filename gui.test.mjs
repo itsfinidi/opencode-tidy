@@ -536,6 +536,19 @@ test("remote access turned on meanwhile blocks the next save and says so", async
   assert.deepEqual([...host.hiddenProjects], ["/work/a"])
 })
 
+test("allowing changes while remote access is on makes Desktop editable without a restart", async t => {
+  let allowed = false
+  const host = fakeHost(t, sample({ local: () => allowed }))
+  const { sync } = await host.started()
+  assert.equal(sync.state().writable, false)
+  assert.equal(await sync.hide(["/work/b"]), false)
+  allowed = true
+  await sync.refresh()
+  assert.equal(sync.state().writable, true)
+  assert.deepEqual(await sync.hide(["/work/b"]), ["/work/b"])
+  assert.deepEqual([...host.hiddenProjects].sort(), ["/work/a", "/work/b"])
+})
+
 test("a failed save says so and changes nothing on screen", async t => {
   const host = fakeHost(t, sample())
   const { sync } = await host.started()

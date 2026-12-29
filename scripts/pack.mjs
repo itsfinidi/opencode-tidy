@@ -21,7 +21,7 @@ try {
 
 ${description}
 
-**Desktop 2.6.4–2.6.7:** Tidy hides sessions in the sidebar. Projects still
+**Desktop 2.6.4–2.7.0:** Tidy hides sessions in the sidebar. Projects still
 appear in Home and the project picker ([OpenCode #72162](https://github.com/anomalyco/opencode/issues/72162)).
 The terminal filters projects in Ctrl+O. For Desktop 2.5.1, stay on Tidy 0.4.0.
 
@@ -33,7 +33,8 @@ opencode plugin add ${name}
 
 Desktop 2.6.4 or newer asks for \`server-rpc\` to share your local hidden list.
 Open **Settings → Manage projects** to hide projects or restore them from
-**Hidden → Show in list**. With remote access enabled Desktop is read-only.
+**Hidden → Show in list**. With remote access enabled Desktop is read-only
+unless you allow changes with \`/tidy-remote\` in the terminal.
 Local choices carry over; projects hidden on remote servers in 0.4.0 reappear.
 
 Ask the agent which projects are hidden, or to hide or restore them. Several

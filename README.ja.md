@@ -26,15 +26,15 @@
 
 この非公式 OpenCode プラグインは、ターミナルの **Ctrl+O** でローカルプロジェクトを、Desktop のサイドバーでそのセッションを非表示にします。開いているタブはそのまま使えます。ファイル、会話、アクセス権は変わりません。
 
-> **Desktop 2.6.4–2.6.7:** 非表示のプロジェクトはホームとプロジェクト選択画面には引き続き表示されます。これらの一覧を絞り込むには OpenCode 側の対応が必要です。 [#72162](https://github.com/anomalyco/opencode/issues/72162)
+> **Desktop 2.6.4–2.7.0:** 非表示のプロジェクトはホームとプロジェクト選択画面には引き続き表示されます。これらの一覧を絞り込むには OpenCode 側の対応が必要です。 [#72162](https://github.com/anomalyco/opencode/issues/72162)
 >
-> Desktop 2.5.1 では Tidy 0.4.0 を使い続けてください。Tidy 0.5.0 には Desktop 2.6.4 以降が必要です。
+> Desktop 2.5.1 では Tidy 0.4.0 を使い続けてください。Tidy 0.6.0 には Desktop 2.6.4 以降が必要です。
 
 ![プロジェクトの管理 → 非表示 → sandbox](docs/screenshots/en.png)
 
 `sandbox` → **一覧に表示 (1)**
 
-## インストール · v0.5.0
+## インストール · v0.6.0
 
 ### デスクトップ、ターミナル、チャット
 
@@ -49,7 +49,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (このリリースに固定)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.5.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.6.0
 ```
 
 アンインストールするには、使用したコマンドの `add` を `remove` に置き換えます。npm の設定項目は、更新するまでインストールしたバージョンのままです：
@@ -70,14 +70,14 @@ opencode plugin remove opencode-tidy@0.4.0
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
-**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.5.0"` を追加します。アンインストールするにはこの項目を削除し、更新するには置き換えます。この方法で追加されるのはターミナルのコマンドだけです。チャットを使うには、独立したスキルもインストールしてください（**エージェントとのチャット** を参照）。
+**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.6.0"` を追加します。アンインストールするにはこの項目を削除し、更新するには置き換えます。この方法で追加されるのはターミナルのコマンドだけです。チャットを使うには、独立したスキルもインストールしてください（**エージェントとのチャット** を参照）。
 
 ### ローカルインストール
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.5.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルがすべて含まれているため、npm でのインストールは不要です。
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.6.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルがすべて含まれているため、npm でのインストールは不要です。
 
    ```sh
-   git clone --branch v0.5.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.6.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. そのフォルダーでインストーラーを実行します（Node.js 24 以降）。Desktop、端末、または両方を選び、プレビューを確認して確定します。
@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-**設定 → プロジェクトの管理** を開き、名前またはパスで検索し、対象を選んで **一覧から削除** を押します。**直前の非表示を取り消す** で直前の操作を取り消せます。後から戻すには **非表示** を開き、対象を選んで **一覧に表示** を押します。リモートアクセスが有効なときは、Desktop では一覧が読み取り専用になります。
+**設定 → プロジェクトの管理** を開き、名前またはパスで検索し、対象を選んで **一覧から削除** を押します。**直前の非表示を取り消す** で直前の操作を取り消せます。後から戻すには **非表示** を開き、対象を選んで **一覧に表示** を押します。リモートアクセスが有効なときは、Desktop では一覧が読み取り専用になります。それでも Desktop から変更したい場合は、ターミナルで `/tidy-remote` を実行します。
 
 一度に選択できるのは 5,000 件までです。ローカルカタログが 5,000 件を超える場合は、ターミナルで `/manage-projects` を実行して更新してください。
 
@@ -119,6 +119,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 - `/restore-project` — 入力済みの現在のフォルダーを、非表示にしたプロジェクトの**絶対パス**（例：`/work/sandbox`）に置き換えます。グローバルには `/` を使います。
 - `/undo-hide` — 直前の `/manage-projects` で削除したプロジェクトを戻します。
 - `/recover-tidy` — 確認後、破損した設定をバックアップから復元します。
+- `/tidy-remote` — 確認後、OpenCode のリモートアクセスが有効な間も Desktop からの変更を許可します。もう一度実行すると取り消せます。既定ではオフで、`~/.opencode-tidy/settings.json` に保存されます。許可すると、OpenCode をリモートで開ける人も非表示の一覧を見たり変更したりできます。エージェントのツールは引き続き使えません。
 
 ### 多数のプロジェクトを整理する
 
@@ -157,15 +158,15 @@ Desktop で**プロジェクトの管理**を開き、**表示**で一覧を絞�
 
 ### 独立したスキル
 
-プラグインがない場合（ターミナルのみのインストールなど）は、スキルだけを追加できます。Node.js 24 以降が必要です。[opencode-tidy-skill-0.5.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.5.0/opencode-tidy-skill-0.5.0.zip) をダウンロードし、`SKILL.md` がフォルダーの直下に来るように `~/.config/opencode/skills/opencode-tidy/` に展開します（Linux と macOS、その次に Windows PowerShell）：
+プラグインがない場合（ターミナルのみのインストールなど）は、スキルだけを追加できます。Node.js 24 以降が必要です。[opencode-tidy-skill-0.6.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.6.0/opencode-tidy-skill-0.6.0.zip) をダウンロードし、`SKILL.md` がフォルダーの直下に来るように `~/.config/opencode/skills/opencode-tidy/` に展開します（Linux と macOS、その次に Windows PowerShell）：
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.5.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.6.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.5.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.6.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 このフォルダーは Linux でのみ確認済みで、macOS と Windows では未確認です。`XDG_CONFIG_HOME` を設定している場合は、代わりに `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/` を使います。OpenCode は再起動しなくてもスキルを認識します。エージェントは同梱のヘルパー `tidy.mjs` を shell ツール経由で Node.js で実行するため、OpenCode がコマンドごとに許可を求めることがあります。ヘルパーは実行したコンピューターの設定を変更します。SSH で開いたシェルでは何も変更しません。プラグインもインストールされている場合、このコピーがプラグインのスキルの代わりに使われ、エージェントは引き続きプラグインのツールを使います。更新するには、フォルダーを削除してから、新しい ZIP で上のコマンドをもう一度実行します。スキルを削除するには、フォルダーを削除します。
@@ -184,7 +185,7 @@ Expand-Archive opencode-tidy-skill-0.5.0.zip "$HOME\.config\opencode\skills\open
 
 ## 互換性と制限
 
-Linux のテスト用プロジェクトで Desktop 2.6.7（ヘッドレス、権限の確認を含む）とターミナル 2.6.6 を確認しました。Desktop の最低バージョンはプラグイン契約 1.22 に基づきます。Windows と macOS は自動テストのみです。
+Linux のテスト用プロジェクトで Desktop 2.7.0（ヘッドレス、権限の確認を含む）とターミナル 2.7.0 を確認しました。Desktop の最低バージョンはプラグイン契約 1.22 に基づきます。Windows と macOS は自動テストのみです。
 
 ホームとプロジェクト選択画面の絞り込みは `Projects.SetOwner` 対応の開発版でのみ確認しました。設定 → プロジェクトとホームのセッション履歴には引き続き表示されます。ターミナルの絞り込み対象はプロジェクトで、`/sessions` と **Ctrl+O** のセッション結果には会話が表示されることがあります。
 
