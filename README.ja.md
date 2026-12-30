@@ -28,13 +28,13 @@
 
 > **Desktop 2.6.4–2.7.0:** 非表示のプロジェクトはホームとプロジェクト選択画面には引き続き表示されます。これらの一覧を絞り込むには OpenCode 側の対応が必要です。 [#72162](https://github.com/anomalyco/opencode/issues/72162)
 >
-> Desktop 2.5.1 では Tidy 0.4.0 を使い続けてください。Tidy 0.6.0 には Desktop 2.6.4 以降が必要です。
+> Desktop 2.5.1 では Tidy 0.4.0 を使い続けてください。Tidy 0.7.0 には Desktop 2.6.4 以降が必要です。
 
 ![プロジェクトの管理 → 非表示 → sandbox](docs/screenshots/en.png)
 
 `sandbox` → **一覧に表示 (1)**
 
-## インストール · v0.6.0
+## インストール · v0.7.0
 
 ### デスクトップ、ターミナル、チャット
 
@@ -49,7 +49,7 @@ opencode plugin add opencode-tidy
 
 **GitHub** (このリリースに固定)
 ```sh
-opencode plugin add github:itsfinidi/opencode-tidy#v0.6.0
+opencode plugin add github:itsfinidi/opencode-tidy#v0.7.0
 ```
 
 アンインストールするには、使用したコマンドの `add` を `remove` に置き換えます。npm の設定項目は、更新するまでインストールしたバージョンのままです：
@@ -70,14 +70,14 @@ opencode plugin remove opencode-tidy@0.4.0
 opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 ```
 
-**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.6.0"` を追加します。アンインストールするにはこの項目を削除し、更新するには置き換えます。この方法で追加されるのはターミナルのコマンドだけです。チャットを使うには、独立したスキルもインストールしてください（**エージェントとのチャット** を参照）。
+**ターミナルのみ：** 上記のコマンドの代わりに、`~/.config/opencode/cli.json` の `plugins` に `"opencode-tidy@0.7.0"` を追加します。アンインストールするにはこの項目を削除し、更新するには置き換えます。この方法で追加されるのはターミナルのコマンドだけです。チャットを使うには、独立したスキルもインストールしてください（**エージェントとのチャット** を参照）。
 
 ### ローカルインストール
 
-1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.6.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルがすべて含まれているため、npm でのインストールは不要です。
+1. [ZIP](https://github.com/itsfinidi/opencode-tidy/archive/refs/tags/v0.7.0.zip) を常設のフォルダーに展開するか、このバージョンをクローンします。ビルド済みのファイルがすべて含まれているため、npm でのインストールは不要です。
 
    ```sh
-   git clone --branch v0.6.0 https://github.com/itsfinidi/opencode-tidy.git
+   git clone --branch v0.7.0 https://github.com/itsfinidi/opencode-tidy.git
    ```
 
 2. そのフォルダーでインストーラーを実行します（Node.js 24 以降）。Desktop、端末、または両方を選び、プレビューを確認して確定します。
@@ -119,7 +119,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 - `/restore-project` — 入力済みの現在のフォルダーを、非表示にしたプロジェクトの**絶対パス**（例：`/work/sandbox`）に置き換えます。グローバルには `/` を使います。
 - `/undo-hide` — 直前の `/manage-projects` で削除したプロジェクトを戻します。
 - `/recover-tidy` — 確認後、破損した設定をバックアップから復元します。
-- `/tidy-remote` — 確認後、OpenCode のリモートアクセスが有効な間も Desktop からの変更を許可します。もう一度実行すると取り消せます。既定ではオフで、`~/.opencode-tidy/settings.json` に保存されます。許可すると、OpenCode をリモートで開ける人も非表示の一覧を見たり変更したりできます。エージェントのツールは引き続き使えません。
+- `/tidy-remote` — 確認後、OpenCode のリモートアクセスが有効な間も Desktop からの変更を許可します。もう一度実行すると取り消せます。許可は 1 時間有効です。既定ではオフで、`~/.opencode-tidy/settings.json` に保存されます。許可すると、OpenCode をリモートで開ける人も非表示の一覧を見たり変更したりできます。エージェントのツールは引き続き使えません。
 
 ### 多数のプロジェクトを整理する
 
@@ -148,7 +148,7 @@ Desktop で**プロジェクトの管理**を開き、**表示**で一覧を絞�
 知っておくこと：
 
 - **名前：** プラグインがあれば、エージェントはチャット中のプロジェクトと非表示の一覧を把握しています。ローカルコピー内の名前とも完全一致で照合します。見つからない場合は絶対パスを指定してください。名前が複数のプロジェクトに一致する場合は、すべて表示してどれかを尋ねます。Tidy がプロジェクトを探すために会話を読むことはありません。Global は名前を挙げた場合にだけ対象になります。
-- **確認：** 1 件のプロジェクトはすぐに変更されます。複数のプロジェクト、存在しないフォルダー、インポートの場合、エージェントはまずすべてのパスと件数を示し、別のメッセージでの承認を待ちます。断れば何も変わりません。その間に一覧が変わった場合や 10 分が過ぎた場合も何も変わらず、エージェントが新しいプレビューを示します。
+- **確認：** 1 件のプロジェクトはすぐに変更されます。複数のプロジェクト、存在しないフォルダー、インポートの場合、エージェントはまずすべてのパスと件数を示し、別のメッセージでの承認を待ちます。断れば何も変わりません。その間に一覧が変わった場合や 10 分が過ぎた場合も何も変わらず、エージェントが新しいプレビューを示します。承認後、すべてを自動承認する設定にしていなければ、プラグインの求めに応じて OpenCode も許可を確認します。
 - **取り消し：** チャットでの変更は **直前の非表示を取り消す** や `/undo-hide` の対象外です。代わりに逆の操作（非表示にしたものを戻す、または再び非表示にする）を頼んでください。エージェントがセッションやファイルを削除することはありません。任意のセッション削除は `/manage-projects` にのみあり、個別の確認が必要です。
 - **画面表示：** 通常、Desktop は数秒で更新され、毎分再確認します。ターミナルでは **Ctrl+O** を開き直してください。同じコンピューターの両クライアントでプラグインを有効にする必要があります。
 - **存在しないフォルダー：** 確認では、非表示のフォルダーを「存在」「存在しない」「アクセス不可」「不確か」（接続されていないドライブやネットワーク共有）に分類します。項目を勝手に削除することはありません。頼まれた場合だけ、プレビューの後に「存在しない」項目を戻します。
@@ -158,15 +158,15 @@ Desktop で**プロジェクトの管理**を開き、**表示**で一覧を絞�
 
 ### 独立したスキル
 
-プラグインがない場合（ターミナルのみのインストールなど）は、スキルだけを追加できます。Node.js 24 以降が必要です。[opencode-tidy-skill-0.6.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.6.0/opencode-tidy-skill-0.6.0.zip) をダウンロードし、`SKILL.md` がフォルダーの直下に来るように `~/.config/opencode/skills/opencode-tidy/` に展開します（Linux と macOS、その次に Windows PowerShell）：
+プラグインがない場合（ターミナルのみのインストールなど）は、スキルだけを追加できます。Node.js 24 以降が必要です。[opencode-tidy-skill-0.7.0.zip](https://github.com/itsfinidi/opencode-tidy/releases/download/v0.7.0/opencode-tidy-skill-0.7.0.zip) をダウンロードし、`SKILL.md` がフォルダーの直下に来るように `~/.config/opencode/skills/opencode-tidy/` に展開します（Linux と macOS、その次に Windows PowerShell）：
 
 ```sh
 mkdir -p ~/.config/opencode/skills/opencode-tidy
-unzip opencode-tidy-skill-0.6.0.zip -d ~/.config/opencode/skills/opencode-tidy
+unzip opencode-tidy-skill-0.7.0.zip -d ~/.config/opencode/skills/opencode-tidy
 ```
 
 ```powershell
-Expand-Archive opencode-tidy-skill-0.6.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
+Expand-Archive opencode-tidy-skill-0.7.0.zip "$HOME\.config\opencode\skills\opencode-tidy"
 ```
 
 このフォルダーは Linux でのみ確認済みで、macOS と Windows では未確認です。`XDG_CONFIG_HOME` を設定している場合は、代わりに `$XDG_CONFIG_HOME/opencode/skills/opencode-tidy/` を使います。OpenCode は再起動しなくてもスキルを認識します。エージェントは同梱のヘルパー `tidy.mjs` を shell ツール経由で Node.js で実行するため、OpenCode がコマンドごとに許可を求めることがあります。ヘルパーは実行したコンピューターの設定を変更します。SSH で開いたシェルでは何も変更しません。プラグインもインストールされている場合、このコピーがプラグインのスキルの代わりに使われ、エージェントは引き続きプラグインのツールを使います。更新するには、フォルダーを削除してから、新しい ZIP で上のコマンドをもう一度実行します。スキルを削除するには、フォルダーを削除します。
@@ -177,9 +177,9 @@ Expand-Archive opencode-tidy-skill-0.6.0.zip "$HOME\.config\opencode\skills\open
 
 名前検索と一括選択のため、`~/.opencode-tidy/catalog.json` にパス、名前、最終使用日時、コピー日時が保存されます。Global、アーカイブ済み、リモート、ワークスペースのプロジェクトは除外されます。Desktop は書き込み可能な場合にプロジェクトの読み込み時に、ターミナルは起動時と `/manage-projects` 実行時に更新します。この非公開ファイルを削除しても Tidy が再作成します。
 
-ローカルの選択をリセットするには、両クライアントを閉じ、バックアップを取ってから内容を `[]` に変更します。異常終了後に `projects.json.lock` が残った場合は、両方を閉じてから移動してください。
+ローカルの選択をリセットするには、両クライアントを閉じ、バックアップを取ってから内容を `[]` に変更します。
 
-ファイルが破損した場合、Tidy は最後の有効な一覧を保持して警告します。**プロジェクトの管理** の **バックアップから Tidy の設定を復元** または `/recover-tidy` を使うと、Tidy が最後に保存した一覧（`projects.json.bak`）を復元し、破損したファイルを `projects.json.damaged.<id>` として残します。これらのファイルにもパスが含まれます。`projects.json.lock` が残る場合、Tidy は少し再試行した後、他のクライアントを閉じるよう案内します。
+ファイルが破損した場合、Tidy は最後の有効な一覧を保持して警告します。**プロジェクトの管理** の **バックアップから Tidy の設定を復元** または `/recover-tidy` を使うと、Tidy が最後に保存した一覧（`projects.json.bak`）を復元し、破損したファイルを `projects.json.damaged.<id>` として残します。これらのファイルにもパスが含まれます。異常終了後に `projects.json.lock` が残った場合、Tidy は 1 分後に削除します。
 
 ローカル版をアンインストールするには、両方の設定からプラグインのパスを削除します。設定とコピーは `~/.opencode-tidy/` に残りますが、フィルターは停止します。
 

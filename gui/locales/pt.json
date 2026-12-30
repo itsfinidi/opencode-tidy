@@ -4,7 +4,7 @@
   "loading": "A carregar projetos…",
   "serverUnavailable": "A parte de servidor do Tidy não responde. Nada está oculto. Reinicie o OpenCode e tente de novo.",
   "error": "Não foi possível carregar os projetos.",
-  "locked": "Feche os outros clientes e tente novamente. Se projects.json.lock persistir, verifique se há escritas em curso antes de o remover.",
+  "locked": "Outro cliente está a guardar. Tente novamente dentro de um minuto.",
   "damaged": "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
   "saveError": "Não foi possível guardar as alterações. Tente de novo.",
   "recoveryError": "Falha na recuperação. Verifique projects.json e a cópia .bak.",

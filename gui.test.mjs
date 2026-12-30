@@ -11,11 +11,11 @@ import model from "./src/gui/model.cjs"
 import marksModule from "./src/gui/marks.cjs"
 import syncModule from "./src/gui/sync.cjs"
 
-function store(t, { local = () => true, wrap = prefs => prefs } = {}) {
+function store(t, { local = () => true, trusted = local, wrap = prefs => prefs } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "tidy-gui-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const prefs = wrap(createPreferences(dir))
-  const server = rpc.createRpc({ local, preferences: () => prefs, catalog: catalogs.createCatalog })
+  const server = rpc.createRpc({ local, trusted, preferences: () => prefs, catalog: catalogs.createCatalog })
   t.after(server.stop)
   return { dir, prefs, file: join(dir, "projects.json"), ...server, call: server.handlers }
 }
@@ -141,6 +141,13 @@ test("catalog writes the local copy without Global", async t => {
   const projects = [{ path: "/", name: "Global", lastUsed: 9 }, { path: "/work/a", name: "A", lastUsed: 5 }]
   assert.deepEqual(await call.catalog({ projects }), { saved: true })
   assert.deepEqual(catalogs.createCatalog(dir).read().projects, [projects[1]])
+})
+
+test("allowing changes with remote access never opens the copy the agent reads", async t => {
+  const { call, dir } = store(t, { trusted: () => false })
+  assert.equal((await call.change({ hide: ["/work/a"], show: [] })).error, "")
+  assert.deepEqual(await call.catalog({ projects: [{ path: "/work/a", name: "A", lastUsed: 5 }] }), { saved: false })
+  assert.ok(!readdirSync(dir).includes("catalog.json"))
 })
 
 // Rules. Project rows as GET /api/project?archived=true returns them.

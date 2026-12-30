@@ -44,8 +44,9 @@ function hideable(path) {
 
 // `local` says whether only this computer can reach the server, or the person
 // allowed changes with remote access on. Otherwise the list still applies but
-// cannot be changed, and callers learn only about paths they supply.
-function createRpc({ local, preferences, catalog }) {
+// cannot be changed, and callers learn only about paths they supply. `trusted`
+// leaves out that permission: the agent reads the copy of the projects.
+function createRpc({ local, trusted, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
   function watch(callback) { emit = callback }
@@ -101,7 +102,7 @@ function createRpc({ local, preferences, catalog }) {
     },
     async catalog({ projects }) {
       follow()
-      if (!local()) return { saved: false }
+      if (!trusted()) return { saved: false }
       try { return { saved: catalog(preferences().directory).write(projects) } }
       catch { return { saved: false } }
     },

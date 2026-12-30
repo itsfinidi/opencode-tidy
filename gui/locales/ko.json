@@ -4,7 +4,7 @@
   "loading": "프로젝트 불러오는 중…",
   "serverUnavailable": "Tidy의 서버 부분이 응답하지 않습니다. 숨겨진 항목이 없습니다. OpenCode를 다시 시작한 후 다시 시도하세요.",
   "error": "프로젝트를 불러올 수 없습니다.",
-  "locked": "다른 클라이언트를 닫고 다시 시도하세요. projects.json.lock이 남아 있다면 쓰기 작업이 없는지 확인한 후 삭제하세요.",
+  "locked": "다른 클라이언트가 저장하는 중입니다. 1분 후에 다시 시도하세요.",
   "damaged": "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
   "saveError": "저장하지 못했습니다. 다시 시도하세요.",
   "recoveryError": "복원 실패. projects.json과 .bak 백업을 확인하세요.",

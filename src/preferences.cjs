@@ -1,7 +1,10 @@
 "use strict"
 
+const ABANDONED = 60 * 1000 // Tidy holds its lock for milliseconds.
+const HOUR = 60 * 60 * 1000 // How long /tidy-remote allows changes.
+
 // Shared by local clients and the visibility engine.
-function createPreferences(directory) {
+function createPreferences(directory, now = Date.now) {
   const fs = require("node:fs")
   const { join } = require("node:path")
   const dir = directory || join(require("node:os").homedir(), ".opencode-tidy")
@@ -33,9 +36,31 @@ function createPreferences(directory) {
       }
     }
   }
-  function commit(prepare) {
+  // A client that dies while saving leaves its lock behind. Moving it aside
+  // before deleting it means that, of two clients clearing the same lock, only
+  // one succeeds. A slow writer notices in ownsLock() and saves nothing.
+  function clearAbandoned() {
+    const stat = path => fs.lstatSync(path, { bigint: true, throwIfNoEntry: false })
+    const seen = stat(lock)
+    // The absolute difference also covers a clock that was set back.
+    if (!seen?.isFile() || Math.abs(Date.now() - Number(seen.mtimeMs)) < ABANDONED) return false
+    const aside = lock + "." + randomUUID()
+    try { fs.renameSync(lock, aside) } catch { return false }
+    const moved = stat(aside)
+    const same = moved && moved.dev === seen.dev && moved.ino === seen.ino && moved.mtimeNs === seen.mtimeNs
+    // Someone else cleared it first and this is their new lock: give it back.
+    if (!same) try { fs.linkSync(aside, lock) } catch {}
+    fs.unlinkSync(aside)
+    return same
+  }
+  function acquire() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    try { return fs.openSync(lock, "wx", 0o600) }
+    catch (error) { if (error.code !== "EEXIST" || !clearAbandoned()) throw error }
+    return fs.openSync(lock, "wx", 0o600)
+  }
+  function commit(prepare) {
+    const fd = acquire()
     let owner
     function ownsLock() {
       const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
@@ -85,8 +110,7 @@ function createPreferences(directory) {
   }
   // Holds the same lock without saving the list, for Tidy's own side files.
   function exclusive(operation) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    const fd = acquire()
     let owner
     try {
       owner = fs.fstatSync(fd, { bigint: true })
@@ -97,14 +121,18 @@ function createPreferences(directory) {
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
   }
-  // Off unless the file says exactly true, so damage never allows more.
+  // Off unless the file names an end within the next hour, so neither damage
+  // nor a changed clock ever allows more.
   function remoteChanges() {
-    try { return JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChanges === true } catch { return false }
+    try {
+      const until = JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChangesUntil
+      return Number.isFinite(until) && until > now() && until <= now() + HOUR
+    } catch { return false }
   }
   function setRemoteChanges(allowed) {
     exclusive(() => {
       const temp = settings + "." + randomUUID()
-      fs.writeFileSync(temp, JSON.stringify({ remoteChanges: allowed }) + "\n", {flag:"wx",mode:0o600})
+      fs.writeFileSync(temp, JSON.stringify({ remoteChangesUntil: allowed ? now() + HOUR : 0 }) + "\n", {flag:"wx",mode:0o600})
       try { fs.renameSync(temp, settings) }
       catch (error) { fs.unlinkSync(temp); throw error }
     })

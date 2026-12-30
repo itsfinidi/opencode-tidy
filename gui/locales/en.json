@@ -4,7 +4,7 @@
   "loading": "Loading projects…",
   "serverUnavailable": "Tidy's server part is not answering. Nothing is hidden. Restart OpenCode and try again.",
   "error": "Could not load projects.",
-  "locked": "Close other clients and retry. If projects.json.lock persists, check for active writers before removing it.",
+  "locked": "Another client is saving. Try again in a minute.",
   "damaged": "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
   "saveError": "Could not save your changes. Try again.",
   "recoveryError": "Recovery failed. Check projects.json and its .bak backup.",

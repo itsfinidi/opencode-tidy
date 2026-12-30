@@ -26,7 +26,8 @@ Inspect `opencode-tidy-<version>.tgz`: only `package.json`, `README.md`,
 `LICENSE`, `server.mjs`, `gui/`, `tui.mjs` and
 `skills/opencode-tidy/` (`SKILL.md`, `tidy.mjs`) belong there. Creating the
 archive does not publish it. Only the reviewed archive from the tagged commit
-is eligible for a separately authorized npm release. Never publish the checkout.
+is eligible for a separately authorized npm release, through
+`.github/workflows/publish.yml`. Never publish the checkout.
 
 `npm run pack:skill` builds `opencode-tidy-skill-<version>.zip` in the current
 directory for manual skill installs. It holds only `SKILL.md`, `tidy.mjs` and
@@ -73,8 +74,9 @@ and changes `projects.json` for it through the `opencode-tidy` RPC
 (`src/rpc.cjs`), under the locality rule below. When that rule is not met,
 Desktop still applies the list but cannot change it, and the RPC answers only
 about projects the caller names. `/tidy-remote` in the terminal is the only way to
-allow changes while OpenCode's own remote access (`remote`) is on. It relaxes that
-one condition for the RPC, never for the agent tool, and every other one still applies.
+allow changes while OpenCode's own remote access (`remote`) is on, for one hour. It relaxes
+that one condition for changing the list through the RPC, never for the agent tool or the
+copy of the projects the agent reads, and every other one still applies.
 
 `src/gui/marks.cjs` holds every request to hide something. `Projects.SetOwner`
 is newer than `Sessions.SetOwner`: without it, projects stay in Home and the
@@ -90,6 +92,17 @@ On 2.6.4–2.7.0 expect the limitation notice and visible projects in Home
 and the picker. Test a host with `Projects.SetOwner` separately and check
 that the notice disappears. Settings → Projects and Home’s session history
 are outside the scope of both marks.
+
+### Confirmation of batches
+
+`apply` in the native tool calls `ctx.permission.assert` with `tidy_hide` or
+`tidy_show` and the exact paths. OpenCode allows every action by default, so
+Tidy's `evaluate` hook turns *allow* into *ask* for those two actions and leaves
+every other one alone. It never offers a lasting approval. What is applied must
+equal what was shown. A refusal spends the token, and an OpenCode without this
+API gets `no-confirmation`. Do not use a session form instead: Code Mode lets an
+agent answer its own forms. The helper cannot ask, so there only the skill's
+instructions apply.
 
 ### Agent tool locality
 
@@ -122,6 +135,11 @@ write their own files, and only inside the preferences directory.
 paths, names and last use that the agent's `projects`, `under` and `unusedMonths`
 requests read. Never write it from anywhere else; a missing or old copy must
 make the tool answer `no-catalog` or `stale-catalog`, never guess.
+Names go through `src/names.cjs` on the way in and out. Keep it out of `src/core.cjs`,
+which Desktop also bundles, because its script engine may lack Unicode property escapes.
+
+A `projects.json.lock` over a minute old was left by a client that died. The next
+one to save moves it aside and goes on. A slow writer finds its lock gone and saves nothing.
 
 ## Manual checks
 
@@ -138,7 +156,8 @@ Use a separate profile with disposable projects for manual checks:
    sidebar when the tab closes. Show the project again from **Hidden**.
 4. Repeat with duplicate names, different languages, light and dark themes, and
    remote access on (the list applies, the buttons are disabled). Then run
-   `/tidy-remote`: the buttons work within a minute, and stop after running it again.
+   `/tidy-remote`: the buttons work within a minute, and stop after running it again
+   or after an hour.
 5. In a local TUI, check Ctrl+O before and after each command and reopen Desktop.
 6. Hide a project with the default settings. Use **Undo last hide** in Desktop
    or `/undo-hide` in the terminal. Check that the project returns with its sessions.
@@ -166,7 +185,8 @@ Use a separate profile with disposable projects for manual checks:
     `under` (including a sibling such as `/tmpfiles` that must not match) and
     with `unusedMonths`. Check the skipped lists, then apply only after a
     separate yes. Delete `catalog.json` and make an old copy: check
-    `no-catalog` and `stale-catalog` change nothing.
+    `no-catalog` and `stale-catalog` change nothing. On `apply`, OpenCode must ask:
+    refuse once and check nothing changed, then preview again and accept.
 
 Report the OS, client version, locale, surface, expected and actual behavior.
 Use fictional paths and redact screenshots. Never attach a database, preferences,

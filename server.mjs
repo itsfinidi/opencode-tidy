@@ -57,6 +57,23 @@ module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
+const { plainName } = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Project names are data from elsewhere that an agent reads and a person sees:
+// one short line, without control, direction-changing or invisible characters.
+const UNSAFE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\u2060\uFEFF\u{E0000}-\u{E007F}]+/gu
+const NAME = 100
+function plainName(name) {
+  const text = [...name.replace(UNSAFE, " ").replace(/\s+/g, " ").trim()]
+  return text.length > NAME ? text.slice(0, NAME).join("") + "…" : text.join("")
+}
+
+module.exports = { plainName }
+
+return module.exports
+})()
 const previews = (() => {
 const module = { exports: {} }
 "use strict"
@@ -107,7 +124,8 @@ function createPreviews(directory, now = Date.now) {
     if (entry) save(entries.filter(item => item !== entry))
     return entry
   }
-  return { issue, take, valid: token => typeof token === "string" && TOKEN.test(token) }
+  const peek = token => load().find(item => item.id === digest(token))
+  return { issue, take, peek, valid: token => typeof token === "string" && TOKEN.test(token) }
 }
 
 module.exports = { createPreviews, LIFETIME }
@@ -272,10 +290,11 @@ function resolveTarget(action, target, projects, hidden) {
   if (typeof target !== "string" || !target.trim() || /[/\\\0]/.test(target) || target === "." || target === "..") {
     return result("invalid")
   }
+  const wanted = plainName(target)
   let matches = new Set()
   for (const { worktree, name } of projects) {
     if (worktree === "/" || !absolute(worktree) || (hide && unc(worktree))) continue
-    if (name === target || basename(worktree) === target) matches.add(normalize(worktree))
+    if ((wanted && name && plainName(name) === wanted) || basename(worktree) === target) matches.add(normalize(worktree))
   }
   if (action === "restore") {
     for (const path of hidden) {
@@ -474,7 +493,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     const shown = value.projects.filter(({ path }) => !hidden.has(path))
       .sort((a, b) => a.lastUsed - b.lastUsed || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     return result("projects", shown.map(({ path }) => path), { saved: iso(value.saved),
-      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || basename(path), lastUsed: lastUsed ? iso(lastUsed) : null })) })
+      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || plainName(basename(path)), lastUsed: lastUsed ? iso(lastUsed) : null })) })
   }
 
   function select(operation, request, previous, hidden, includeGlobal) {
@@ -529,15 +548,29 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     }))
   }
 
+  // What a token would change, for a host that asks the person before applying
+  // it. Nothing for a token that would fail anyway: nobody is asked in vain.
+  function review(token) {
+    const store = pending()
+    try {
+      const entry = store.valid(token) && store.peek(token)
+      if (!entry || now() > entry.expires || !same(preferences.read(), entry.expected)
+        || !OPERATIONS.includes(entry.operation) || !Array.isArray(entry.targets) || !entry.targets.every(stored)) return
+      return { hide: ADDS.has(entry.operation), paths: entry.targets, entry: JSON.stringify(entry) }
+    } catch {}
+  }
+
   // Everything is checked again under the preferences lock. Any difference
-  // spends the token and writes nothing.
-  async function confirm(token) {
+  // spends the token and writes nothing. `approved` is the review the person
+  // answered: a preview file edited meanwhile never applies something else.
+  async function confirm(token, approved) {
     const store = pending()
     if (!store.valid(token)) return result("invalid")
     let outcome
     await preferences.retry(() => preferences.change({ plan(previous) {
       const entry = store.take(token)
       if (!entry) throw coded("TIDY_UNKNOWN")
+      if (approved && JSON.stringify(entry) !== approved.entry) throw coded("TIDY_STALE")
       if (now() > entry.expires) throw coded("TIDY_EXPIRED")
       const { operation, targets } = entry
       if (!same(previous, entry.expected) || !previous.every(stored) || !OPERATIONS.includes(operation)
@@ -577,13 +610,13 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     return { status: "backups", paths: [], count: entries.length, backups: entries }
   }
 
-  async function run(request) {
+  async function run(request, approved) {
     const value = request && typeof request === "object" ? request : {}
     try {
       switch (value.action) {
         case "list": case "hide": case "restore": return await apply(value.action, value.target)
         case "preview": return await preview(value)
-        case "apply": return await confirm(value.token)
+        case "apply": return await confirm(value.token, approved)
         case "cancel": return await cancel(value.token)
         case "projects": return listProjects()
         case "diagnose": return diagnose(current())
@@ -596,7 +629,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
       return result(STATUS[error.code] ?? "storage-error")
     }
   }
-  return { run }
+  return { run, review }
 }
 
 module.exports = { createVisibility }
@@ -607,8 +640,11 @@ const storage = (() => {
 const module = { exports: {} }
 "use strict"
 
+const ABANDONED = 60 * 1000 // Tidy holds its lock for milliseconds.
+const HOUR = 60 * 60 * 1000 // How long /tidy-remote allows changes.
+
 // Shared by local clients and the visibility engine.
-function createPreferences(directory) {
+function createPreferences(directory, now = Date.now) {
   const fs = node_fs
   const { join } = node_path
   const dir = directory || join(node_os.homedir(), ".opencode-tidy")
@@ -640,9 +676,31 @@ function createPreferences(directory) {
       }
     }
   }
-  function commit(prepare) {
+  // A client that dies while saving leaves its lock behind. Moving it aside
+  // before deleting it means that, of two clients clearing the same lock, only
+  // one succeeds. A slow writer notices in ownsLock() and saves nothing.
+  function clearAbandoned() {
+    const stat = path => fs.lstatSync(path, { bigint: true, throwIfNoEntry: false })
+    const seen = stat(lock)
+    // The absolute difference also covers a clock that was set back.
+    if (!seen?.isFile() || Math.abs(Date.now() - Number(seen.mtimeMs)) < ABANDONED) return false
+    const aside = lock + "." + randomUUID()
+    try { fs.renameSync(lock, aside) } catch { return false }
+    const moved = stat(aside)
+    const same = moved && moved.dev === seen.dev && moved.ino === seen.ino && moved.mtimeNs === seen.mtimeNs
+    // Someone else cleared it first and this is their new lock: give it back.
+    if (!same) try { fs.linkSync(aside, lock) } catch {}
+    fs.unlinkSync(aside)
+    return same
+  }
+  function acquire() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    try { return fs.openSync(lock, "wx", 0o600) }
+    catch (error) { if (error.code !== "EEXIST" || !clearAbandoned()) throw error }
+    return fs.openSync(lock, "wx", 0o600)
+  }
+  function commit(prepare) {
+    const fd = acquire()
     let owner
     function ownsLock() {
       const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
@@ -692,8 +750,7 @@ function createPreferences(directory) {
   }
   // Holds the same lock without saving the list, for Tidy's own side files.
   function exclusive(operation) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    const fd = acquire()
     let owner
     try {
       owner = fs.fstatSync(fd, { bigint: true })
@@ -704,14 +761,18 @@ function createPreferences(directory) {
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
   }
-  // Off unless the file says exactly true, so damage never allows more.
+  // Off unless the file names an end within the next hour, so neither damage
+  // nor a changed clock ever allows more.
   function remoteChanges() {
-    try { return JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChanges === true } catch { return false }
+    try {
+      const until = JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChangesUntil
+      return Number.isFinite(until) && until > now() && until <= now() + HOUR
+    } catch { return false }
   }
   function setRemoteChanges(allowed) {
     exclusive(() => {
       const temp = settings + "." + randomUUID()
-      fs.writeFileSync(temp, JSON.stringify({ remoteChanges: allowed }) + "\n", {flag:"wx",mode:0o600})
+      fs.writeFileSync(temp, JSON.stringify({ remoteChangesUntil: allowed ? now() + HOUR : 0 }) + "\n", {flag:"wx",mode:0o600})
       try { fs.renameSync(temp, settings) }
       catch (error) { fs.unlinkSync(temp); throw error }
     })
@@ -793,6 +854,23 @@ module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
+const { plainName } = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Project names are data from elsewhere that an agent reads and a person sees:
+// one short line, without control, direction-changing or invisible characters.
+const UNSAFE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\u2060\uFEFF\u{E0000}-\u{E007F}]+/gu
+const NAME = 100
+function plainName(name) {
+  const text = [...name.replace(UNSAFE, " ").replace(/\s+/g, " ").trim()]
+  return text.length > NAME ? text.slice(0, NAME).join("") + "…" : text.join("")
+}
+
+module.exports = { plainName }
+
+return module.exports
+})()
 
 // Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
 const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
@@ -814,7 +892,7 @@ function createCatalog(directory, now = Date.now) {
       if (!item || !absolute(item.path)) return undefined
       projects.push({
         path: item.path,
-        name: typeof item.name === "string" ? item.name : "",
+        name: typeof item.name === "string" ? plainName(item.name) : "",
         lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
       })
     }
@@ -830,7 +908,7 @@ function createCatalog(directory, now = Date.now) {
       const path = core.normalize(entry.path)
       if (!absolute(path)) continue
       const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
-      const name = typeof entry.name === "string" ? entry.name : ""
+      const name = typeof entry.name === "string" ? plainName(entry.name) : ""
       const known = byPath.get(path)
       if (!known) byPath.set(path, { path, name, lastUsed })
       else {
@@ -943,8 +1021,9 @@ function hideable(path) {
 
 // `local` says whether only this computer can reach the server, or the person
 // allowed changes with remote access on. Otherwise the list still applies but
-// cannot be changed, and callers learn only about paths they supply.
-function createRpc({ local, preferences, catalog }) {
+// cannot be changed, and callers learn only about paths they supply. `trusted`
+// leaves out that permission: the agent reads the copy of the projects.
+function createRpc({ local, trusted, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
   function watch(callback) { emit = callback }
@@ -1000,7 +1079,7 @@ function createRpc({ local, preferences, catalog }) {
     },
     async catalog({ projects }) {
       follow()
-      if (!local()) return { saved: false }
+      if (!trusted()) return { saved: false }
       try { return { saved: catalog(preferences().directory).write(projects) } }
       catch { return { saved: false } }
     },
@@ -1017,11 +1096,525 @@ module.exports = { definition, createRpc }
 
 return module.exports
 })()
+const locales = (() => {
+const module = { exports: {} }
+"use strict"
+
+const en = {
+  filterError: "Cannot filter this project list. Tidy is disabled.",
+  locked: "Another client is saving. Try again in a minute.",
+  confirmHide: "OpenCode Tidy: hide these projects from the lists ({count})?", confirmShow: "OpenCode Tidy: show these projects again ({count})?",
+  damaged: "Tidy preferences are damaged. Use Manage projects or /recover-tidy to restore the previous backup and keep the damaged file.",
+  recover: "Restore Tidy preferences from backup", recovered: "Tidy preferences restored.",
+  recoveryError: "Recovery failed. Check projects.json and its .bak backup.",
+  notDamaged: "Tidy preferences are fine. Nothing to recover.",
+  undo: "Undo last hide", undone: "Last hide undone. The project is visible again.", nothingToUndo: "Nothing to undo.",
+  cancel: "Cancel",
+  cleanupOption: "Also delete this project's sessions permanently",
+  keepSessions: "Keep conversations",
+  cleanupTitle: "Delete sessions permanently?",
+  cleanupConfirm: "Sessions to delete, including subsessions: {count}\nFolder: {path}\nThis cannot be undone. Project files are kept. Undo only restores visibility.",
+  cleanupButton: "Delete permanently ({count})",
+  cleanupDone: "Sessions deleted: {count}.",
+  cleanupPartial: "Deletion stopped after an error. Deleted: {deleted}. Remaining: {remaining}.",
+  cleanupUnknown: "Deletion stopped. Tidy could not verify which sessions remain.",
+  cleanupHiddenOnly: "The project was hidden, but its sessions changed before deletion. Nothing was deleted.",
+  cleanupUnavailable: "Session cleanup works for one local project at a time, excluding Global, remote servers and projects with worktrees.",
+  cleanupActive: "A session of this project is running or open. Close it and try again.",
+  cleanupUnverified: "Tidy could not verify exactly which sessions belong to this folder, so it will not delete any.",
+  cleanupChanged: "This project's sessions changed during confirmation. Nothing was changed.",
+  cleanupNone: "This folder has no sessions to delete. You can still hide the project.",
+  title: "Manage projects", search: "Search by name or path", clear: "Clear selection",
+  remove: "Remove from list", restore: "Restore project by path", archived: "Archived",
+  loading: "Loading projects…", empty: "No projects to show.", noMatch: "No matches",
+  error: "Could not load projects.", saveError: "Could not save your changes. Try again.",
+  restored: "Project restored", removed: "Project removed from list", path: "Absolute folder path",
+  unknown: "No removed project matches this path.", global: "Global",
+  filter: "Show",
+  filterAll: "All projects",
+  filterUnused: "Unused for over {count} months",
+  filterUnusedOne: "Unused for over a month",
+  filterMissing: "Folder not found",
+  selectAll: "Select all shown ({count})",
+  menuHide: "Hide this project", menuShow: "Show this project again", menuHidden: "Hidden from the list", undoShort: "Undo",
+  viewVisible: "In the list",
+  viewHidden: "Hidden",
+  showSelected: "Show in list",
+  emptyHidden: "No hidden projects.",
+  projectsStillListed: "This version of OpenCode still shows hidden projects in Home and the project picker. Their sessions leave the sidebar.",
+  readOnly: "Other computers may be able to reach OpenCode, so the list cannot be changed from here. If remote access is on, turn it off or allow changes with /tidy-remote in the terminal.",
+  remoteTitle: "Changes from Desktop with remote access",
+  remoteAllow: "Allow changes from Desktop for one hour while OpenCode's remote access is on? Anyone who can open OpenCode remotely could also see and change the hidden list. Files and conversations are kept.",
+  remoteBlock: "Changes from Desktop are allowed while remote access is on. Stop allowing them?",
+  remoteAllowed: "Desktop can change the list with remote access on for one hour.", remoteBlocked: "Desktop can no longer change the list with remote access on.",
+  serverUnavailable: "Tidy's server part is not answering. Nothing is hidden. Restart OpenCode and try again.",
+  desktopHint: "Files and conversations are always kept. To show a project again, open Hidden.",
+}
+
+const es = {
+  filterError: "No se puede filtrar esta lista de proyectos. Tidy está desactivado.",
+  locked: "Otro cliente está guardando. Inténtalo de nuevo en un minuto.",
+  confirmHide: "OpenCode Tidy: ¿ocultar estos proyectos de las listas ({count})?", confirmShow: "OpenCode Tidy: ¿volver a mostrar estos proyectos ({count})?",
+  damaged: "Preferencias de Tidy dañadas. Usa Gestionar proyectos o /recover-tidy para restaurar la copia anterior y conservar el archivo dañado.",
+  recover: "Restaurar preferencias de Tidy desde la copia", recovered: "Preferencias de Tidy restauradas.",
+  recoveryError: "Error de recuperación. Revisa projects.json y su copia .bak.",
+  notDamaged: "Las preferencias de Tidy están bien. No hay nada que recuperar.",
+  undo: "Deshacer última ocultación", undone: "Ocultación deshecha. El proyecto vuelve a estar visible.", nothingToUndo: "No hay nada que deshacer.",
+  cancel: "Cancelar",
+  cleanupOption: "Eliminar también las sesiones de este proyecto de forma permanente",
+  keepSessions: "Conservar las conversaciones",
+  cleanupTitle: "¿Eliminar las sesiones de forma permanente?",
+  cleanupConfirm: "Sesiones que se eliminarán, incluidas las subsesiones: {count}\nCarpeta: {path}\nNo se puede deshacer. Los archivos del proyecto se conservan. Deshacer solo recupera la visibilidad.",
+  cleanupButton: "Eliminar definitivamente ({count})",
+  cleanupDone: "Sesiones eliminadas: {count}.",
+  cleanupPartial: "El borrado se detuvo por un error. Eliminadas: {deleted}. Restantes: {remaining}.",
+  cleanupUnknown: "El borrado se detuvo. Tidy no pudo comprobar qué sesiones quedan.",
+  cleanupHiddenOnly: "El proyecto se ha ocultado, pero sus sesiones cambiaron antes del borrado. No se ha eliminado nada.",
+  cleanupUnavailable: "La limpieza de sesiones funciona con un proyecto local cada vez, excepto Global, servidores remotos y proyectos con worktrees.",
+  cleanupActive: "Hay una sesión de este proyecto en ejecución o abierta. Ciérrala y vuelve a intentarlo.",
+  cleanupUnverified: "Tidy no ha podido comprobar con exactitud qué sesiones pertenecen a esta carpeta, así que no eliminará ninguna.",
+  cleanupChanged: "Las sesiones del proyecto cambiaron durante la confirmación. No se ha modificado nada.",
+  cleanupNone: "Esta carpeta no tiene sesiones que eliminar. Puedes ocultar el proyecto igualmente.",
+  title: "Gestionar proyectos", search: "Buscar por nombre o ruta", clear: "Limpiar selección",
+  remove: "Quitar de la lista", restore: "Recuperar proyecto por ruta", archived: "Archivado",
+  loading: "Cargando proyectos…", empty: "No hay proyectos que mostrar.", noMatch: "Sin coincidencias",
+  error: "No se pudieron cargar los proyectos.", saveError: "No se pudieron guardar los cambios. Inténtalo de nuevo.",
+  restored: "Proyecto recuperado", removed: "Proyecto retirado de la lista", path: "Ruta absoluta de la carpeta",
+  unknown: "No hay ningún proyecto retirado con esa ruta.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos los proyectos",
+  filterUnused: "Sin usar desde hace más de {count} meses",
+  filterUnusedOne: "Sin usar desde hace más de un mes",
+  filterMissing: "Carpeta no encontrada",
+  selectAll: "Seleccionar todos los mostrados ({count})",
+  menuHide: "Ocultar este proyecto", menuShow: "Mostrar este proyecto de nuevo", menuHidden: "Quitado de la lista", undoShort: "Deshacer",
+  viewVisible: "En la lista",
+  viewHidden: "Ocultos",
+  showSelected: "Mostrar en la lista",
+  emptyHidden: "No hay proyectos ocultos.",
+  projectsStillListed: "Esta versión de OpenCode sigue mostrando los proyectos ocultos en Inicio y en el selector de proyectos. Sus sesiones desaparecen de la barra lateral.",
+  readOnly: "Es posible que otros equipos puedan acceder a OpenCode, así que la lista no se puede cambiar desde aquí. Si el acceso remoto está activado, desactívalo o permite los cambios con /tidy-remote en la terminal.",
+  remoteTitle: "Cambios desde Desktop con acceso remoto",
+  remoteAllow: "¿Permitir cambios desde Desktop durante una hora mientras el acceso remoto de OpenCode esté activado? Quien pueda abrir OpenCode a distancia también podrá ver y cambiar la lista de ocultos. Los archivos y las conversaciones se conservan.",
+  remoteBlock: "Los cambios desde Desktop están permitidos con el acceso remoto activado. ¿Quieres dejar de permitirlos?",
+  remoteAllowed: "Desktop puede cambiar la lista con el acceso remoto activado durante una hora.", remoteBlocked: "Desktop ya no puede cambiar la lista con el acceso remoto activado.",
+  serverUnavailable: "La parte de servidor de Tidy no responde. No hay nada oculto. Reinicia OpenCode e inténtalo de nuevo.",
+  desktopHint: "Los archivos y las conversaciones siempre se conservan. Para volver a mostrar un proyecto, abre Ocultos.",
+}
+
+const fr = {
+  filterError: "Impossible de filtrer cette liste de projets. Tidy est désactivé.",
+  locked: "Un autre client enregistre. Réessayez dans une minute.",
+  confirmHide: "OpenCode Tidy : masquer ces projets des listes ({count}) ?", confirmShow: "OpenCode Tidy : afficher de nouveau ces projets ({count}) ?",
+  damaged: "Préférences Tidy endommagées. Utilisez Gérer les projets ou /recover-tidy pour restaurer la sauvegarde précédente et conserver le fichier endommagé.",
+  recover: "Restaurer les préférences Tidy depuis la sauvegarde", recovered: "Préférences Tidy restaurées.",
+  recoveryError: "Échec de la restauration. Vérifiez projects.json et sa sauvegarde .bak.",
+  notDamaged: "Les préférences Tidy sont intactes. Rien à restaurer.",
+  undo: "Annuler le dernier masquage", undone: "Masquage annulé. Le projet est de nouveau visible.", nothingToUndo: "Rien à annuler.",
+  cancel: "Annuler",
+  cleanupOption: "Supprimer aussi définitivement les sessions de ce projet",
+  keepSessions: "Conserver les conversations",
+  cleanupTitle: "Supprimer définitivement les sessions ?",
+  cleanupConfirm: "Sessions à supprimer, sous-sessions comprises : {count}\nDossier : {path}\nAction irréversible. Les fichiers du projet sont conservés. Annuler ne rétablit que la visibilité.",
+  cleanupButton: "Supprimer définitivement ({count})",
+  cleanupDone: "Sessions supprimées : {count}.",
+  cleanupPartial: "Suppression interrompue par une erreur. Supprimées : {deleted}. Restantes : {remaining}.",
+  cleanupUnknown: "Suppression interrompue. Tidy n’a pas pu vérifier les sessions restantes.",
+  cleanupHiddenOnly: "Le projet a été masqué, mais ses sessions ont changé avant la suppression. Rien n’a été supprimé.",
+  cleanupUnavailable: "Le nettoyage des sessions fonctionne pour un seul projet local à la fois, hors Global, serveurs distants et projets avec worktrees.",
+  cleanupActive: "Une session de ce projet est en cours ou ouverte. Fermez-la et réessayez.",
+  cleanupUnverified: "Tidy n’a pas pu vérifier exactement quelles sessions appartiennent à ce dossier et n’en supprimera aucune.",
+  cleanupChanged: "Les sessions du projet ont changé pendant la confirmation. Rien n’a été modifié.",
+  cleanupNone: "Ce dossier n’a aucune session à supprimer. Vous pouvez quand même masquer le projet.",
+  title: "Gérer les projets", search: "Rechercher par nom ou chemin", clear: "Effacer la sélection",
+  remove: "Retirer de la liste", restore: "Rétablir un projet par son chemin", archived: "Archivé",
+  loading: "Chargement des projets…", empty: "Aucun projet à afficher.", noMatch: "Aucun résultat",
+  error: "Impossible de charger les projets.", saveError: "Échec de l’enregistrement. Réessayez.",
+  restored: "Projet rétabli", removed: "Projet retiré de la liste", path: "Chemin absolu du dossier",
+  unknown: "Aucun projet retiré ne correspond à ce chemin.", global: "Global",
+  filter: "Afficher",
+  filterAll: "Tous les projets",
+  filterUnused: "Inutilisés depuis plus de {count} mois",
+  filterUnusedOne: "Inutilisés depuis plus d’un mois",
+  filterMissing: "Dossier introuvable",
+  selectAll: "Sélectionner les affichés ({count})",
+  menuHide: "Masquer ce projet", menuShow: "Afficher de nouveau ce projet", menuHidden: "Retiré de la liste", undoShort: "Annuler",
+  viewVisible: "Dans la liste",
+  viewHidden: "Masqués",
+  showSelected: "Afficher dans la liste",
+  emptyHidden: "Aucun projet masqué.",
+  projectsStillListed: "Cette version d’OpenCode affiche encore les projets masqués dans l’accueil et le sélecteur de projets. Leurs sessions disparaissent de la barre latérale.",
+  readOnly: "D’autres ordinateurs peuvent peut-être accéder à OpenCode : la liste ne peut donc pas être modifiée ici. Si l’accès à distance est activé, désactivez-le ou autorisez les changements avec /tidy-remote dans le terminal.",
+  remoteTitle: "Changements depuis Desktop avec l’accès à distance",
+  remoteAllow: "Autoriser les changements depuis Desktop pendant une heure lorsque l’accès à distance d’OpenCode est activé ? Toute personne pouvant ouvrir OpenCode à distance pourra aussi voir et modifier la liste des projets masqués. Les fichiers et les conversations sont conservés.",
+  remoteBlock: "Les changements depuis Desktop sont autorisés lorsque l’accès à distance est activé. Ne plus les autoriser ?",
+  remoteAllowed: "Desktop peut modifier la liste lorsque l’accès à distance est activé, pendant une heure.", remoteBlocked: "Desktop ne peut plus modifier la liste lorsque l’accès à distance est activé.",
+  serverUnavailable: "La partie serveur de Tidy ne répond pas. Rien n’est masqué. Redémarrez OpenCode et réessayez.",
+  desktopHint: "Les fichiers et les conversations sont toujours conservés. Pour réafficher un projet, ouvrez Masqués.",
+}
+
+const de = {
+  filterError: "Diese Projektliste lässt sich nicht filtern. Tidy ist deaktiviert.",
+  locked: "Ein anderer Client speichert gerade. Versuche es in einer Minute erneut.",
+  confirmHide: "OpenCode Tidy: Diese Projekte aus den Listen ausblenden ({count})?", confirmShow: "OpenCode Tidy: Diese Projekte wieder anzeigen ({count})?",
+  damaged: "Tidy-Einstellungen beschädigt. Über Projekte verwalten oder /recover-tidy die vorherige Sicherung wiederherstellen und die beschädigte Datei behalten.",
+  recover: "Tidy-Einstellungen aus Sicherung wiederherstellen", recovered: "Tidy-Einstellungen wiederhergestellt.",
+  recoveryError: "Wiederherstellung fehlgeschlagen. projects.json und die .bak-Sicherung prüfen.",
+  notDamaged: "Die Tidy-Einstellungen sind in Ordnung. Nichts wiederherzustellen.",
+  undo: "Letztes Ausblenden rückgängig machen", undone: "Ausblenden rückgängig gemacht. Das Projekt ist wieder sichtbar.", nothingToUndo: "Nichts rückgängig zu machen.",
+  cancel: "Abbrechen",
+  cleanupOption: "Auch die Sitzungen dieses Projekts endgültig löschen",
+  keepSessions: "Unterhaltungen behalten",
+  cleanupTitle: "Sitzungen endgültig löschen?",
+  cleanupConfirm: "Zu löschende Sitzungen, einschließlich Untersitzungen: {count}\nOrdner: {path}\nDas lässt sich nicht rückgängig machen. Projektdateien bleiben erhalten. Rückgängig stellt nur die Sichtbarkeit wieder her.",
+  cleanupButton: "Endgültig löschen ({count})",
+  cleanupDone: "Gelöschte Sitzungen: {count}.",
+  cleanupPartial: "Löschen nach einem Fehler abgebrochen. Gelöscht: {deleted}. Verbleibend: {remaining}.",
+  cleanupUnknown: "Löschen abgebrochen. Tidy konnte nicht prüfen, welche Sitzungen übrig sind.",
+  cleanupHiddenOnly: "Das Projekt wurde ausgeblendet, aber seine Sitzungen haben sich vor dem Löschen geändert. Nichts wurde gelöscht.",
+  cleanupUnavailable: "Sitzungen lassen sich jeweils nur für ein lokales Projekt löschen, nicht für Global, Remote-Server oder Projekte mit Worktrees.",
+  cleanupActive: "Eine Sitzung dieses Projekts läuft oder ist geöffnet. Schließe sie und versuche es erneut.",
+  cleanupUnverified: "Tidy konnte nicht genau prüfen, welche Sitzungen zu diesem Ordner gehören, und löscht daher keine.",
+  cleanupChanged: "Die Sitzungen des Projekts haben sich während der Bestätigung geändert. Nichts wurde geändert.",
+  cleanupNone: "Dieser Ordner hat keine Sitzungen zum Löschen. Das Projekt kann trotzdem ausgeblendet werden.",
+  title: "Projekte verwalten", search: "Nach Name oder Pfad suchen", clear: "Auswahl aufheben",
+  remove: "Aus Liste entfernen", restore: "Projekt über Pfad wiederherstellen", archived: "Archiviert",
+  loading: "Projekte werden geladen…", empty: "Keine Projekte vorhanden.", noMatch: "Keine Treffer",
+  error: "Projekte konnten nicht geladen werden.", saveError: "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+  restored: "Projekt wiederhergestellt", removed: "Projekt aus der Liste entfernt", path: "Absoluter Ordnerpfad",
+  unknown: "Kein entferntes Projekt entspricht diesem Pfad.", global: "Global",
+  filter: "Anzeigen",
+  filterAll: "Alle Projekte",
+  filterUnused: "Seit über {count} Monaten ungenutzt",
+  filterUnusedOne: "Seit über einem Monat ungenutzt",
+  filterMissing: "Ordner nicht gefunden",
+  selectAll: "Alle angezeigten auswählen ({count})",
+  menuHide: "Dieses Projekt ausblenden", menuShow: "Dieses Projekt wieder anzeigen", menuHidden: "Aus der Liste ausgeblendet", undoShort: "Rückgängig",
+  viewVisible: "In der Liste",
+  viewHidden: "Ausgeblendet",
+  showSelected: "In Liste anzeigen",
+  emptyHidden: "Keine ausgeblendeten Projekte.",
+  projectsStillListed: "Diese OpenCode-Version zeigt ausgeblendete Projekte weiterhin auf der Startseite und in der Projektauswahl. Ihre Sitzungen verschwinden aus der Seitenleiste.",
+  readOnly: "Andere Computer können möglicherweise auf OpenCode zugreifen, daher lässt sich die Liste hier nicht ändern. Falls der Fernzugriff aktiv ist, schalte ihn aus oder erlaube Änderungen mit /tidy-remote im Terminal.",
+  remoteTitle: "Änderungen in Desktop bei aktivem Fernzugriff",
+  remoteAllow: "Änderungen in Desktop eine Stunde lang erlauben, während der Fernzugriff von OpenCode aktiv ist? Wer OpenCode aus der Ferne öffnen kann, kann dann auch die Liste der ausgeblendeten Projekte sehen und ändern. Dateien und Unterhaltungen bleiben erhalten.",
+  remoteBlock: "Änderungen in Desktop sind bei aktivem Fernzugriff erlaubt. Nicht mehr erlauben?",
+  remoteAllowed: "Desktop kann die Liste bei aktivem Fernzugriff eine Stunde lang ändern.", remoteBlocked: "Desktop kann die Liste bei aktivem Fernzugriff nicht mehr ändern.",
+  serverUnavailable: "Der Serverteil von Tidy antwortet nicht. Es ist nichts ausgeblendet. Starte OpenCode neu und versuche es erneut.",
+  desktopHint: "Dateien und Chats bleiben immer erhalten. Um ein Projekt wieder anzuzeigen, öffne „Ausgeblendet“.",
+}
+
+const it = {
+  filterError: "Impossibile filtrare questo elenco di progetti. Tidy è disattivato.",
+  locked: "Un altro client sta salvando. Riprova tra un minuto.",
+  confirmHide: "OpenCode Tidy: nascondere questi progetti dagli elenchi ({count})?", confirmShow: "OpenCode Tidy: mostrare di nuovo questi progetti ({count})?",
+  damaged: "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
+  recover: "Ripristina le preferenze di Tidy dal backup", recovered: "Preferenze di Tidy ripristinate.",
+  recoveryError: "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
+  notDamaged: "Le preferenze di Tidy sono integre. Niente da ripristinare.",
+  undo: "Annulla l’ultimo occultamento", undone: "Occultamento annullato. Il progetto è di nuovo visibile.", nothingToUndo: "Niente da annullare.",
+  cancel: "Annulla",
+  cleanupOption: "Elimina definitivamente anche le sessioni di questo progetto",
+  keepSessions: "Mantieni le conversazioni",
+  cleanupTitle: "Eliminare definitivamente le sessioni?",
+  cleanupConfirm: "Sessioni da eliminare, comprese le sottosessioni: {count}\nCartella: {path}\nL’operazione è irreversibile. I file del progetto vengono mantenuti. Annulla ripristina solo la visibilità.",
+  cleanupButton: "Elimina definitivamente ({count})",
+  cleanupDone: "Sessioni eliminate: {count}.",
+  cleanupPartial: "Eliminazione interrotta da un errore. Eliminate: {deleted}. Rimanenti: {remaining}.",
+  cleanupUnknown: "Eliminazione interrotta. Tidy non ha potuto verificare quali sessioni restano.",
+  cleanupHiddenOnly: "Il progetto è stato nascosto, ma le sue sessioni sono cambiate prima dell’eliminazione. Non è stato eliminato nulla.",
+  cleanupUnavailable: "La pulizia delle sessioni funziona con un solo progetto locale alla volta, esclusi Global, server remoti e progetti con worktree.",
+  cleanupActive: "Una sessione di questo progetto è in esecuzione o aperta. Chiudila e riprova.",
+  cleanupUnverified: "Tidy non ha potuto verificare con esattezza quali sessioni appartengono a questa cartella, quindi non ne eliminerà nessuna.",
+  cleanupChanged: "Le sessioni del progetto sono cambiate durante la conferma. Non è stato modificato nulla.",
+  cleanupNone: "Questa cartella non ha sessioni da eliminare. Puoi comunque nascondere il progetto.",
+  title: "Gestisci progetti", search: "Cerca per nome o percorso", clear: "Annulla selezione",
+  remove: "Rimuovi dall’elenco", restore: "Ripristina progetto dal percorso", archived: "Archiviato",
+  loading: "Caricamento progetti…", empty: "Nessun progetto da mostrare.", noMatch: "Nessun risultato",
+  error: "Impossibile caricare i progetti.", saveError: "Impossibile salvare le modifiche. Riprova.",
+  restored: "Progetto ripristinato", removed: "Progetto rimosso dall’elenco", path: "Percorso assoluto della cartella",
+  unknown: "Nessun progetto rimosso corrisponde al percorso.", global: "Globale",
+  filter: "Mostra",
+  filterAll: "Tutti i progetti",
+  filterUnused: "Non usati da oltre {count} mesi",
+  filterUnusedOne: "Non usati da oltre un mese",
+  filterMissing: "Cartella non trovata",
+  selectAll: "Seleziona tutti i mostrati ({count})",
+  menuHide: "Nascondi questo progetto", menuShow: "Mostra di nuovo questo progetto", menuHidden: "Nascosto dall’elenco", undoShort: "Annulla",
+  viewVisible: "Nell’elenco",
+  viewHidden: "Nascosti",
+  showSelected: "Mostra nell’elenco",
+  emptyHidden: "Nessun progetto nascosto.",
+  projectsStillListed: "Questa versione di OpenCode mostra ancora i progetti nascosti nella Home e nel selettore dei progetti. Le loro sessioni spariscono dalla barra laterale.",
+  readOnly: "Altri computer potrebbero accedere a OpenCode, quindi l’elenco non si può modificare da qui. Se l’accesso remoto è attivo, disattivalo oppure consenti le modifiche con /tidy-remote nel terminale.",
+  remoteTitle: "Modifiche da Desktop con l’accesso remoto",
+  remoteAllow: "Consentire le modifiche da Desktop per un’ora mentre l’accesso remoto di OpenCode è attivo? Chi può aprire OpenCode da remoto potrà anche vedere e modificare l’elenco dei progetti nascosti. File e conversazioni vengono conservati.",
+  remoteBlock: "Le modifiche da Desktop sono consentite con l’accesso remoto attivo. Vuoi smettere di consentirle?",
+  remoteAllowed: "Desktop può modificare l’elenco con l’accesso remoto attivo per un’ora.", remoteBlocked: "Desktop non può più modificare l’elenco con l’accesso remoto attivo.",
+  serverUnavailable: "La parte server di Tidy non risponde. Non è nascosto nulla. Riavvia OpenCode e riprova.",
+  desktopHint: "I file e le conversazioni vengono sempre conservati. Per mostrare di nuovo un progetto, apri Nascosti.",
+}
+
+const pt = {
+  filterError: "Não é possível filtrar esta lista de projetos. O Tidy está desativado.",
+  locked: "Outro cliente está a guardar. Tente novamente dentro de um minuto.",
+  confirmHide: "OpenCode Tidy: ocultar estes projetos das listas ({count})?", confirmShow: "OpenCode Tidy: voltar a mostrar estes projetos ({count})?",
+  damaged: "Preferências do Tidy danificadas. Use Gerir projetos ou /recover-tidy para restaurar a cópia anterior e manter o ficheiro danificado.",
+  recover: "Restaurar preferências do Tidy a partir da cópia", recovered: "Preferências do Tidy restauradas.",
+  recoveryError: "Falha na recuperação. Verifique projects.json e a cópia .bak.",
+  notDamaged: "As preferências do Tidy estão em ordem. Não há nada a recuperar.",
+  undo: "Desfazer a última ocultação", undone: "Ocultação desfeita. O projeto voltou a estar visível.", nothingToUndo: "Não há nada para desfazer.",
+  cancel: "Cancelar",
+  cleanupOption: "Eliminar também, de forma permanente, as sessões deste projeto",
+  keepSessions: "Manter as conversas",
+  cleanupTitle: "Eliminar as sessões de forma permanente?",
+  cleanupConfirm: "Sessões a eliminar, incluindo subsessões: {count}\nPasta: {path}\nNão é possível desfazer. Os ficheiros do projeto são mantidos. Desfazer só repõe a visibilidade.",
+  cleanupButton: "Eliminar definitivamente ({count})",
+  cleanupDone: "Sessões eliminadas: {count}.",
+  cleanupPartial: "A eliminação parou devido a um erro. Eliminadas: {deleted}. Restantes: {remaining}.",
+  cleanupUnknown: "A eliminação parou. O Tidy não conseguiu verificar que sessões restam.",
+  cleanupHiddenOnly: "O projeto foi ocultado, mas as sessões mudaram antes da eliminação. Nada foi eliminado.",
+  cleanupUnavailable: "A limpeza de sessões funciona com um projeto local de cada vez, exceto Global, servidores remotos e projetos com worktrees.",
+  cleanupActive: "Há uma sessão deste projeto em execução ou aberta. Feche-a e tente novamente.",
+  cleanupUnverified: "O Tidy não conseguiu verificar com exatidão que sessões pertencem a esta pasta e não eliminará nenhuma.",
+  cleanupChanged: "As sessões do projeto mudaram durante a confirmação. Nada foi alterado.",
+  cleanupNone: "Esta pasta não tem sessões para eliminar. Pode ocultar o projeto na mesma.",
+  title: "Gerir projetos", search: "Pesquisar por nome ou caminho", clear: "Limpar seleção",
+  remove: "Remover da lista", restore: "Restaurar projeto pelo caminho", archived: "Arquivado",
+  loading: "A carregar projetos…", empty: "Não há projetos a apresentar.", noMatch: "Sem resultados",
+  error: "Não foi possível carregar os projetos.", saveError: "Não foi possível guardar as alterações. Tente de novo.",
+  restored: "Projeto restaurado", removed: "Projeto removido da lista", path: "Caminho absoluto da pasta",
+  unknown: "Nenhum projeto removido corresponde a este caminho.", global: "Global",
+  filter: "Mostrar",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem utilização há mais de {count} meses",
+  filterUnusedOne: "Sem utilização há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os apresentados ({count})",
+  menuHide: "Ocultar este projeto", menuShow: "Mostrar este projeto novamente", menuHidden: "Oculto da lista", undoShort: "Anular",
+  viewVisible: "Na lista",
+  viewHidden: "Ocultos",
+  showSelected: "Mostrar na lista",
+  emptyHidden: "Não há projetos ocultos.",
+  projectsStillListed: "Esta versão do OpenCode ainda mostra os projetos ocultos no Início e no seletor de projetos. As sessões desaparecem da barra lateral.",
+  readOnly: "É possível que outros computadores consigam aceder ao OpenCode, por isso a lista não pode ser alterada aqui. Se o acesso remoto estiver ativo, desative-o ou permita as alterações com /tidy-remote no terminal.",
+  remoteTitle: "Alterações no Desktop com acesso remoto",
+  remoteAllow: "Permitir alterações no Desktop durante uma hora enquanto o acesso remoto do OpenCode estiver ativo? Quem puder abrir o OpenCode à distância também poderá ver e alterar a lista de projetos ocultos. Os ficheiros e as conversas são mantidos.",
+  remoteBlock: "As alterações no Desktop estão permitidas com o acesso remoto ativo. Quer deixar de as permitir?",
+  remoteAllowed: "O Desktop pode alterar a lista com o acesso remoto ativo durante uma hora.", remoteBlocked: "O Desktop já não pode alterar a lista com o acesso remoto ativo.",
+  serverUnavailable: "A parte de servidor do Tidy não responde. Nada está oculto. Reinicie o OpenCode e tente de novo.",
+  desktopHint: "Os ficheiros e as conversas são sempre mantidos. Para voltar a ver um projeto, abra Ocultos.",
+}
+
+const br = {
+  ...pt,
+  cleanupConfirm: "Sessões a excluir, incluindo subsessões: {count}\nPasta: {path}\nNão é possível desfazer. Os arquivos do projeto são mantidos. Desfazer só restaura a visibilidade.",
+  cleanupOption: "Excluir também, de forma permanente, as sessões deste projeto", cleanupTitle: "Excluir as sessões de forma permanente?",
+  cleanupButton: "Excluir permanentemente ({count})", cleanupDone: "Sessões excluídas: {count}.",
+  title: "Gerenciar projetos", search: "Buscar por nome ou caminho",
+  locked: "Outro cliente está salvando. Tente novamente em um minuto.",
+  confirmHide: "OpenCode Tidy: ocultar estes projetos das listas ({count})?", confirmShow: "OpenCode Tidy: exibir estes projetos novamente ({count})?",
+  damaged: "Preferências do Tidy danificadas. Use Gerenciar projetos ou /recover-tidy para restaurar o backup anterior e manter o arquivo danificado.",
+  recover: "Restaurar preferências do Tidy a partir do backup",
+  loading: "Carregando projetos…", empty: "Não há projetos para exibir.", noMatch: "Nenhum resultado",
+  saveError: "Não foi possível salvar as alterações. Tente novamente.",
+  filter: "Exibir",
+  filterAll: "Todos os projetos",
+  filterUnused: "Sem uso há mais de {count} meses",
+  filterUnusedOne: "Sem uso há mais de um mês",
+  filterMissing: "Pasta não encontrada",
+  selectAll: "Selecionar todos os exibidos ({count})",
+  menuHide: "Ocultar este projeto", menuShow: "Exibir este projeto novamente", menuHidden: "Oculto da lista", undoShort: "Desfazer",
+  viewVisible: "Na lista",
+  viewHidden: "Ocultos",
+  showSelected: "Mostrar na lista",
+  emptyHidden: "Nenhum projeto oculto.",
+  projectsStillListed: "Esta versão do OpenCode ainda mostra os projetos ocultos no Início e no seletor de projetos. As sessões deles somem da barra lateral.",
+  readOnly: "Outros computadores talvez consigam acessar o OpenCode, então a lista não pode ser alterada por aqui. Se o acesso remoto estiver ativado, desative-o ou permita alterações com /tidy-remote no terminal.",
+  remoteTitle: "Alterações no Desktop com acesso remoto",
+  remoteAllow: "Permitir alterações no Desktop por uma hora enquanto o acesso remoto do OpenCode estiver ativado? Quem puder abrir o OpenCode remotamente também poderá ver e alterar a lista de projetos ocultos. Os arquivos e as conversas são mantidos.",
+  remoteBlock: "As alterações no Desktop estão permitidas com o acesso remoto ativado. Quer deixar de permiti-las?",
+  remoteAllowed: "O Desktop pode alterar a lista com o acesso remoto ativado por uma hora.", remoteBlocked: "O Desktop não pode mais alterar a lista com o acesso remoto ativado.",
+  serverUnavailable: "A parte de servidor do Tidy não está respondendo. Nada está oculto. Reinicie o OpenCode e tente novamente.",
+  desktopHint: "Os arquivos e as conversas são sempre mantidos. Para exibir um projeto novamente, abra Ocultos.",
+}
+
+const zh = {
+  filterError: "无法筛选此项目列表。Tidy 已停用。",
+  locked: "另一个客户端正在保存。请一分钟后重试。",
+  confirmHide: "OpenCode Tidy：要从列表中隐藏这些项目吗（{count}）？", confirmShow: "OpenCode Tidy：要重新显示这些项目吗（{count}）？",
+  damaged: "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
+  recover: "从备份恢复 Tidy 偏好设置", recovered: "已恢复 Tidy 偏好设置。",
+  recoveryError: "恢复失败。请检查 projects.json 及其 .bak 备份。",
+  notDamaged: "Tidy 偏好设置正常，无需恢复。",
+  undo: "撤销上次隐藏", undone: "已撤销隐藏，项目重新可见。", nothingToUndo: "没有可撤销的操作。",
+  cancel: "取消",
+  cleanupOption: "同时永久删除此项目的会话",
+  keepSessions: "保留对话",
+  cleanupTitle: "永久删除会话？",
+  cleanupConfirm: "将删除的会话（含子会话）：{count}\n文件夹：{path}\n此操作无法撤销。项目文件会保留。撤销仅恢复可见性。",
+  cleanupButton: "永久删除（{count}）",
+  cleanupDone: "已删除会话：{count}。",
+  cleanupPartial: "删除因错误而中止。已删除：{deleted}。剩余：{remaining}。",
+  cleanupUnknown: "删除已中止。Tidy 无法确认剩余的会话。",
+  cleanupHiddenOnly: "项目已隐藏，但其会话在删除前发生了变化。未删除任何内容。",
+  cleanupUnavailable: "会话清理每次仅适用于一个本地项目，不包括 Global、远程服务器和带有工作树的项目。",
+  cleanupActive: "此项目有会话正在运行或已打开。请关闭后重试。",
+  cleanupUnverified: "Tidy 无法准确确认哪些会话属于此文件夹，因此不会删除任何会话。",
+  cleanupChanged: "确认期间项目的会话发生了变化。未做任何更改。",
+  cleanupNone: "此文件夹没有可删除的会话。你仍可隐藏该项目。",
+  title: "管理项目", search: "按名称或路径搜索", clear: "清除选择",
+  remove: "从列表中移除", restore: "按路径恢复项目", archived: "已归档",
+  loading: "正在加载项目…", empty: "暂无项目。", noMatch: "未找到匹配项",
+  error: "无法加载项目。", saveError: "无法保存更改，请重试。",
+  restored: "已恢复项目", removed: "已从列表中移除项目", path: "文件夹的绝对路径",
+  unknown: "找不到与该路径匹配的已移除项目。", global: "全局",
+  filter: "显示",
+  filterAll: "所有项目",
+  filterUnused: "超过 {count} 个月未使用",
+  filterUnusedOne: "超过 1 个月未使用",
+  filterMissing: "找不到文件夹",
+  selectAll: "全选已显示项 ({count})",
+  menuHide: "隐藏此项目", menuShow: "重新显示此项目", menuHidden: "已从列表中隐藏", undoShort: "撤销",
+  viewVisible: "列表中",
+  viewHidden: "已隐藏",
+  showSelected: "在列表中显示",
+  emptyHidden: "没有隐藏的项目。",
+  projectsStillListed: "此版本的 OpenCode 仍会在主页和项目选择器中显示已隐藏的项目。它们的会话会从侧边栏消失。",
+  readOnly: "其他电脑可能可以访问 OpenCode，因此无法在此更改列表。如果已开启远程访问，请将其关闭，或在终端中用 /tidy-remote 允许更改。",
+  remoteTitle: "远程访问开启时在 Desktop 中更改",
+  remoteAllow: "要在 OpenCode 远程访问开启时允许在 Desktop 中更改一小时吗？能够远程打开 OpenCode 的人也将可以查看和更改隐藏列表。文件和对话会保留。",
+  remoteBlock: "当前允许在远程访问开启时从 Desktop 更改。要停止允许吗？",
+  remoteAllowed: "远程访问开启时，Desktop 可以在一小时内更改列表。", remoteBlocked: "远程访问开启时，Desktop 不能再更改列表。",
+  serverUnavailable: "Tidy 的服务器部分没有响应。当前没有隐藏任何内容。请重启 OpenCode 后重试。",
+  desktopHint: "文件和对话始终保留。要重新显示项目，请打开“已隐藏”。",
+}
+
+const ja = {
+  filterError: "このプロジェクト一覧は絞り込めません。Tidy は無効です。",
+  locked: "別のクライアントが保存中です。1 分後にもう一度お試しください。",
+  confirmHide: "OpenCode Tidy：これらのプロジェクトを一覧から非表示にしますか？（{count}）", confirmShow: "OpenCode Tidy：これらのプロジェクトを再表示しますか？（{count}）",
+  damaged: "Tidy の設定が破損しています。「プロジェクトを管理」または /recover-tidy で破損ファイルを保持し、前回のバックアップを復元できます。",
+  recover: "バックアップから Tidy の設定を復元", recovered: "Tidy の設定を復元しました。",
+  recoveryError: "復元できません。projects.json と .bak バックアップを確認してください。",
+  notDamaged: "Tidy の設定は正常です。復元の必要はありません。",
+  undo: "直前の非表示を取り消す", undone: "非表示を取り消しました。プロジェクトが再び表示されます。", nothingToUndo: "取り消す操作はありません。",
+  cancel: "キャンセル",
+  cleanupOption: "このプロジェクトのセッションも完全に削除する",
+  keepSessions: "会話を残す",
+  cleanupTitle: "セッションを完全に削除しますか？",
+  cleanupConfirm: "削除するセッション（サブセッションを含む）：{count}\nフォルダー：{path}\n元に戻せません。プロジェクトのファイルは残ります。取り消しで戻るのは表示だけです。",
+  cleanupButton: "完全に削除（{count}）",
+  cleanupDone: "削除したセッション：{count}。",
+  cleanupPartial: "エラーで削除を中止しました。削除：{deleted}。残り：{remaining}。",
+  cleanupUnknown: "削除を中止しました。残っているセッションを Tidy で確認できません。",
+  cleanupHiddenOnly: "プロジェクトは非表示にしましたが、削除前にセッションが変わりました。何も削除していません。",
+  cleanupUnavailable: "セッションの削除は一度に 1 つのローカルプロジェクトでのみ使えます。Global、リモートサーバー、ワークツリーのあるプロジェクトは対象外です。",
+  cleanupActive: "このプロジェクトのセッションが実行中か開いています。閉じてから再試行してください。",
+  cleanupUnverified: "このフォルダーに属するセッションを正確に確認できないため、Tidy は何も削除しません。",
+  cleanupChanged: "確認中にプロジェクトのセッションが変わりました。何も変更していません。",
+  cleanupNone: "このフォルダーに削除するセッションはありません。プロジェクトは非表示にできます。",
+  title: "プロジェクトの管理", search: "名前またはパスで検索", clear: "選択を解除",
+  remove: "一覧から削除", restore: "パスでプロジェクトを復元", archived: "アーカイブ済み",
+  loading: "プロジェクトを読み込み中…", empty: "表示するプロジェクトはありません。", noMatch: "該当なし",
+  error: "プロジェクトを読み込めませんでした。", saveError: "保存できませんでした。もう一度お試しください。",
+  restored: "プロジェクトを復元しました", removed: "一覧から削除しました", path: "フォルダーの絶対パス",
+  unknown: "指定したパスに一致する削除済みの項目がありません。", global: "グローバル",
+  filter: "表示",
+  filterAll: "すべてのプロジェクト",
+  filterUnused: "{count} か月を超えて未使用",
+  filterUnusedOne: "1 か月を超えて未使用",
+  filterMissing: "フォルダーが見つかりません",
+  selectAll: "表示中をすべて選択 ({count})",
+  menuHide: "このプロジェクトを非表示にする", menuShow: "このプロジェクトを再表示する", menuHidden: "一覧から非表示にしました", undoShort: "元に戻す",
+  viewVisible: "一覧に表示中",
+  viewHidden: "非表示",
+  showSelected: "一覧に表示",
+  emptyHidden: "非表示のプロジェクトはありません。",
+  projectsStillListed: "このバージョンの OpenCode では、非表示のプロジェクトがホームとプロジェクト選択に引き続き表示されます。セッションはサイドバーから消えます。",
+  readOnly: "他のコンピューターから OpenCode にアクセスできる可能性があるため、ここでは一覧を変更できません。リモートアクセスが有効な場合は、無効にするか、ターミナルの /tidy-remote で変更を許可してください。",
+  remoteTitle: "リモートアクセス中の Desktop からの変更",
+  remoteAllow: "OpenCode のリモートアクセスが有効な間も Desktop からの変更を 1 時間許可しますか？OpenCode をリモートで開ける人は、非表示の一覧を見たり変更したりできるようになります。ファイルと会話は保持されます。",
+  remoteBlock: "リモートアクセス中の Desktop からの変更は許可されています。許可を取り消しますか？",
+  remoteAllowed: "リモートアクセス中も 1 時間は Desktop から一覧を変更できます。", remoteBlocked: "リモートアクセス中は Desktop から一覧を変更できなくなりました。",
+  serverUnavailable: "Tidy のサーバー部分が応答していません。何も非表示になっていません。OpenCode を再起動してもう一度お試しください。",
+  desktopHint: "ファイルと会話は常に保持されます。プロジェクトを再表示するには「非表示」を開いてください。",
+}
+
+const ko = {
+  filterError: "이 프로젝트 목록을 필터링할 수 없어 Tidy를 비활성화했습니다.",
+  locked: "다른 클라이언트가 저장하는 중입니다. 1분 후에 다시 시도하세요.",
+  confirmHide: "OpenCode Tidy: 이 프로젝트를 목록에서 숨길까요? ({count})", confirmShow: "OpenCode Tidy: 이 프로젝트를 다시 표시할까요? ({count})",
+  damaged: "Tidy 설정이 손상되었습니다. 프로젝트 관리 또는 /recover-tidy로 손상된 파일을 보존하고 이전 백업을 복원하세요.",
+  recover: "백업에서 Tidy 설정 복원", recovered: "Tidy 설정을 복원했습니다.",
+  recoveryError: "복원 실패. projects.json과 .bak 백업을 확인하세요.",
+  notDamaged: "Tidy 설정에 문제가 없습니다. 복원할 내용이 없습니다.",
+  undo: "마지막 숨기기 실행 취소", undone: "숨기기를 취소했습니다. 프로젝트가 다시 표시됩니다.", nothingToUndo: "실행 취소할 작업이 없습니다.",
+  cancel: "취소",
+  cleanupOption: "이 프로젝트의 세션도 영구 삭제",
+  keepSessions: "대화 유지",
+  cleanupTitle: "세션을 영구 삭제할까요?",
+  cleanupConfirm: "삭제할 세션(하위 세션 포함): {count}\n폴더: {path}\n되돌릴 수 없습니다. 프로젝트 파일은 유지됩니다. 실행 취소는 표시 상태만 복원합니다.",
+  cleanupButton: "영구 삭제({count})",
+  cleanupDone: "삭제한 세션: {count}.",
+  cleanupPartial: "오류로 삭제를 중단했습니다. 삭제: {deleted}. 남음: {remaining}.",
+  cleanupUnknown: "삭제를 중단했습니다. Tidy가 남은 세션을 확인할 수 없습니다.",
+  cleanupHiddenOnly: "프로젝트는 숨겼지만 삭제 전에 세션이 변경되었습니다. 아무것도 삭제하지 않았습니다.",
+  cleanupUnavailable: "세션 정리는 한 번에 로컬 프로젝트 하나에만 사용할 수 있으며 Global, 원격 서버, 워크트리가 있는 프로젝트는 제외됩니다.",
+  cleanupActive: "이 프로젝트의 세션이 실행 중이거나 열려 있습니다. 닫은 후 다시 시도하세요.",
+  cleanupUnverified: "이 폴더에 속한 세션을 정확히 확인할 수 없어 Tidy는 아무것도 삭제하지 않습니다.",
+  cleanupChanged: "확인하는 동안 프로젝트 세션이 변경되었습니다. 아무것도 변경하지 않았습니다.",
+  cleanupNone: "이 폴더에는 삭제할 세션이 없습니다. 프로젝트는 숨길 수 있습니다.",
+  title: "프로젝트 관리", search: "이름 또는 경로로 검색", clear: "선택 해제",
+  remove: "목록에서 제거", restore: "경로로 프로젝트 복원", archived: "보관됨",
+  loading: "프로젝트 불러오는 중…", empty: "표시할 프로젝트가 없습니다.", noMatch: "검색 결과 없음",
+  error: "프로젝트를 불러올 수 없습니다.", saveError: "저장하지 못했습니다. 다시 시도하세요.",
+  restored: "프로젝트가 복원되었습니다", removed: "목록에서 프로젝트를 제거했습니다", path: "폴더의 절대 경로",
+  unknown: "이 경로에 해당하는 제거된 프로젝트가 없습니다.", global: "전역",
+  filter: "표시",
+  filterAll: "모든 프로젝트",
+  filterUnused: "{count}개월 넘게 사용하지 않음",
+  filterUnusedOne: "1개월 넘게 사용하지 않음",
+  filterMissing: "폴더를 찾을 수 없음",
+  selectAll: "표시된 항목 모두 선택 ({count})",
+  menuHide: "이 프로젝트 숨기기", menuShow: "이 프로젝트 다시 표시", menuHidden: "목록에서 숨겼습니다", undoShort: "실행 취소",
+  viewVisible: "목록에 있음",
+  viewHidden: "숨김",
+  showSelected: "목록에 표시",
+  emptyHidden: "숨긴 프로젝트가 없습니다.",
+  projectsStillListed: "이 버전의 OpenCode는 숨긴 프로젝트를 홈과 프로젝트 선택기에 계속 표시합니다. 해당 세션은 사이드바에서 사라집니다.",
+  readOnly: "다른 컴퓨터에서 OpenCode에 접근할 수도 있어 여기에서는 목록을 변경할 수 없습니다. 원격 액세스가 켜져 있다면 끄거나 터미널에서 /tidy-remote로 변경을 허용하세요.",
+  remoteTitle: "원격 액세스 중 Desktop에서 변경",
+  remoteAllow: "OpenCode 원격 액세스가 켜져 있는 동안 한 시간 동안 Desktop에서 변경하도록 허용할까요? OpenCode를 원격으로 열 수 있는 사람도 숨긴 목록을 보고 변경할 수 있게 됩니다. 파일과 대화는 유지됩니다.",
+  remoteBlock: "원격 액세스가 켜져 있을 때 Desktop에서의 변경이 허용되어 있습니다. 더 이상 허용하지 않을까요?",
+  remoteAllowed: "원격 액세스가 켜져 있어도 한 시간 동안 Desktop에서 목록을 변경할 수 있습니다.", remoteBlocked: "원격 액세스가 켜져 있으면 이제 Desktop에서 목록을 변경할 수 없습니다.",
+  serverUnavailable: "Tidy의 서버 부분이 응답하지 않습니다. 숨겨진 항목이 없습니다. OpenCode를 다시 시작한 후 다시 시도하세요.",
+  desktopHint: "파일과 대화는 항상 유지됩니다. 프로젝트를 다시 표시하려면 ‘숨김’을 여세요.",
+}
+
+// Replace {name} placeholders. Unknown names stay visible instead of vanishing.
+function format(template, values) {
+  return template.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match)
+}
+
+const messages = { en, es, fr, de, it, pt, "pt-BR": br, zh, ja, ko }
+function language(locale) {
+  const tag = String(locale || "en").split(/[.@]/)[0].replaceAll("_", "-").toLowerCase()
+  if (tag === "pt-br") return "pt-BR"
+  const base = tag.split("-")[0]
+  return Object.hasOwn(messages, base) ? base : "en"
+}
+module.exports = { messages, language, format }
+
+return module.exports
+})()
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
 const ID = "opencode-tidy"
 const TOOL = "tidy_visibility"
+// What OpenCode's permission prompt names when a batch is about to be applied.
+const HIDE = "tidy_hide", SHOW = "tidy_show"
 const input = {
   type: "object",
   properties: {
@@ -1029,7 +1622,7 @@ const input = {
       type: "string",
       enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"],
       description: "list returns all hidden paths and their count. hide and restore act on one project at a time. Batches and imports need preview, then a "
-        + "separate yes from the person, then apply with the token (or cancel). diagnose checks hidden folders "
+        + "separate yes from the person, then apply with the token (or cancel). OpenCode also asks the person before apply. diagnose checks hidden folders "
         + "read-only. export saves a dated copy; backups lists copies. projects lists visible projects from "
         + "Tidy's local copy, least recently used first.",
     },
@@ -1143,18 +1736,50 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   // Trusted catalog: this location's own project metadata only. No sessions.
   const projects = current && current.id !== "global" && typeof current.canonical === "string"
     && isAbsolute(current.canonical) ? [{ worktree: current.canonical }] : []
-  let engine
-  async function execute(request) {
-    const value = local()
-      ? await (engine ??= create()).run(request)
-      : { status: "unsupported-host", paths: [], count: 0 }
-    return { content: JSON.stringify(value), metadata: value }
+  const text = locales.messages[locales.language(env.LC_ALL || env.LC_MESSAGES || env.LANG
+    || Intl.DateTimeFormat().resolvedOptions().locale)]
+  let engine, asks = false
+  const answer = value => ({ content: JSON.stringify(value), metadata: value })
+  const nothing = status => answer({ status, paths: [], count: 0 })
+  async function execute(request, context) {
+    if (!local()) return nothing("unsupported-host")
+    engine ??= create()
+    if (request?.action !== "apply") return answer(await engine.run(request))
+    const review = engine.review(request.token)
+    if (review) {
+      if (!asks) return nothing("no-confirmation")
+      try {
+        await ctx.permission.assert({
+          sessionID: context.sessionID,
+          agent: context.agent,
+          source: { type: "tool", messageID: context.messageID, id: context.id },
+          action: review.hide ? HIDE : SHOW,
+          resources: review.paths,
+        })
+      } catch (error) {
+        // A refusal spends the token. OpenCode tells the agent why.
+        await engine.run({ action: "cancel", token: request.token })
+        throw error
+      }
+      // The person may have taken a while to answer.
+      if (!local()) return nothing("unsupported-host")
+    }
+    return answer(await engine.run(request, review))
+  }
+  // OpenCode allows every action unless a rule says otherwise. For Tidy's own
+  // two actions that is not an answer from the person, so it becomes a question.
+  function evaluate(event) {
+    if (event.action !== HIDE && event.action !== SHOW) return
+    if (event.effect === "allow") event.effect = "ask"
+    if (event.effect === "ask") {
+      event.message = locales.format(event.action === HIDE ? text.confirmHide : text.confirmShow, { count: event.resources.length })
+    }
   }
   // One preferences object serves the engine, the copy's directory and Desktop.
   let opened
   const open = () => opened ??= preferences ?? storage.createPreferences()
   const editable = () => localHost({ argv, location, env, serviceConfig, remoteAllowed: () => open().remoteChanges() })
-  const rpc = desktop.createRpc({ local: editable, preferences: open, catalog: catalogs.createCatalog })
+  const rpc = desktop.createRpc({ local: editable, trusted: local, preferences: open, catalog: catalogs.createCatalog })
   function create() {
     const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
@@ -1177,6 +1802,10 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
         // A standalone copy or another registration keeps precedence.
         if (!editor.get(ID)) editor.add({ ...skill })
       }))
+    }
+    if (ctx.permission?.assert && ctx.permission.hook) {
+      registrations.push(await ctx.permission.hook("evaluate", evaluate))
+      asks = true
     }
     registrations.push(await ctx.tool.transform(editor => {
       editor.add({ name: TOOL, description, input, execute })

@@ -1,7 +1,8 @@
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync } from "node:fs"
+import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, realpathSync, renameSync,
+  symlinkSync, utimesSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -74,6 +75,15 @@ test("Git install needs no preparation and the npm archive ships only prebuilt c
   }
   for (const file of ["server.mjs", "skills/opencode-tidy/tidy.mjs"]) {
     assert.doesNotMatch(readFileSync(join(unpacked, file), "utf8"), /require\("\.|from "\.|import\("\./)
+  }
+})
+
+test("workflows run only actions pinned to a commit", () => {
+  const dir = join(import.meta.dirname, ".github", "workflows")
+  for (const name of readdirSync(dir)) {
+    const uses = readFileSync(join(dir, name), "utf8").match(/uses: .*/g)
+    assert.ok(uses.length, name)
+    for (const line of uses) assert.match(line, /^uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+\r?$/, name)
   }
 })
 
@@ -388,6 +398,39 @@ test("lock retry yields, reads the winner's update and leaves persistent locks a
   assert.equal(readFileSync(lock,"utf8"),"busy")
 })
 
+test("a lock abandoned for over a minute is cleared, and a recent one is not", t => {
+  const dir = state(t), prefs = createPreferences(dir), lock = join(dir, "projects.json.lock")
+  const age = seconds => { const at = Date.now() / 1000 - seconds; utimesSync(lock, at, at) }
+  prefs.change({ remove: ["/first"], restore: [] })
+  writeFileSync(lock, "partial")
+  age(30)
+  assert.throws(() => prefs.change({ remove: ["/second"], restore: [] }), { code: "EEXIST" })
+  assert.equal(readFileSync(lock, "utf8"), "partial")
+  for (const seconds of [90, -90]) { // A clock set back leaves a lock dated ahead.
+    writeFileSync(lock, "partial")
+    age(seconds)
+    prefs.change({ remove: ["/after" + seconds], restore: [] })
+  }
+  writeFileSync(lock, "partial")
+  age(90)
+  prefs.exclusive(() => {})
+  assert.deepEqual(prefs.read(), ["/first", "/after90", "/after-90"])
+  assert.deepEqual(readdirSync(dir).sort(), ["projects.json", "projects.json.bak"])
+})
+
+test("a writer whose lock was taken as abandoned saves nothing", t => {
+  const dir = state(t), prefs = createPreferences(dir), other = createPreferences(dir)
+  const lock = join(dir, "projects.json.lock")
+  assert.throws(() => prefs.change({ plan() {
+    const at = Date.now() / 1000 - 90
+    utimesSync(lock, at, at)
+    other.change({ remove: ["/winner"], restore: [] })
+    return { remove: ["/late"], restore: [] }
+  } }), /replaced/)
+  assert.deepEqual(prefs.read(), ["/winner"])
+  assert.deepEqual(readdirSync(dir).sort(), ["projects.json", "projects.json.bak"])
+})
+
 function simulation(project) {
   const commands = {}, warnings = []
   const ctx = {
@@ -479,14 +522,24 @@ test("terminal explicitly confirms recovery before replacing damaged preferences
   assert.deepEqual(project.list(),[])
 })
 
-test("the remote changes setting is off unless its file says exactly true, and never touches the list", t => {
-  const dir = state(t), prefs = createPreferences(dir), file = join(dir, "settings.json")
+test("the remote changes setting lasts one hour, is off for anything else, and never touches the list", t => {
+  let now = Date.UTC(2026, 11, 30)
+  const hour = 60 * 60 * 1000
+  const dir = state(t), prefs = createPreferences(dir, () => now), file = join(dir, "settings.json")
   assert.equal(prefs.remoteChanges(), false)
   prefs.change({ remove: ["/demo"], restore: [] })
   prefs.setRemoteChanges(true)
   assert.equal(prefs.remoteChanges(), true)
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { remoteChanges: true })
-  for (const text of ["{", "null", "[]", "true", '{"remoteChanges":"true"}', '{"remoteChanges":1}', "{}"]) {
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { remoteChangesUntil: now + hour })
+  now += hour - 1
+  assert.equal(prefs.remoteChanges(), true)
+  now += 1
+  assert.equal(prefs.remoteChanges(), false)
+  now -= 2 * hour // A clock set back never extends it.
+  assert.equal(prefs.remoteChanges(), false)
+  // 0.6.0 saved `true` without an end: it has to be allowed again.
+  for (const text of ["{", "null", "[]", "true", '{"remoteChanges":true}', `{"remoteChangesUntil":"${now + 1}"}`,
+    '{"remoteChangesUntil":true}', '{"remoteChangesUntil":1e999}', "{}"]) {
     writeFileSync(file, text)
     assert.equal(prefs.remoteChanges(), false, text)
   }
@@ -1007,6 +1060,35 @@ test("installer rolls back the first config when the second write fails and reje
   assert.deepEqual(readFileSync(first), original)
 })
 
+test("installer edits the file behind a link and keeps the link", { skip: process.platform === "win32" }, t => {
+  const {root, config, plugin} = installFixture(t)
+  const real = join(root, "dotfiles", "opencode.json"), link = join(config, "opencode.json")
+  mkdirSync(join(root, "dotfiles"))
+  writeFileSync(real, '{"theme": "kept"}')
+  symlinkSync(real, link)
+  const [change] = applyInstall(planInstall(config, plugin, ["desktop"]))
+  assert.ok(lstatSync(link).isSymbolicLink())
+  assert.deepEqual(parseJsonc(readFileSync(real, "utf8")), {plugins: [plugin], theme: "kept"})
+  // The backup stays beside the link, not in the person's dotfiles.
+  assert.equal(readFileSync(change.backup, "utf8"), '{"theme": "kept"}')
+  assert.deepEqual(readdirSync(join(root, "dotfiles")), ["opencode.json"])
+  assert.equal(planInstall(config, plugin, ["desktop"]).changes[0].action, "none")
+
+  // Rolling back keeps the link too.
+  writeFileSync(real, "{}")
+  let renames = 0
+  assert.throws(() => applyInstall(planInstall(config, plugin, ["desktop", "terminal"]), {rename(from, to) {
+    if (++renames === 2) throw new Error("disk full")
+    renameSync(from, to)
+  }}), /disk full/)
+  assert.ok(lstatSync(link).isSymbolicLink())
+  assert.equal(readFileSync(real, "utf8"), "{}")
+
+  rmSync(real)
+  assert.match(planInstall(config, plugin, ["desktop"]).errors.join(), /link/)
+  assert.ok(!existsSync(real))
+})
+
 test("all ten guides document installation, undo, recovery and optional cleanup with their UI labels", () => {
   const guides = {"README.md": "en", "README.es.md": "es", "README.fr.md": "fr", "README.de.md": "de", "README.it.md": "it",
     "README.pt.md": "pt", "README.br.md": "pt-BR", "README.zh.md": "zh", "README.ja.md": "ja", "README.ko.md": "ko"}
@@ -1049,7 +1131,7 @@ test("all ten guides share commands, links, compatibility, the skill ZIP and pin
     }
     // Older versions are named only in prose and in the pinned entries people must remove.
     const pinned = /opencode plugin remove (?:opencode-tidy@0\.4\.0|github:itsfinidi\/opencode-tidy#v0\.4\.0)\n/g
-    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-5]\.\d/, guide)
+    assert.doesNotMatch(text.replace(pinned, ""), /[@#/v]0\.[0-6]\.\d/, guide)
   }
   // Work merged after a release waits in one section above it.
   assert.ok(readFileSync("CHANGELOG.md", "utf8").replace(/^# Changelog\n\n## Unreleased\n[^#]*(?=## )/, "# Changelog\n\n").startsWith(

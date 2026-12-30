@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.7.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.7.0) — Safer changes from chat and remote access
+
+- **Changing several projects from chat needs your answer in OpenCode.** After
+  you say yes to a preview, OpenCode asks for permission before Tidy changes
+  anything. Until now only the agent's instructions required that yes. Refusing
+  changes nothing and discards the preview. Desktop lists the folders; the
+  terminal names the action, `tidy_hide` or `tidy_show`. Clients set to approve
+  permissions automatically answer it for you.
+- **`/tidy-remote` lasts one hour**, then changes from Desktop stop until you
+  run it again. While remote access is on, Desktop can no longer replace the
+  local copy of your projects that the agent reads.
+- **Project names reach the agent as short plain text**, without line breaks,
+  control characters or invisible text.
+- **A leftover lock clears itself.** If a client crashes while saving, Tidy
+  works again after a minute. You no longer have to remove `projects.json.lock`.
+- **The local installer follows links.** If `opencode.json` or `cli.json` is a
+  link, as in many dotfiles setups, it edits the real file and keeps the link.
+- npm releases are built to be published from GitHub Actions with provenance.
+
+### Upgrading
+
+Run `opencode plugin update opencode-tidy` for an npm entry. For a GitHub
+entry pinned to a tag, remove it and add `#v0.7.0`. Then restart Desktop, which
+may ask for `server-rpc` again. Your hidden list is kept. If you had allowed
+changes with `/tidy-remote`, run it again. If you use the standalone skill,
+replace its folder with the new ZIP. The skill alone cannot show OpenCode's
+permission prompt: there, the agent's instructions still ask for your yes.
+
+### Verification
+
+Linux, OpenCode 2.7.0, disposable profile and sample projects, with the packed
+plugin and a scripted model instead of a real one. When the agent previewed and
+applied without waiting, OpenCode asked first; refusing changed nothing and
+accepting hid the two projects. In the terminal: the permission prompt,
+`/tidy-remote` on and off. A leftover lock was cleared by the standalone helper.
+Simulated only: the end of the hour, changes from Desktop with remote access on,
+and the installer with links. Desktop's window was not opened for this release:
+its script is the same as in 0.6.0, and only translated texts changed. That its
+prompt lists the folders comes from OpenCode's source. Windows and macOS:
+automated tests only.
+
 ## [0.6.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.6.0) — Change the list from Desktop with remote access on
 
 - **Change the list from Desktop with remote access on.** Run `/tidy-remote`
