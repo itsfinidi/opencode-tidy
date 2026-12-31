@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Öffne **Einstellungen → Projekte verwalten**. Suche nach Name oder Pfad, markiere die Projekte und wähle **Aus Liste entfernen**. Mit **Letztes Ausblenden rückgängig machen** machst du den letzten Vorgang rückgängig. Öffne später **Ausgeblendet**, markiere die gewünschten Projekte und wähle **In Liste anzeigen**. Bei aktivem Fernzugriff wendet Desktop die Liste schreibgeschützt an. Um sie dort trotzdem zu ändern, führe `/tidy-remote` im Terminal aus.
+Öffne **Einstellungen → Projekte verwalten**. Suche nach Name oder Pfad, markiere die Projekte und wähle **Aus Liste entfernen**. Mit **Letztes Ausblenden rückgängig machen** machst du den letzten Vorgang rückgängig. Öffne später **Ausgeblendet**, markiere die gewünschten Projekte und wähle **In Liste anzeigen**. Das geht auch bei aktivem Fernzugriff von OpenCode (`opencode pair --remote`). Wer dein OpenCode aus der Ferne öffnen kann, kann dann auch die Liste der ausgeblendeten Projekte sehen und ändern.
 
 Wähle bis zu 5.000 Projekte pro Vorgang aus. Bei mehr als 5.000 Einträgen aktualisiere den lokalen Katalog im Terminal mit `/manage-projects`.
 
@@ -119,7 +119,6 @@ Wähle bis zu 5.000 Projekte pro Vorgang aus. Bei mehr als 5.000 Einträgen aktu
 - `/restore-project` — Ersetze den voreingetragenen aktuellen Ordner durch den **absoluten Pfad** des ausgeblendeten Projekts, z. B. `/work/sandbox`. Für Global verwende `/`.
 - `/undo-hide` — Holt das mit dem letzten `/manage-projects` entfernte Projekt zurück.
 - `/recover-tidy` — Stellt beschädigte Einstellungen nach Rückfrage aus der Sicherung wieder her.
-- `/tidy-remote` — Erlaubt nach Rückfrage Änderungen in Desktop, während der Fernzugriff von OpenCode aktiv ist, oder nimmt die Erlaubnis zurück. Die Erlaubnis gilt eine Stunde. Standardmäßig aus, gespeichert in `~/.opencode-tidy/settings.json`. Wer OpenCode aus der Ferne öffnen kann, kann dann auch die Liste der ausgeblendeten Projekte sehen und ändern. Das Werkzeug des Agenten bleibt gesperrt.
 
 ### Viele Projekte aufräumen
 
@@ -175,7 +174,7 @@ Dieser Ordner wurde nur unter Linux geprüft; unter macOS und Windows ist er nic
 
 Lokale Clients desselben Kontos teilen `~/.opencode-tidy/projects.json`. Diese Datei sowie `backups/` und `previews.json` enthalten Pfade im Klartext. Halte sie privat.
 
-Für die Namenssuche und Mehrfachauswahl speichert `~/.opencode-tidy/catalog.json` Pfade, Namen, letzte Nutzung und Kopierdatum. Global, archivierte Projekte, entfernte Projekte und Workspace-Projekte sind ausgeschlossen. Desktop aktualisiert die Datei beim Laden der Projekte, wenn die Liste beschreibbar ist, das Terminal beim Start und mit `/manage-projects`. Tidy erstellt die private Datei nach dem Löschen erneut.
+Für die Namenssuche und Mehrfachauswahl speichert `~/.opencode-tidy/catalog.json` Pfade, Namen, letzte Nutzung und Kopierdatum. Global, archivierte Projekte, entfernte Projekte und Workspace-Projekte sind ausgeschlossen. Desktop aktualisiert die Datei beim Laden der Projekte, außer bei aktivem Fernzugriff, das Terminal beim Start und mit `/manage-projects`. Tidy erstellt die private Datei nach dem Löschen erneut.
 
 Zum Zurücksetzen der lokalen Auswahl schließe beide Clients, sichere die Datei und ersetze den Inhalt durch `[]`.
 
@@ -185,7 +184,7 @@ Entferne zur Deinstallation einer lokalen Kopie den Plugin-Pfad aus beiden Konfi
 
 ## Kompatibilität und Grenzen
 
-Mit Testprojekten unter Linux geprüft: Desktop 2.7.0 (ohne Fenster, einschließlich Berechtigungsabfrage) und Terminal 2.7.0. Die Mindestversion von Desktop ergibt sich aus dem Plugin-Vertrag 1.22. Windows und macOS: nur automatisierte Tests.
+Mit Testprojekten unter Linux geprüft: Desktop 2.7.0 (ohne Fenster) und Terminal 2.7.0. Die Mindestversion von Desktop ergibt sich aus dem Plugin-Vertrag 1.22. Windows und macOS: nur automatisierte Tests.
 
 Das Filtern von Startseite und Projektauswahl wurde nur mit einer Entwicklungsversion mit `Projects.SetOwner` geprüft. Einstellungen → Projekte und der Sitzungsverlauf auf der Startseite bleiben sichtbar. Das Terminal filtert Projekte; in `/sessions` und den Sitzungstreffern von **Ctrl+O** können Gespräche weiterhin erscheinen.
 

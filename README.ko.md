@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-**설정 → 프로젝트 관리** 에서 이름이나 경로로 검색하고 프로젝트를 선택한 뒤 **목록에서 제거** 버튼을 누르세요. **마지막 숨기기 실행 취소** 버튼으로 마지막 작업을 취소할 수 있습니다. 나중에 복원하려면 **숨김** 탭에서 프로젝트를 선택하고 **목록에 표시** 버튼을 누르세요. 원격 접근이 켜져 있으면 Desktop은 목록을 읽기 전용으로 적용합니다. 그래도 Desktop에서 변경하려면 터미널에서 `/tidy-remote`를 실행하세요.
+**설정 → 프로젝트 관리** 에서 이름이나 경로로 검색하고 프로젝트를 선택한 뒤 **목록에서 제거** 버튼을 누르세요. **마지막 숨기기 실행 취소** 버튼으로 마지막 작업을 취소할 수 있습니다. 나중에 복원하려면 **숨김** 탭에서 프로젝트를 선택하고 **목록에 표시** 버튼을 누르세요. OpenCode 원격 액세스(`opencode pair --remote`)가 켜져 있어도 사용할 수 있습니다. 이때 내 OpenCode를 원격으로 열 수 있는 사람은 숨긴 목록도 보고 변경할 수 있습니다.
 
 한 번에 최대 5,000개 프로젝트를 선택하세요. 로컬 카탈로그 항목이 5,000개를 넘으면 터미널에서 `/manage-projects`로 갱신하세요.
 
@@ -119,7 +119,6 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 - `/restore-project` — 미리 입력된 현재 폴더를 숨긴 프로젝트의 **절대 경로**(예: `/work/sandbox`)로 바꾸세요. 전역 프로젝트는 `/`를 사용하세요.
 - `/undo-hide` — 마지막 `/manage-projects`로 제거한 프로젝트를 되돌립니다.
 - `/recover-tidy` — 확인 후 손상된 설정을 백업에서 복원합니다.
-- `/tidy-remote` — 확인 후 OpenCode 원격 접근이 켜져 있는 동안 Desktop에서의 변경을 허용하거나 허용을 취소합니다. 허용은 한 시간 동안 유지됩니다. 기본값은 꺼짐이며 `~/.opencode-tidy/settings.json`에 저장됩니다. 허용하면 OpenCode를 원격으로 열 수 있는 사람도 숨긴 목록을 보고 변경할 수 있습니다. 에이전트 도구는 계속 차단됩니다.
 
 ### 많은 프로젝트 정리
 
@@ -175,7 +174,7 @@ Expand-Archive opencode-tidy-skill-0.7.0.zip "$HOME\.config\opencode\skills\open
 
 같은 계정의 로컬 클라이언트는 `~/.opencode-tidy/projects.json`을 공유합니다. 이 파일과 `backups/`, `previews.json`에는 경로가 일반 텍스트로 포함되므로 공개하지 마세요.
 
-이름 검색과 일괄 선택을 위해 `~/.opencode-tidy/catalog.json`에 경로, 이름, 마지막 사용 시각과 사본 날짜를 저장합니다. Global, 보관된 프로젝트, 원격 및 워크스페이스 프로젝트는 제외됩니다. Desktop은 목록을 수정할 수 있을 때 프로젝트를 불러오면서 갱신하고, 터미널은 시작 시와 `/manage-projects` 실행 시 갱신합니다. 이 비공개 파일을 삭제해도 Tidy가 다시 만듭니다.
+이름 검색과 일괄 선택을 위해 `~/.opencode-tidy/catalog.json`에 경로, 이름, 마지막 사용 시각과 사본 날짜를 저장합니다. Global, 보관된 프로젝트, 원격 및 워크스페이스 프로젝트는 제외됩니다. Desktop은 원격 액세스가 꺼져 있을 때 프로젝트를 불러오면서 갱신하고, 터미널은 시작 시와 `/manage-projects` 실행 시 갱신합니다. 이 비공개 파일을 삭제해도 Tidy가 다시 만듭니다.
 
 로컬 선택을 초기화하려면 두 클라이언트를 닫고 파일을 백업한 후 내용을 `[]`로 바꾸세요.
 
@@ -185,7 +184,7 @@ Expand-Archive opencode-tidy-skill-0.7.0.zip "$HOME\.config\opencode\skills\open
 
 ## 호환성 및 제한 사항
 
-Linux에서 임시 프로젝트로 Desktop 2.7.0(헤드리스, 권한 요청 포함)과 터미널 2.7.0을 확인했습니다. Desktop 최소 버전은 플러그인 계약 1.22 기준입니다. Windows와 macOS는 자동 테스트만 진행합니다.
+Linux에서 임시 프로젝트로 Desktop 2.7.0(헤드리스)과 터미널 2.7.0을 확인했습니다. Desktop 최소 버전은 플러그인 계약 1.22 기준입니다. Windows와 macOS는 자동 테스트만 진행합니다.
 
 홈과 선택기 필터링은 `Projects.SetOwner`를 지원하는 개발 버전에서만 확인했습니다. 설정 → 프로젝트 및 홈의 세션 기록에는 계속 표시됩니다. 터미널에서는 프로젝트를 필터링하므로 `/sessions`와 **Ctrl+O** 의 세션 결과에 대화가 계속 표시될 수 있습니다.
 

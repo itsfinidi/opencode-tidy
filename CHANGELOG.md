@@ -1,18 +1,18 @@
 # Changelog
 
-## [0.7.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.7.0) — Safer changes from chat and remote access
+## [0.7.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.7.0) — Safer changes from chat, simpler remote access
 
 - **Changing several projects from chat needs your answer in OpenCode.** After
   you say yes to a preview, OpenCode asks for permission before Tidy changes
   anything. Until now only the agent's instructions required that yes. Refusing
-  changes nothing and discards the preview. Desktop lists the folders; the
-  terminal names the action, `tidy_hide` or `tidy_show`. Clients set to approve
-  permissions automatically answer it for you.
-- **`/tidy-remote` lasts one hour**, then changes from Desktop stop until you
-  run it again. While remote access is on, Desktop can no longer replace the
-  local copy of your projects that the agent reads.
-- **Project names reach the agent as short plain text**, without line breaks,
-  control characters or invisible text.
+  changes nothing. Clients set to approve permissions automatically answer it
+  for you.
+- **Desktop works with remote access on, and `/tidy-remote` is gone.** There is
+  nothing to allow any more. Anyone who can open your OpenCode remotely, which
+  takes your server password, can also see and change the hidden list. The
+  agent's tool stays blocked while remote access is on.
+- **Project names reach the agent as short plain text**, without line breaks or
+  invisible characters.
 - **A leftover lock clears itself.** If a client crashes while saving, Tidy
   works again after a minute. You no longer have to remove `projects.json.lock`.
 - **The local installer follows links.** If `opencode.json` or `cli.json` is a
@@ -21,25 +21,27 @@
 
 ### Upgrading
 
-Run `opencode plugin update opencode-tidy` for an npm entry. For a GitHub
-entry pinned to a tag, remove it and add `#v0.7.0`. Then restart Desktop, which
-may ask for `server-rpc` again. Your hidden list is kept. If you had allowed
-changes with `/tidy-remote`, run it again. If you use the standalone skill,
-replace its folder with the new ZIP. The skill alone cannot show OpenCode's
-permission prompt: there, the agent's instructions still ask for your yes.
+- **npm:** run `opencode plugin update opencode-tidy`.
+- **GitHub entry pinned to a tag:** remove it and add `#v0.7.0`.
+- **Standalone skill:** replace its folder with the new ZIP. It cannot show
+  OpenCode's permission prompt; there, the agent still asks for your yes.
+
+Then restart Desktop, which may ask for `server-rpc` again. Your hidden list is
+kept. `~/.opencode-tidy/settings.json` is no longer used; you can delete it.
 
 ### Verification
 
-Linux, OpenCode 2.7.0, disposable profile and sample projects, with the packed
-plugin and a scripted model instead of a real one. When the agent previewed and
-applied without waiting, OpenCode asked first; refusing changed nothing and
-accepting hid the two projects. In the terminal: the permission prompt,
-`/tidy-remote` on and off. A leftover lock was cleared by the standalone helper.
-Simulated only: the end of the hour, changes from Desktop with remote access on,
-and the installer with links. Desktop's window was not opened for this release:
-its script is the same as in 0.6.0, and only translated texts changed. That its
-prompt lists the folders comes from OpenCode's source. Windows and macOS:
-automated tests only.
+Linux, OpenCode 2.7.0, disposable profiles and sample projects:
+
+- **Desktop, headless:** with remote access on, a project was hidden from
+  **Manage projects**. With the server listening on every address, the page was
+  read-only. There was no network, so no real remote connection was used.
+- **Permission prompt:** in the server and the terminal, with a scripted model
+  instead of a real one. Refusing changed nothing; accepting hid the projects.
+  It was not opened in Desktop's window.
+- **Leftover lock:** cleared by the standalone helper.
+
+The installer with links, Windows and macOS: automated tests only.
 
 ## [0.6.0](https://github.com/itsfinidi/opencode-tidy/releases/tag/v0.6.0) — Change the list from Desktop with remote access on
 

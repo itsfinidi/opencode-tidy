@@ -8,7 +8,7 @@
   "damaged": "Tidy 偏好设置已损坏。请使用“管理项目”或 /recover-tidy 恢复上次备份并保留损坏的文件。",
   "saveError": "无法保存更改，请重试。",
   "recoveryError": "恢复失败。请检查 projects.json 及其 .bak 备份。",
-  "readOnly": "其他电脑可能可以访问 OpenCode，因此无法在此更改列表。如果已开启远程访问，请将其关闭，或在终端中用 /tidy-remote 允许更改。",
+  "readOnly": "其他电脑可能可以直接访问此 OpenCode 服务器，因此无法在此更改列表。请在终端中使用 /manage-projects。",
   "projectsStillListed": "此版本的 OpenCode 仍会在主页和项目选择器中显示已隐藏的项目。它们的会话会从侧边栏消失。",
   "recover": "从备份恢复 Tidy 偏好设置",
   "recovered": "已恢复 Tidy 偏好设置。",

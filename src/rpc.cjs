@@ -42,11 +42,10 @@ function hideable(path) {
     (isAbsolute(path) || (process.platform === "win32" && /^[a-z]:$/i.test(path)))
 }
 
-// `local` says whether only this computer can reach the server, or the person
-// allowed changes with remote access on. Otherwise the list still applies but
-// cannot be changed, and callers learn only about paths they supply. `trusted`
-// leaves out that permission: the agent reads the copy of the projects.
-function createRpc({ local, trusted, preferences, catalog }) {
+// `editable` says whether Desktop may change the list here. Otherwise the list
+// still applies, and callers learn only about paths they supply. `local` is
+// stricter, without remote access: the agent reads the copy of the projects.
+function createRpc({ editable, local, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
   function watch(callback) { emit = callback }
@@ -67,7 +66,7 @@ function createRpc({ local, trusted, preferences, catalog }) {
       const saved = await preferences().retry(() => {
         if (stopped) throw new Error("Unloaded")
         // Remote access can change while waiting for the preferences lock.
-        if (mode === "write" && !local()) return null
+        if (mode === "write" && !editable()) return null
         return operation(preferences())
       })
       if (saved === null) return refused()
@@ -80,12 +79,12 @@ function createRpc({ local, trusted, preferences, catalog }) {
   const handlers = {
     async state({ projects }) {
       const result = await run("read", "error", prefs => prefs.read())
-      if (local()) return result
+      if (editable()) return result
       const known = new Set(projects.map(normalize))
       return { ...result, writable: false, paths: result.paths.filter(path => known.has(path)) }
     },
     async change({ hide, show }) {
-      if (!local()) return { ...refused(), added: [] }
+      if (!editable()) return { ...refused(), added: [] }
       if (!hide.every(hideable)) return { paths: [], writable: true, error: "saveError", added: [] }
       const remove = [...new Set(hide.map(normalize))], restore = show.flatMap(path => [path, normalize(path)])
       let added = []
@@ -98,11 +97,11 @@ function createRpc({ local, trusted, preferences, catalog }) {
       return { ...result, added: result.error ? [] : added }
     },
     async recover() {
-      return local() ? run("write", "recoveryError", prefs => prefs.recover()) : refused()
+      return editable() ? run("write", "recoveryError", prefs => prefs.recover()) : refused()
     },
     async catalog({ projects }) {
       follow()
-      if (!trusted()) return { saved: false }
+      if (!local()) return { saved: false }
       try { return { saved: catalog(preferences().directory).write(projects) } }
       catch { return { saved: false } }
     },

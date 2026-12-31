@@ -650,17 +650,15 @@ const module = { exports: {} }
 "use strict"
 
 const ABANDONED = 60 * 1000 // Tidy holds its lock for milliseconds.
-const HOUR = 60 * 60 * 1000 // How long /tidy-remote allows changes.
 
 // Shared by local clients and the visibility engine.
-function createPreferences(directory, now = Date.now) {
+function createPreferences(directory) {
   const fs = node_fs
   const { join } = node_path
   const dir = directory || join(node_os.homedir(), ".opencode-tidy")
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
   const backup = file + ".bak"
-  const settings = join(dir, "settings.json")
   const { randomUUID } = node_crypto
   function validate(paths) {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
@@ -770,22 +768,6 @@ function createPreferences(directory, now = Date.now) {
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
   }
-  // Off unless the file names an end within the next hour, so neither damage
-  // nor a changed clock ever allows more.
-  function remoteChanges() {
-    try {
-      const until = JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChangesUntil
-      return Number.isFinite(until) && until > now() && until <= now() + HOUR
-    } catch { return false }
-  }
-  function setRemoteChanges(allowed) {
-    exclusive(() => {
-      const temp = settings + "." + randomUUID()
-      fs.writeFileSync(temp, JSON.stringify({ remoteChangesUntil: allowed ? now() + HOUR : 0 }) + "\n", {flag:"wx",mode:0o600})
-      try { fs.renameSync(temp, settings) }
-      catch (error) { fs.unlinkSync(temp); throw error }
-    })
-  }
   function recover() {
     return commit(() => {
       const data = fs.readFileSync(file)
@@ -802,10 +784,10 @@ function createPreferences(directory, now = Date.now) {
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
-    for (const path of [file, settings]) fs.watchFile(path, { persistent: false, interval: 800 }, changed)
-    return () => { for (const path of [file, settings]) fs.unwatchFile(path, changed) }
+    fs.watchFile(file, { persistent: false, interval: 800 }, changed)
+    return () => fs.unwatchFile(file, changed)
   }
-  return { directory: dir, read, change, watch, recover, retry, exclusive, remoteChanges, setRemoteChanges }
+  return { directory: dir, read, change, watch, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }

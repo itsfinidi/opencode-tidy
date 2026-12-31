@@ -416,7 +416,7 @@ test("Desktop's RPC shares the tool's list and locality rule, and announces chan
   assert.deepEqual(Object.keys(handlers).sort(), Object.keys(definition.methods).sort())
   await call(added.tool[0], { action: "hide", target: a })
   assert.deepEqual(await handlers.state({ projects: [] }), { paths: [id(a)], writable: true, error: "" })
-  config = JSON.stringify({ port: 4096, password: "sample", remote: {} })
+  config = JSON.stringify({ hostname: "0.0.0.0", password: "sample" })
   assert.equal((await handlers.change({ hide: [b], show: [] })).error, "readOnly")
   assert.deepEqual(preferences.read(), [id(a)])
   for (const fire of watchers) fire()
@@ -506,37 +506,31 @@ test("unload disposes every registration even if one dispose fails", async t => 
   assert.deepEqual(disposed, ["rpc", "tool", "permission", "skill"])
 })
 
-test("allowing changes with remote access opens only Desktop's RPC, and only for OpenCode's own remote access", async t => {
+test("OpenCode's own remote access keeps Desktop's changes working, but not the agent's tool or its project copy", async t => {
   const { setupServer } = await import("./server.mjs")
   const { a, b, preferences } = fixture(t)
   const remote = { port: 4096, password: "sample", remote: { route: "0123456789abcdef" }, remoteAccepted: true }
   let config = remote
   const { ctx, added } = serverContext(project(a))
-  const stop = await setupServer(ctx, { preferences, ...host, serviceConfig: () => JSON.stringify(config) })
-  t.after(stop)
+  t.after(await setupServer(ctx, { preferences, ...host, serviceConfig: () => JSON.stringify(config) }))
   const [{ handlers }] = added.rpc, [tool] = added.tool
-  assert.equal((await handlers.change({ hide: [b], show: [] })).error, "readOnly")
-  preferences.setRemoteChanges(true)
   assert.deepEqual((await handlers.change({ hide: [b], show: [] })).added, [id(b)])
   assert.deepEqual(await handlers.state({ projects: [] }), { paths: [id(b)], writable: true, error: "" })
-  // The agent's tool keeps its own, stricter rule.
+  assert.deepEqual(await handlers.catalog({ projects: [{ path: a, name: "alpha", lastUsed: 1 }] }), { saved: false })
   assert.deepEqual(await call(tool, { action: "list" }), result("unsupported-host"))
   assert.deepEqual(await call(tool, { action: "restore", target: b }), result("unsupported-host"))
+  // Remote access never excuses another listening address or an unclear file.
   for (const other of [{ hostname: "0.0.0.0" }, { ...remote, hostname: "192.0.2.10" }, { ...remote, tunnel: "on" },
     { ...remote, env: { HOME: "/elsewhere" } }]) {
     config = other
     assert.equal((await handlers.change({ hide: [], show: [b] })).error, "readOnly", JSON.stringify(other))
   }
-  config = remote
-  preferences.setRemoteChanges(false)
-  assert.equal((await handlers.change({ hide: [], show: [b] })).error, "readOnly")
   assert.deepEqual(preferences.read(), [id(b)])
 })
 
-test("allowing changes with remote access never opens workspaces or other servers", async t => {
+test("remote access never opens workspaces or other servers to Desktop", async t => {
   const { setupServer } = await import("./server.mjs")
   const { a, b, preferences } = fixture(t)
-  preferences.setRemoteChanges(true)
   const serviceConfig = () => JSON.stringify({ password: "sample", remote: true })
   const stdio = ["bun", "/$bunfs/root/opencode", "serve", "--stdio"]
   for (const [location, argv, env] of [

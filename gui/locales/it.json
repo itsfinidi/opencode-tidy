@@ -8,7 +8,7 @@
   "damaged": "Preferenze di Tidy danneggiate. Usa Gestisci progetti o /recover-tidy per ripristinare il backup precedente e conservare il file danneggiato.",
   "saveError": "Impossibile salvare le modifiche. Riprova.",
   "recoveryError": "Ripristino non riuscito. Controlla projects.json e il backup .bak.",
-  "readOnly": "Altri computer potrebbero accedere a OpenCode, quindi l’elenco non si può modificare da qui. Se l’accesso remoto è attivo, disattivalo oppure consenti le modifiche con /tidy-remote nel terminale.",
+  "readOnly": "Altri computer potrebbero accedere direttamente a questo server OpenCode, quindi l’elenco non si può modificare da qui. Usa /manage-projects nel terminale.",
   "projectsStillListed": "Questa versione di OpenCode mostra ancora i progetti nascosti nella Home e nel selettore dei progetti. Le loro sessioni spariscono dalla barra laterale.",
   "recover": "Ripristina le preferenze di Tidy dal backup",
   "recovered": "Preferenze di Tidy ripristinate.",

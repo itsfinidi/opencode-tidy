@@ -11,11 +11,11 @@ import model from "./src/gui/model.cjs"
 import marksModule from "./src/gui/marks.cjs"
 import syncModule from "./src/gui/sync.cjs"
 
-function store(t, { local = () => true, trusted = local, wrap = prefs => prefs } = {}) {
+function store(t, { editable = () => true, local = editable, wrap = prefs => prefs } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "tidy-gui-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const prefs = wrap(createPreferences(dir))
-  const server = rpc.createRpc({ local, trusted, preferences: () => prefs, catalog: catalogs.createCatalog })
+  const server = rpc.createRpc({ editable, local, preferences: () => prefs, catalog: catalogs.createCatalog })
   t.after(server.stop)
   return { dir, prefs, file: join(dir, "projects.json"), ...server, call: server.handlers }
 }
@@ -27,8 +27,8 @@ test("state returns the whole list on this computer", async t => {
   assert.deepEqual(await call.state({ projects: [] }), ok("/work/a"))
 })
 
-test("with remote access, state answers only about supplied projects and nothing changes", async t => {
-  const { call, prefs, file, dir } = store(t, { local: () => false })
+test("where the list cannot change, state answers only about supplied projects and nothing changes", async t => {
+  const { call, prefs, file, dir } = store(t, { editable: () => false })
   prefs.change({ remove: ["/work/a", "/work/secret"], restore: [] })
   const before = readFileSync(file, "utf8")
   assert.deepEqual(await call.state({ projects: ["/work/a/", "/work/b"] }), { paths: ["/work/a"], writable: false, error: "" })
@@ -96,9 +96,9 @@ test("a call still waiting for the lock saves nothing after Tidy unloads", async
 })
 
 for (const method of ["change", "recover"]) {
-  test(`${method} refuses a pending write if remote access starts while waiting for the lock`, async t => {
+  test(`${method} refuses a pending write if other computers gain access while waiting for the lock`, async t => {
     let local = true
-    const { call, prefs, file } = store(t, { local: () => local })
+    const { call, prefs, file } = store(t, { editable: () => local })
     prefs.change({ remove: ["/work/private"], restore: [] })
     if (method === "recover") writeFileSync(file, "invalid")
     const before = readFileSync(file, "utf8")
@@ -143,8 +143,8 @@ test("catalog writes the local copy without Global", async t => {
   assert.deepEqual(catalogs.createCatalog(dir).read().projects, [projects[1]])
 })
 
-test("allowing changes with remote access never opens the copy the agent reads", async t => {
-  const { call, dir } = store(t, { trusted: () => false })
+test("Desktop never replaces the copy the agent reads with remote access on", async t => {
+  const { call, dir } = store(t, { local: () => false })
   assert.equal((await call.change({ hide: ["/work/a"], show: [] })).error, "")
   assert.deepEqual(await call.catalog({ projects: [{ path: "/work/a", name: "A", lastUsed: 5 }] }), { saved: false })
   assert.ok(!readdirSync(dir).includes("catalog.json"))
@@ -243,7 +243,7 @@ function conforms(schema, value, at) {
 // Lets every promise that needs no timer settle, including file reads behind the RPC.
 async function settle() { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
 function fakeHost(t, { projects = [], sessions = [], open = [], routed, hidden = [], withProjects = true, local = () => true, offline = false } = {}) {
-  const backend = store(t, { local })
+  const backend = store(t, { editable: local })
   if (hidden.length) backend.prefs.change({ remove: hidden, restore: [] })
   const calls = [], requests = [], timers = [], signals = {}
   const on = name => signals[name] ??= signal()
@@ -532,7 +532,7 @@ test("undo leaves alone what the terminal hid just before", async t => {
   assert.deepEqual(host.prefs.read(), ["/work/a"])
 })
 
-test("remote access turned on meanwhile blocks the next save and says so", async t => {
+test("a server opened to other computers meanwhile blocks the next save and says so", async t => {
   let alone = true
   const host = fakeHost(t, sample({ local: () => alone }))
   const { sync } = await host.started()
@@ -543,7 +543,7 @@ test("remote access turned on meanwhile blocks the next save and says so", async
   assert.deepEqual([...host.hiddenProjects], ["/work/a"])
 })
 
-test("allowing changes while remote access is on makes Desktop editable without a restart", async t => {
+test("a server closed to other computers makes Desktop editable without a restart", async t => {
   let allowed = false
   const host = fakeHost(t, sample({ local: () => allowed }))
   const { sync } = await host.started()

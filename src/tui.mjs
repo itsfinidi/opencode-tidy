@@ -109,17 +109,6 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
       toast.show({variant:"success",message:copy.recovered})
     } catch (error) { failure(error, copy.recoveryError) }
   }
-  // Only this command changes the setting: Desktop and chat cannot allow themselves.
-  async function remote() {
-    const allowed = prefs.remoteChanges()
-    if (!await dialog.confirm({ title: copy.remoteTitle, message: allowed ? copy.remoteBlock : copy.remoteAllow }) || !running) return
-    // Repeat the same warning: silence would read as done.
-    warning = undefined
-    try {
-      await prefs.retry(() => prefs.setRemoteChanges(!allowed))
-      toast.show({ variant: "success", message: allowed ? copy.remoteBlocked : copy.remoteAllowed })
-    } catch (error) { failure(error) }
-  }
   // Sessions a deletion would interrupt or leave open on screen.
   function openSessions() {
     const ids = []
@@ -236,7 +225,6 @@ export function setupTerminal(ctx, prefs, expand = realpathSync.native) {
       { id: "tidy.restore", palette: true, title: copy.restore, slash: { name: "restore-project" }, run: restore },
       { id: "tidy.undo", palette: true, title: copy.undo, slash: { name: "undo-hide" }, run: undoHide },
       { id: "tidy.recover", palette: true, title: copy.recover, slash: { name: "recover-tidy" }, run: recover },
-      { id: "tidy.remote", palette: true, title: copy.remoteTitle, slash: { name: "tidy-remote" }, run: remote },
     ],
   })
   function stop() {

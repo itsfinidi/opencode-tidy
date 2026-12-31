@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Open **Settings → Manage projects**. Search by name or path, select projects and choose **Remove from list**. Use **Undo last hide** to reverse the last hide. To restore any selection later, open **Hidden**, tick the rows and choose **Show in list**. With remote access enabled, Desktop applies the list in read-only mode. To make changes there anyway, run `/tidy-remote` in the terminal.
+Open **Settings → Manage projects**. Search by name or path, select projects and choose **Remove from list**. Use **Undo last hide** to reverse the last hide. To restore any selection later, open **Hidden**, tick the rows and choose **Show in list**. This also works with OpenCode's remote access on (`opencode pair --remote`). Anyone who can open your OpenCode remotely can then see and change the hidden list too.
 
 Select up to 5,000 projects per change. If the local catalog exceeds 5,000 entries, run `/manage-projects` in the terminal to refresh it.
 
@@ -119,7 +119,6 @@ Select up to 5,000 projects per change. If the local catalog exceeds 5,000 entri
 - `/restore-project` — Replace the prefilled current folder with the hidden project's **absolute path**, e.g. `/work/sandbox`. Use `/` for Global.
 - `/undo-hide` — Brings back the project from your last `/manage-projects`.
 - `/recover-tidy` — Restores damaged preferences from their backup after asking.
-- `/tidy-remote` — After asking, allows changes from Desktop while OpenCode's own remote access is on, or stops allowing them. The permission lasts one hour. Off by default and saved in `~/.opencode-tidy/settings.json`. Anyone who can open OpenCode remotely could then also see and change the hidden list. The agent's tool stays blocked.
 
 ### Clean up many projects
 
@@ -175,7 +174,7 @@ This folder was checked on Linux only; on macOS and Windows it has not been veri
 
 Local clients on the same account share `~/.opencode-tidy/projects.json`. It contains plain-text paths, as do `backups/` and `previews.json`. Keep them private.
 
-For name matching and bulk selections, `~/.opencode-tidy/catalog.json` records local project paths, names, last use and the date of the copy. It excludes Global, archived, remote and workspace projects. Desktop refreshes it when loading projects if the list is writable; the terminal does so at startup and on `/manage-projects`. You can delete this private file; Tidy recreates it.
+For name matching and bulk selections, `~/.opencode-tidy/catalog.json` records local project paths, names, last use and the date of the copy. It excludes Global, archived, remote and workspace projects. Desktop refreshes it when loading projects unless remote access is on; the terminal does so at startup and on `/manage-projects`. You can delete this private file; Tidy recreates it.
 
 To reset local choices, close both clients, back up the file and replace its contents with `[]`.
 
@@ -185,7 +184,7 @@ To uninstall a local copy, remove its path from both configurations. Preferences
 
 ## Compatibility and limits
 
-Tested with disposable projects on Linux: Desktop 2.7.0 (headless, including the permission prompt) and terminal 2.7.0. The minimum Desktop version follows plugin contract 1.22. Windows and macOS: automated tests only.
+Tested with disposable projects on Linux: Desktop 2.7.0 (headless) and terminal 2.7.0. The minimum Desktop version follows plugin contract 1.22. Windows and macOS: automated tests only.
 
 Only a development build with `Projects.SetOwner` was tested filtering Home and the project picker. Settings → Projects and Home’s session history remain visible. In the terminal, the filter applies to projects; `/sessions` and session results in **Ctrl+O** can still show conversations.
 

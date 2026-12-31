@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-Abra **Definições → Gerir projetos**. Pesquise por nome ou caminho, selecione os projetos e clique em **Remover da lista**. Use **Desfazer a última ocultação** para anular a última operação. Para voltar a mostrar projetos mais tarde, abra **Ocultos**, selecione-os e clique em **Mostrar na lista**. Com o acesso remoto ativo, o Desktop aplica a lista em modo de leitura. Para poder alterá-la mesmo assim, execute `/tidy-remote` no terminal.
+Abra **Definições → Gerir projetos**. Pesquise por nome ou caminho, selecione os projetos e clique em **Remover da lista**. Use **Desfazer a última ocultação** para anular a última operação. Para voltar a mostrar projetos mais tarde, abra **Ocultos**, selecione-os e clique em **Mostrar na lista**. Também funciona com o acesso remoto do OpenCode ativo (`opencode pair --remote`). Nesse caso, quem puder abrir o seu OpenCode à distância também poderá ver e alterar a lista de projetos ocultos.
 
 Selecione até 5000 projetos por operação. Se o catálogo local tiver mais de 5000 entradas, atualize-o com `/manage-projects` no terminal.
 
@@ -119,7 +119,6 @@ Selecione até 5000 projetos por operação. Se o catálogo local tiver mais de 
 - `/restore-project` — Substitua a pasta atual já preenchida pelo **caminho absoluto** do projeto oculto, por exemplo `/work/sandbox`. Para Global, use `/`.
 - `/undo-hide` — Repõe o projeto removido com o último `/manage-projects`.
 - `/recover-tidy` — Após confirmação, restaura as preferências danificadas a partir da cópia.
-- `/tidy-remote` — Após confirmação, permite alterações no Desktop enquanto o acesso remoto do OpenCode estiver ativo, ou deixa de as permitir. A permissão dura uma hora. Desativado por predefinição e guardado em `~/.opencode-tidy/settings.json`. Quem puder abrir o OpenCode à distância também poderá ver e alterar a lista de projetos ocultos. A ferramenta do agente continua bloqueada.
 
 ### Limpar muitos projetos
 
@@ -175,7 +174,7 @@ Esta pasta só foi verificada em Linux; em macOS e Windows não foi verificada. 
 
 Os clientes locais da mesma conta partilham `~/.opencode-tidy/projects.json`. Este ficheiro, `backups/` e `previews.json` contêm caminhos em texto simples. Mantenha-os privados.
 
-Para pesquisas por nome e seleções em grupo, `~/.opencode-tidy/catalog.json` regista caminhos, nomes, última utilização e data da cópia. Exclui Global, projetos arquivados, remotos e de workspace. O Desktop atualiza a cópia ao carregar os projetos se a lista permitir alterações; o terminal, ao iniciar e com `/manage-projects`. Se eliminar este ficheiro privado, o Tidy volta a criá-lo.
+Para pesquisas por nome e seleções em grupo, `~/.opencode-tidy/catalog.json` regista caminhos, nomes, última utilização e data da cópia. Exclui Global, projetos arquivados, remotos e de workspace. O Desktop atualiza a cópia ao carregar os projetos exceto com o acesso remoto ativo; o terminal, ao iniciar e com `/manage-projects`. Se eliminar este ficheiro privado, o Tidy volta a criá-lo.
 
 Para repor as escolhas locais, feche os dois clientes, faça uma cópia do ficheiro e substitua o conteúdo por `[]`.
 
@@ -185,7 +184,7 @@ Para desinstalar uma cópia local, retire o caminho do plugin das duas configura
 
 ## Compatibilidade e limites
 
-Testes com projetos temporários em Linux: Desktop 2.7.0 (sem janela, incluindo o pedido de permissão) e terminal 2.7.0. O contrato 1.22 determina a versão mínima do Desktop. Windows e macOS: apenas testes automáticos.
+Testes com projetos temporários em Linux: Desktop 2.7.0 (sem janela) e terminal 2.7.0. O contrato 1.22 determina a versão mínima do Desktop. Windows e macOS: apenas testes automáticos.
 
 O filtro do Início e do seletor só foi verificado numa versão de desenvolvimento com `Projects.SetOwner`. Definições → Projetos e o histórico do Início continuam visíveis. O terminal filtra projetos; `/sessions` e os resultados de sessões de **Ctrl+O** podem continuar a mostrar conversas.
 

@@ -109,7 +109,7 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 
 ### Desktop
 
-打开 **设置 → 管理项目**，按名称或路径搜索，选中项目并点击 **从列表中移除**。使用 **撤销上次隐藏** 可撤销上次隐藏。以后要恢复项目，请打开 **已隐藏**，勾选项目并点击 **在列表中显示**。启用远程访问时，Desktop 以只读方式应用列表。如果仍要在 Desktop 中更改，请在终端中运行 `/tidy-remote`。
+打开 **设置 → 管理项目**，按名称或路径搜索，选中项目并点击 **从列表中移除**。使用 **撤销上次隐藏** 可撤销上次隐藏。以后要恢复项目，请打开 **已隐藏**，勾选项目并点击 **在列表中显示**。启用 OpenCode 的远程访问（`opencode pair --remote`）时也可以这样操作。此时，能够远程打开你的 OpenCode 的人也可以查看和更改隐藏列表。
 
 每次最多选择 5000 个项目。如果本地目录超过 5000 条记录，请在终端运行 `/manage-projects` 更新目录。
 
@@ -119,7 +119,6 @@ opencode plugin remove github:itsfinidi/opencode-tidy#v0.4.0
 - `/restore-project` — 将预填的当前目录替换为隐藏项目的**绝对路径**，例如 `/work/sandbox`。全局项目使用 `/`。
 - `/undo-hide` — 恢复最近一次 `/manage-projects` 移除的项目。
 - `/recover-tidy` — 确认后从备份恢复已损坏的偏好设置。
-- `/tidy-remote` — 确认后，允许在 OpenCode 自带的远程访问开启时从 Desktop 更改列表，或停止允许。许可持续一小时。默认关闭，保存在 `~/.opencode-tidy/settings.json` 中。允许后，能够远程打开 OpenCode 的人也可以查看和更改隐藏列表。智能体的工具仍被禁用。
 
 ### 批量清理项目
 
@@ -175,7 +174,7 @@ Expand-Archive opencode-tidy-skill-0.7.0.zip "$HOME\.config\opencode\skills\open
 
 同一账户的本地客户端共享 `~/.opencode-tidy/projects.json`。此文件、`backups/` 和 `previews.json` 都包含明文路径，请妥善保管。
 
-为了按名称查找和批量选择，`~/.opencode-tidy/catalog.json` 会记录路径、名称、上次使用时间和副本日期，不包含 Global、已归档项目、远程项目或工作区项目。列表可写时，Desktop 在加载项目时更新副本；终端在启动和执行 `/manage-projects` 时更新。删除此私有文件后，Tidy 会重新创建它。
+为了按名称查找和批量选择，`~/.opencode-tidy/catalog.json` 会记录路径、名称、上次使用时间和副本日期，不包含 Global、已归档项目、远程项目或工作区项目。未启用远程访问时，Desktop 在加载项目时更新副本；终端在启动和执行 `/manage-projects` 时更新。删除此私有文件后，Tidy 会重新创建它。
 
 要重置本地选择，请关闭两个客户端，备份文件，然后将内容替换为 `[]`。
 
@@ -185,7 +184,7 @@ Expand-Archive opencode-tidy-skill-0.7.0.zip "$HOME\.config\opencode\skills\open
 
 ## 兼容性与限制
 
-使用临时项目在 Linux 上测试了 Desktop 2.7.0（无窗口模式，包含权限提示）和终端 2.7.0。Desktop 最低版本取决于插件接口版本 1.22。Windows 和 macOS 仅进行自动化测试。
+使用临时项目在 Linux 上测试了 Desktop 2.7.0（无窗口模式）和终端 2.7.0。Desktop 最低版本取决于插件接口版本 1.22。Windows 和 macOS 仅进行自动化测试。
 
 主页和选择器的过滤功能只在支持 `Projects.SetOwner` 的开发版上验证过。设置 → 项目和主页的会话记录仍然可见。终端会过滤项目，`/sessions` 和 **Ctrl+O** 中的会话结果仍可能显示对话。
 

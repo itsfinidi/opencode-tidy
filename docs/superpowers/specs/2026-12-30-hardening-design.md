@@ -15,10 +15,10 @@ themselves, and two failures should stop needing manual repair.
    `evaluate` hook turns *allow* into *ask* for those actions only. A refusal
    spends the token. Without that API nothing is applied.
 2. **Project names are short, plain text** wherever the agent reads them. The
-   project copy cannot be replaced through the RPC while remote access is on,
-   even if list changes are allowed.
-3. **`/tidy-remote` lasts one hour.** Damage, an old `true` or a clock change
-   means off.
+   project copy cannot be replaced through the RPC while remote access is on.
+3. **`/tidy-remote` goes away.** Desktop can change the list with OpenCode's own
+   remote access on. Connecting that way needs the server password, which
+   already gives far more than this list, so the switch protected little.
 4. **Verifiable releases.** Actions pinned by commit, npm publishing from CI
    with provenance, a protected `main`.
 5. **An abandoned lock heals itself** after a minute, without two writers.

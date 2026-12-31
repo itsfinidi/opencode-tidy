@@ -641,17 +641,15 @@ const module = { exports: {} }
 "use strict"
 
 const ABANDONED = 60 * 1000 // Tidy holds its lock for milliseconds.
-const HOUR = 60 * 60 * 1000 // How long /tidy-remote allows changes.
 
 // Shared by local clients and the visibility engine.
-function createPreferences(directory, now = Date.now) {
+function createPreferences(directory) {
   const fs = node_fs
   const { join } = node_path
   const dir = directory || join(node_os.homedir(), ".opencode-tidy")
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
   const backup = file + ".bak"
-  const settings = join(dir, "settings.json")
   const { randomUUID } = node_crypto
   function validate(paths) {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
@@ -761,22 +759,6 @@ function createPreferences(directory, now = Date.now) {
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
   }
-  // Off unless the file names an end within the next hour, so neither damage
-  // nor a changed clock ever allows more.
-  function remoteChanges() {
-    try {
-      const until = JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChangesUntil
-      return Number.isFinite(until) && until > now() && until <= now() + HOUR
-    } catch { return false }
-  }
-  function setRemoteChanges(allowed) {
-    exclusive(() => {
-      const temp = settings + "." + randomUUID()
-      fs.writeFileSync(temp, JSON.stringify({ remoteChangesUntil: allowed ? now() + HOUR : 0 }) + "\n", {flag:"wx",mode:0o600})
-      try { fs.renameSync(temp, settings) }
-      catch (error) { fs.unlinkSync(temp); throw error }
-    })
-  }
   function recover() {
     return commit(() => {
       const data = fs.readFileSync(file)
@@ -793,10 +775,10 @@ function createPreferences(directory, now = Date.now) {
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
-    for (const path of [file, settings]) fs.watchFile(path, { persistent: false, interval: 800 }, changed)
-    return () => { for (const path of [file, settings]) fs.unwatchFile(path, changed) }
+    fs.watchFile(file, { persistent: false, interval: 800 }, changed)
+    return () => fs.unwatchFile(file, changed)
   }
-  return { directory: dir, read, change, watch, recover, retry, exclusive, remoteChanges, setRemoteChanges }
+  return { directory: dir, read, change, watch, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }
@@ -1019,11 +1001,10 @@ function hideable(path) {
     (isAbsolute(path) || (process.platform === "win32" && /^[a-z]:$/i.test(path)))
 }
 
-// `local` says whether only this computer can reach the server, or the person
-// allowed changes with remote access on. Otherwise the list still applies but
-// cannot be changed, and callers learn only about paths they supply. `trusted`
-// leaves out that permission: the agent reads the copy of the projects.
-function createRpc({ local, trusted, preferences, catalog }) {
+// `editable` says whether Desktop may change the list here. Otherwise the list
+// still applies, and callers learn only about paths they supply. `local` is
+// stricter, without remote access: the agent reads the copy of the projects.
+function createRpc({ editable, local, preferences, catalog }) {
   let emit, unwatch
   let stopped = false
   function watch(callback) { emit = callback }
@@ -1044,7 +1025,7 @@ function createRpc({ local, trusted, preferences, catalog }) {
       const saved = await preferences().retry(() => {
         if (stopped) throw new Error("Unloaded")
         // Remote access can change while waiting for the preferences lock.
-        if (mode === "write" && !local()) return null
+        if (mode === "write" && !editable()) return null
         return operation(preferences())
       })
       if (saved === null) return refused()
@@ -1057,12 +1038,12 @@ function createRpc({ local, trusted, preferences, catalog }) {
   const handlers = {
     async state({ projects }) {
       const result = await run("read", "error", prefs => prefs.read())
-      if (local()) return result
+      if (editable()) return result
       const known = new Set(projects.map(normalize))
       return { ...result, writable: false, paths: result.paths.filter(path => known.has(path)) }
     },
     async change({ hide, show }) {
-      if (!local()) return { ...refused(), added: [] }
+      if (!editable()) return { ...refused(), added: [] }
       if (!hide.every(hideable)) return { paths: [], writable: true, error: "saveError", added: [] }
       const remove = [...new Set(hide.map(normalize))], restore = show.flatMap(path => [path, normalize(path)])
       let added = []
@@ -1075,11 +1056,11 @@ function createRpc({ local, trusted, preferences, catalog }) {
       return { ...result, added: result.error ? [] : added }
     },
     async recover() {
-      return local() ? run("write", "recoveryError", prefs => prefs.recover()) : refused()
+      return editable() ? run("write", "recoveryError", prefs => prefs.recover()) : refused()
     },
     async catalog({ projects }) {
       follow()
-      if (!trusted()) return { saved: false }
+      if (!local()) return { saved: false }
       try { return { saved: catalog(preferences().directory).write(projects) } }
       catch { return { saved: false } }
     },
@@ -1142,11 +1123,7 @@ const en = {
   showSelected: "Show in list",
   emptyHidden: "No hidden projects.",
   projectsStillListed: "This version of OpenCode still shows hidden projects in Home and the project picker. Their sessions leave the sidebar.",
-  readOnly: "Other computers may be able to reach OpenCode, so the list cannot be changed from here. If remote access is on, turn it off or allow changes with /tidy-remote in the terminal.",
-  remoteTitle: "Changes from Desktop with remote access",
-  remoteAllow: "Allow changes from Desktop for one hour while OpenCode's remote access is on? Anyone who can open OpenCode remotely could also see and change the hidden list. Files and conversations are kept.",
-  remoteBlock: "Changes from Desktop are allowed while remote access is on. Stop allowing them?",
-  remoteAllowed: "Desktop can change the list with remote access on for one hour.", remoteBlocked: "Desktop can no longer change the list with remote access on.",
+  readOnly: "Other computers may be able to reach this OpenCode server directly, so the list cannot be changed from here. Use /manage-projects in the terminal.",
   serverUnavailable: "Tidy's server part is not answering. Nothing is hidden. Restart OpenCode and try again.",
   desktopHint: "Files and conversations are always kept. To show a project again, open Hidden.",
 }
@@ -1193,11 +1170,7 @@ const es = {
   showSelected: "Mostrar en la lista",
   emptyHidden: "No hay proyectos ocultos.",
   projectsStillListed: "Esta versión de OpenCode sigue mostrando los proyectos ocultos en Inicio y en el selector de proyectos. Sus sesiones desaparecen de la barra lateral.",
-  readOnly: "Es posible que otros equipos puedan acceder a OpenCode, así que la lista no se puede cambiar desde aquí. Si el acceso remoto está activado, desactívalo o permite los cambios con /tidy-remote en la terminal.",
-  remoteTitle: "Cambios desde Desktop con acceso remoto",
-  remoteAllow: "¿Permitir cambios desde Desktop durante una hora mientras el acceso remoto de OpenCode esté activado? Quien pueda abrir OpenCode a distancia también podrá ver y cambiar la lista de ocultos. Los archivos y las conversaciones se conservan.",
-  remoteBlock: "Los cambios desde Desktop están permitidos con el acceso remoto activado. ¿Quieres dejar de permitirlos?",
-  remoteAllowed: "Desktop puede cambiar la lista con el acceso remoto activado durante una hora.", remoteBlocked: "Desktop ya no puede cambiar la lista con el acceso remoto activado.",
+  readOnly: "Es posible que otros equipos puedan acceder directamente a este servidor de OpenCode, así que la lista no se puede cambiar desde aquí. Usa /manage-projects en la terminal.",
   serverUnavailable: "La parte de servidor de Tidy no responde. No hay nada oculto. Reinicia OpenCode e inténtalo de nuevo.",
   desktopHint: "Los archivos y las conversaciones siempre se conservan. Para volver a mostrar un proyecto, abre Ocultos.",
 }
@@ -1244,11 +1217,7 @@ const fr = {
   showSelected: "Afficher dans la liste",
   emptyHidden: "Aucun projet masqué.",
   projectsStillListed: "Cette version d’OpenCode affiche encore les projets masqués dans l’accueil et le sélecteur de projets. Leurs sessions disparaissent de la barre latérale.",
-  readOnly: "D’autres ordinateurs peuvent peut-être accéder à OpenCode : la liste ne peut donc pas être modifiée ici. Si l’accès à distance est activé, désactivez-le ou autorisez les changements avec /tidy-remote dans le terminal.",
-  remoteTitle: "Changements depuis Desktop avec l’accès à distance",
-  remoteAllow: "Autoriser les changements depuis Desktop pendant une heure lorsque l’accès à distance d’OpenCode est activé ? Toute personne pouvant ouvrir OpenCode à distance pourra aussi voir et modifier la liste des projets masqués. Les fichiers et les conversations sont conservés.",
-  remoteBlock: "Les changements depuis Desktop sont autorisés lorsque l’accès à distance est activé. Ne plus les autoriser ?",
-  remoteAllowed: "Desktop peut modifier la liste lorsque l’accès à distance est activé, pendant une heure.", remoteBlocked: "Desktop ne peut plus modifier la liste lorsque l’accès à distance est activé.",
+  readOnly: "D’autres ordinateurs peuvent peut-être accéder directement à ce serveur OpenCode : la liste ne peut donc pas être modifiée ici. Utilisez /manage-projects dans le terminal.",
   serverUnavailable: "La partie serveur de Tidy ne répond pas. Rien n’est masqué. Redémarrez OpenCode et réessayez.",
   desktopHint: "Les fichiers et les conversations sont toujours conservés. Pour réafficher un projet, ouvrez Masqués.",
 }
@@ -1295,11 +1264,7 @@ const de = {
   showSelected: "In Liste anzeigen",
   emptyHidden: "Keine ausgeblendeten Projekte.",
   projectsStillListed: "Diese OpenCode-Version zeigt ausgeblendete Projekte weiterhin auf der Startseite und in der Projektauswahl. Ihre Sitzungen verschwinden aus der Seitenleiste.",
-  readOnly: "Andere Computer können möglicherweise auf OpenCode zugreifen, daher lässt sich die Liste hier nicht ändern. Falls der Fernzugriff aktiv ist, schalte ihn aus oder erlaube Änderungen mit /tidy-remote im Terminal.",
-  remoteTitle: "Änderungen in Desktop bei aktivem Fernzugriff",
-  remoteAllow: "Änderungen in Desktop eine Stunde lang erlauben, während der Fernzugriff von OpenCode aktiv ist? Wer OpenCode aus der Ferne öffnen kann, kann dann auch die Liste der ausgeblendeten Projekte sehen und ändern. Dateien und Unterhaltungen bleiben erhalten.",
-  remoteBlock: "Änderungen in Desktop sind bei aktivem Fernzugriff erlaubt. Nicht mehr erlauben?",
-  remoteAllowed: "Desktop kann die Liste bei aktivem Fernzugriff eine Stunde lang ändern.", remoteBlocked: "Desktop kann die Liste bei aktivem Fernzugriff nicht mehr ändern.",
+  readOnly: "Andere Computer können möglicherweise direkt auf diesen OpenCode-Server zugreifen, daher lässt sich die Liste hier nicht ändern. Nutze /manage-projects im Terminal.",
   serverUnavailable: "Der Serverteil von Tidy antwortet nicht. Es ist nichts ausgeblendet. Starte OpenCode neu und versuche es erneut.",
   desktopHint: "Dateien und Chats bleiben immer erhalten. Um ein Projekt wieder anzuzeigen, öffne „Ausgeblendet“.",
 }
@@ -1346,11 +1311,7 @@ const it = {
   showSelected: "Mostra nell’elenco",
   emptyHidden: "Nessun progetto nascosto.",
   projectsStillListed: "Questa versione di OpenCode mostra ancora i progetti nascosti nella Home e nel selettore dei progetti. Le loro sessioni spariscono dalla barra laterale.",
-  readOnly: "Altri computer potrebbero accedere a OpenCode, quindi l’elenco non si può modificare da qui. Se l’accesso remoto è attivo, disattivalo oppure consenti le modifiche con /tidy-remote nel terminale.",
-  remoteTitle: "Modifiche da Desktop con l’accesso remoto",
-  remoteAllow: "Consentire le modifiche da Desktop per un’ora mentre l’accesso remoto di OpenCode è attivo? Chi può aprire OpenCode da remoto potrà anche vedere e modificare l’elenco dei progetti nascosti. File e conversazioni vengono conservati.",
-  remoteBlock: "Le modifiche da Desktop sono consentite con l’accesso remoto attivo. Vuoi smettere di consentirle?",
-  remoteAllowed: "Desktop può modificare l’elenco con l’accesso remoto attivo per un’ora.", remoteBlocked: "Desktop non può più modificare l’elenco con l’accesso remoto attivo.",
+  readOnly: "Altri computer potrebbero accedere direttamente a questo server OpenCode, quindi l’elenco non si può modificare da qui. Usa /manage-projects nel terminale.",
   serverUnavailable: "La parte server di Tidy non risponde. Non è nascosto nulla. Riavvia OpenCode e riprova.",
   desktopHint: "I file e le conversazioni vengono sempre conservati. Per mostrare di nuovo un progetto, apri Nascosti.",
 }
@@ -1397,11 +1358,7 @@ const pt = {
   showSelected: "Mostrar na lista",
   emptyHidden: "Não há projetos ocultos.",
   projectsStillListed: "Esta versão do OpenCode ainda mostra os projetos ocultos no Início e no seletor de projetos. As sessões desaparecem da barra lateral.",
-  readOnly: "É possível que outros computadores consigam aceder ao OpenCode, por isso a lista não pode ser alterada aqui. Se o acesso remoto estiver ativo, desative-o ou permita as alterações com /tidy-remote no terminal.",
-  remoteTitle: "Alterações no Desktop com acesso remoto",
-  remoteAllow: "Permitir alterações no Desktop durante uma hora enquanto o acesso remoto do OpenCode estiver ativo? Quem puder abrir o OpenCode à distância também poderá ver e alterar a lista de projetos ocultos. Os ficheiros e as conversas são mantidos.",
-  remoteBlock: "As alterações no Desktop estão permitidas com o acesso remoto ativo. Quer deixar de as permitir?",
-  remoteAllowed: "O Desktop pode alterar a lista com o acesso remoto ativo durante uma hora.", remoteBlocked: "O Desktop já não pode alterar a lista com o acesso remoto ativo.",
+  readOnly: "É possível que outros computadores consigam aceder diretamente a este servidor do OpenCode, por isso a lista não pode ser alterada aqui. Use /manage-projects no terminal.",
   serverUnavailable: "A parte de servidor do Tidy não responde. Nada está oculto. Reinicie o OpenCode e tente de novo.",
   desktopHint: "Os ficheiros e as conversas são sempre mantidos. Para voltar a ver um projeto, abra Ocultos.",
 }
@@ -1430,11 +1387,7 @@ const br = {
   showSelected: "Mostrar na lista",
   emptyHidden: "Nenhum projeto oculto.",
   projectsStillListed: "Esta versão do OpenCode ainda mostra os projetos ocultos no Início e no seletor de projetos. As sessões deles somem da barra lateral.",
-  readOnly: "Outros computadores talvez consigam acessar o OpenCode, então a lista não pode ser alterada por aqui. Se o acesso remoto estiver ativado, desative-o ou permita alterações com /tidy-remote no terminal.",
-  remoteTitle: "Alterações no Desktop com acesso remoto",
-  remoteAllow: "Permitir alterações no Desktop por uma hora enquanto o acesso remoto do OpenCode estiver ativado? Quem puder abrir o OpenCode remotamente também poderá ver e alterar a lista de projetos ocultos. Os arquivos e as conversas são mantidos.",
-  remoteBlock: "As alterações no Desktop estão permitidas com o acesso remoto ativado. Quer deixar de permiti-las?",
-  remoteAllowed: "O Desktop pode alterar a lista com o acesso remoto ativado por uma hora.", remoteBlocked: "O Desktop não pode mais alterar a lista com o acesso remoto ativado.",
+  readOnly: "Outros computadores talvez consigam acessar diretamente este servidor do OpenCode, então a lista não pode ser alterada por aqui. Use /manage-projects no terminal.",
   serverUnavailable: "A parte de servidor do Tidy não está respondendo. Nada está oculto. Reinicie o OpenCode e tente novamente.",
   desktopHint: "Os arquivos e as conversas são sempre mantidos. Para exibir um projeto novamente, abra Ocultos.",
 }
@@ -1481,11 +1434,7 @@ const zh = {
   showSelected: "在列表中显示",
   emptyHidden: "没有隐藏的项目。",
   projectsStillListed: "此版本的 OpenCode 仍会在主页和项目选择器中显示已隐藏的项目。它们的会话会从侧边栏消失。",
-  readOnly: "其他电脑可能可以访问 OpenCode，因此无法在此更改列表。如果已开启远程访问，请将其关闭，或在终端中用 /tidy-remote 允许更改。",
-  remoteTitle: "远程访问开启时在 Desktop 中更改",
-  remoteAllow: "要在 OpenCode 远程访问开启时允许在 Desktop 中更改一小时吗？能够远程打开 OpenCode 的人也将可以查看和更改隐藏列表。文件和对话会保留。",
-  remoteBlock: "当前允许在远程访问开启时从 Desktop 更改。要停止允许吗？",
-  remoteAllowed: "远程访问开启时，Desktop 可以在一小时内更改列表。", remoteBlocked: "远程访问开启时，Desktop 不能再更改列表。",
+  readOnly: "其他电脑可能可以直接访问此 OpenCode 服务器，因此无法在此更改列表。请在终端中使用 /manage-projects。",
   serverUnavailable: "Tidy 的服务器部分没有响应。当前没有隐藏任何内容。请重启 OpenCode 后重试。",
   desktopHint: "文件和对话始终保留。要重新显示项目，请打开“已隐藏”。",
 }
@@ -1532,11 +1481,7 @@ const ja = {
   showSelected: "一覧に表示",
   emptyHidden: "非表示のプロジェクトはありません。",
   projectsStillListed: "このバージョンの OpenCode では、非表示のプロジェクトがホームとプロジェクト選択に引き続き表示されます。セッションはサイドバーから消えます。",
-  readOnly: "他のコンピューターから OpenCode にアクセスできる可能性があるため、ここでは一覧を変更できません。リモートアクセスが有効な場合は、無効にするか、ターミナルの /tidy-remote で変更を許可してください。",
-  remoteTitle: "リモートアクセス中の Desktop からの変更",
-  remoteAllow: "OpenCode のリモートアクセスが有効な間も Desktop からの変更を 1 時間許可しますか？OpenCode をリモートで開ける人は、非表示の一覧を見たり変更したりできるようになります。ファイルと会話は保持されます。",
-  remoteBlock: "リモートアクセス中の Desktop からの変更は許可されています。許可を取り消しますか？",
-  remoteAllowed: "リモートアクセス中も 1 時間は Desktop から一覧を変更できます。", remoteBlocked: "リモートアクセス中は Desktop から一覧を変更できなくなりました。",
+  readOnly: "他のコンピューターからこの OpenCode サーバーに直接アクセスできる可能性があるため、ここでは一覧を変更できません。ターミナルで /manage-projects を使ってください。",
   serverUnavailable: "Tidy のサーバー部分が応答していません。何も非表示になっていません。OpenCode を再起動してもう一度お試しください。",
   desktopHint: "ファイルと会話は常に保持されます。プロジェクトを再表示するには「非表示」を開いてください。",
 }
@@ -1583,11 +1528,7 @@ const ko = {
   showSelected: "목록에 표시",
   emptyHidden: "숨긴 프로젝트가 없습니다.",
   projectsStillListed: "이 버전의 OpenCode는 숨긴 프로젝트를 홈과 프로젝트 선택기에 계속 표시합니다. 해당 세션은 사이드바에서 사라집니다.",
-  readOnly: "다른 컴퓨터에서 OpenCode에 접근할 수도 있어 여기에서는 목록을 변경할 수 없습니다. 원격 액세스가 켜져 있다면 끄거나 터미널에서 /tidy-remote로 변경을 허용하세요.",
-  remoteTitle: "원격 액세스 중 Desktop에서 변경",
-  remoteAllow: "OpenCode 원격 액세스가 켜져 있는 동안 한 시간 동안 Desktop에서 변경하도록 허용할까요? OpenCode를 원격으로 열 수 있는 사람도 숨긴 목록을 보고 변경할 수 있게 됩니다. 파일과 대화는 유지됩니다.",
-  remoteBlock: "원격 액세스가 켜져 있을 때 Desktop에서의 변경이 허용되어 있습니다. 더 이상 허용하지 않을까요?",
-  remoteAllowed: "원격 액세스가 켜져 있어도 한 시간 동안 Desktop에서 목록을 변경할 수 있습니다.", remoteBlocked: "원격 액세스가 켜져 있으면 이제 Desktop에서 목록을 변경할 수 없습니다.",
+  readOnly: "다른 컴퓨터에서 이 OpenCode 서버에 직접 접근할 수도 있어 여기에서는 목록을 변경할 수 없습니다. 터미널에서 /manage-projects를 사용하세요.",
   serverUnavailable: "Tidy의 서버 부분이 응답하지 않습니다. 숨겨진 항목이 없습니다. OpenCode를 다시 시작한 후 다시 시도하세요.",
   desktopHint: "파일과 대화는 항상 유지됩니다. 프로젝트를 다시 표시하려면 ‘숨김’을 여세요.",
 }
@@ -1679,8 +1620,9 @@ function readSkill() {
 //   The service binds `hostname` from that file, default 127.0.0.1, and turns remote
 //   access on by adding `remote`. Missing, unreadable or unknown → denied.
 // - a terminal's private server (`serve --stdio`), unless started over SSH.
-// Desktop's RPC follows the same rule, except that the person can allow it while
-// that remote pairing is on (/tidy-remote in the terminal). The tool never does.
+// Desktop's RPC follows the same rule but also works with remote pairing on:
+// whoever connects that way has the server password, which already gives far more
+// than this list. The tool and the project copy it reads stay closed then.
 // Port forwarding, tunnels or other relays outside OpenCode cannot be
 // detected; results still describe this computer's preferences only.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"])
@@ -1700,12 +1642,12 @@ function serverMode(argv) {
   }
 }
 
-function loopbackService(text, remoteAllowed) {
+function loopbackService(text, pairing) {
   let config
   try { config = JSON.parse(text) } catch { return false }
   if (!config || typeof config !== "object" || Array.isArray(config)) return false
   if (Object.keys(config).some(name => !SERVICE_KEYS.has(name))) return false
-  if (config.remote !== undefined && !remoteAllowed()) return false
+  if (config.remote !== undefined && !pairing) return false
   if (config.hostname !== undefined && !(typeof config.hostname === "string" && LOOPBACK.has(config.hostname.toLowerCase()))) {
     return false
   }
@@ -1716,7 +1658,7 @@ function loopbackService(text, remoteAllowed) {
   return !Object.keys(vars).some(name => /^(?:HOME|USERPROFILE|XDG_CONFIG_HOME)$/i.test(name))
 }
 
-export function localHost({ argv, location, env, serviceConfig, remoteAllowed = () => false }) {
+export function localHost({ argv, location, env, serviceConfig, pairing = false }) {
   const directory = location?.directory
   if (location?.workspaceID || typeof directory !== "string" || !isAbsolute(directory) || /^[^/\\]{2,}:/.test(directory)) {
     return false
@@ -1724,7 +1666,7 @@ export function localHost({ argv, location, env, serviceConfig, remoteAllowed = 
   const mode = serverMode(argv)
   if (mode === "stdio") return !SSH.some(name => env?.[name])
   if (mode !== "service") return false
-  try { return loopbackService(String(serviceConfig()), remoteAllowed) } catch { return false }
+  try { return loopbackService(String(serviceConfig()), pairing) } catch { return false }
 }
 
 export async function setupServer(ctx, { preferences, argv = process.argv, env = process.env,
@@ -1778,8 +1720,8 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   // One preferences object serves the engine, the copy's directory and Desktop.
   let opened
   const open = () => opened ??= preferences ?? storage.createPreferences()
-  const editable = () => localHost({ argv, location, env, serviceConfig, remoteAllowed: () => open().remoteChanges() })
-  const rpc = desktop.createRpc({ local: editable, trusted: local, preferences: open, catalog: catalogs.createCatalog })
+  const editable = () => localHost({ argv, location, env, serviceConfig, pairing: true })
+  const rpc = desktop.createRpc({ editable, local, preferences: open, catalog: catalogs.createCatalog })
   function create() {
     const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
