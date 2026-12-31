@@ -31,7 +31,7 @@ directly, nor in clients set to approve permissions automatically. The standalon
 skill has no such prompt. Folder names are shown as they are; project names are
 shortened and stripped of control and invisible characters.
 
-npm releases from 0.7.0 on should carry provenance: `npm audit signatures` checks it.
+npm releases from 0.7.0 on carry provenance: `npm audit signatures` checks it.
 Never attach a database, preferences file or raw client logs.
 An unexpected write to project files or remote paths leaking into local preferences
 is worth reporting privately.
