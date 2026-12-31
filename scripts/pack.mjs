@@ -33,12 +33,13 @@ opencode plugin add ${name}
 
 Desktop 2.6.4 or newer asks for \`server-rpc\` to share your local hidden list.
 Open **Settings → Manage projects** to hide projects or restore them from
-**Hidden → Show in list**. With remote access enabled Desktop is read-only
-unless you allow changes with \`/tidy-remote\` in the terminal.
+**Hidden → Show in list**. With OpenCode's remote access on, anyone who can
+open it remotely can also see and change that list.
 Local choices carry over; projects hidden on remote servers in 0.4.0 reappear.
 
 Ask the agent which projects are hidden, or to hide or restore them. Several
-projects and imports change only after your separate confirmation. What you
+projects and imports change only after your separate confirmation, which
+OpenCode also asks for as a permission. What you
 write in chat goes to your model provider. Tidy uses the local OpenCode service.
 
 Session deletion is terminal-only, off by default and requires separate confirmation.

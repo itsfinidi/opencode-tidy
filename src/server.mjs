@@ -6,11 +6,14 @@ import visibility from "./visibility.cjs"
 import storage from "./preferences.cjs"
 import catalogs from "./catalog.cjs"
 import desktop from "./rpc.cjs"
+import locales from "./i18n.cjs"
 
 // The agent tool and the shared skill. The engine reads only the fields below
 // and rejects unknown actions.
 const ID = "opencode-tidy"
 const TOOL = "tidy_visibility"
+// What OpenCode's permission prompt names when a batch is about to be applied.
+const HIDE = "tidy_hide", SHOW = "tidy_show"
 const input = {
   type: "object",
   properties: {
@@ -18,7 +21,7 @@ const input = {
       type: "string",
       enum: ["list", "hide", "restore", "preview", "apply", "cancel", "diagnose", "export", "backups", "projects"],
       description: "list returns all hidden paths and their count. hide and restore act on one project at a time. Batches and imports need preview, then a "
-        + "separate yes from the person, then apply with the token (or cancel). diagnose checks hidden folders "
+        + "separate yes from the person, then apply with the token (or cancel). OpenCode also asks the person before apply. diagnose checks hidden folders "
         + "read-only. export saves a dated copy; backups lists copies. projects lists visible projects from "
         + "Tidy's local copy, least recently used first.",
     },
@@ -75,8 +78,9 @@ function readSkill() {
 //   The service binds `hostname` from that file, default 127.0.0.1, and turns remote
 //   access on by adding `remote`. Missing, unreadable or unknown → denied.
 // - a terminal's private server (`serve --stdio`), unless started over SSH.
-// Desktop's RPC follows the same rule, except that the person can allow it while
-// that remote pairing is on (/tidy-remote in the terminal). The tool never does.
+// Desktop's RPC follows the same rule but also works with remote pairing on:
+// whoever connects that way has the server password, which already gives far more
+// than this list. The tool and the project copy it reads stay closed then.
 // Port forwarding, tunnels or other relays outside OpenCode cannot be
 // detected; results still describe this computer's preferences only.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"])
@@ -96,12 +100,12 @@ function serverMode(argv) {
   }
 }
 
-function loopbackService(text, remoteAllowed) {
+function loopbackService(text, pairing) {
   let config
   try { config = JSON.parse(text) } catch { return false }
   if (!config || typeof config !== "object" || Array.isArray(config)) return false
   if (Object.keys(config).some(name => !SERVICE_KEYS.has(name))) return false
-  if (config.remote !== undefined && !remoteAllowed()) return false
+  if (config.remote !== undefined && !pairing) return false
   if (config.hostname !== undefined && !(typeof config.hostname === "string" && LOOPBACK.has(config.hostname.toLowerCase()))) {
     return false
   }
@@ -112,7 +116,7 @@ function loopbackService(text, remoteAllowed) {
   return !Object.keys(vars).some(name => /^(?:HOME|USERPROFILE|XDG_CONFIG_HOME)$/i.test(name))
 }
 
-export function localHost({ argv, location, env, serviceConfig, remoteAllowed = () => false }) {
+export function localHost({ argv, location, env, serviceConfig, pairing = false }) {
   const directory = location?.directory
   if (location?.workspaceID || typeof directory !== "string" || !isAbsolute(directory) || /^[^/\\]{2,}:/.test(directory)) {
     return false
@@ -120,7 +124,7 @@ export function localHost({ argv, location, env, serviceConfig, remoteAllowed = 
   const mode = serverMode(argv)
   if (mode === "stdio") return !SSH.some(name => env?.[name])
   if (mode !== "service") return false
-  try { return loopbackService(String(serviceConfig()), remoteAllowed) } catch { return false }
+  try { return loopbackService(String(serviceConfig()), pairing) } catch { return false }
 }
 
 export async function setupServer(ctx, { preferences, argv = process.argv, env = process.env,
@@ -132,18 +136,50 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
   // Trusted catalog: this location's own project metadata only. No sessions.
   const projects = current && current.id !== "global" && typeof current.canonical === "string"
     && isAbsolute(current.canonical) ? [{ worktree: current.canonical }] : []
-  let engine
-  async function execute(request) {
-    const value = local()
-      ? await (engine ??= create()).run(request)
-      : { status: "unsupported-host", paths: [], count: 0 }
-    return { content: JSON.stringify(value), metadata: value }
+  const text = locales.messages[locales.language(env.LC_ALL || env.LC_MESSAGES || env.LANG
+    || Intl.DateTimeFormat().resolvedOptions().locale)]
+  let engine, asks = false
+  const answer = value => ({ content: JSON.stringify(value), metadata: value })
+  const nothing = status => answer({ status, paths: [], count: 0 })
+  async function execute(request, context) {
+    if (!local()) return nothing("unsupported-host")
+    engine ??= create()
+    if (request?.action !== "apply") return answer(await engine.run(request))
+    const review = engine.review(request.token)
+    if (review) {
+      if (!asks) return nothing("no-confirmation")
+      try {
+        await ctx.permission.assert({
+          sessionID: context.sessionID,
+          agent: context.agent,
+          source: { type: "tool", messageID: context.messageID, id: context.id },
+          action: review.hide ? HIDE : SHOW,
+          resources: review.paths,
+        })
+      } catch (error) {
+        // A refusal spends the token. OpenCode tells the agent why.
+        await engine.run({ action: "cancel", token: request.token })
+        throw error
+      }
+      // The person may have taken a while to answer.
+      if (!local()) return nothing("unsupported-host")
+    }
+    return answer(await engine.run(request, review))
+  }
+  // OpenCode allows every action unless a rule says otherwise. For Tidy's own
+  // two actions that is not an answer from the person, so it becomes a question.
+  function evaluate(event) {
+    if (event.action !== HIDE && event.action !== SHOW) return
+    if (event.effect === "allow") event.effect = "ask"
+    if (event.effect === "ask") {
+      event.message = locales.format(event.action === HIDE ? text.confirmHide : text.confirmShow, { count: event.resources.length })
+    }
   }
   // One preferences object serves the engine, the copy's directory and Desktop.
   let opened
   const open = () => opened ??= preferences ?? storage.createPreferences()
-  const editable = () => localHost({ argv, location, env, serviceConfig, remoteAllowed: () => open().remoteChanges() })
-  const rpc = desktop.createRpc({ local: editable, preferences: open, catalog: catalogs.createCatalog })
+  const editable = () => localHost({ argv, location, env, serviceConfig, pairing: true })
+  const rpc = desktop.createRpc({ editable, local, preferences: open, catalog: catalogs.createCatalog })
   function create() {
     const prefs = open()
     return visibility.createVisibility({ preferences: prefs, projects, catalog: catalogs.createCatalog(prefs.directory) })
@@ -166,6 +202,10 @@ export async function setupServer(ctx, { preferences, argv = process.argv, env =
         // A standalone copy or another registration keeps precedence.
         if (!editor.get(ID)) editor.add({ ...skill })
       }))
+    }
+    if (ctx.permission?.assert && ctx.permission.hook) {
+      registrations.push(await ctx.permission.hook("evaluate", evaluate))
+      asks = true
     }
     registrations.push(await ctx.tool.transform(editor => {
       editor.add({ name: TOOL, description, input, execute })

@@ -1,5 +1,7 @@
 "use strict"
 
+const ABANDONED = 60 * 1000 // Tidy holds its lock for milliseconds.
+
 // Shared by local clients and the visibility engine.
 function createPreferences(directory) {
   const fs = require("node:fs")
@@ -8,7 +10,6 @@ function createPreferences(directory) {
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
   const backup = file + ".bak"
-  const settings = join(dir, "settings.json")
   const { randomUUID } = require("node:crypto")
   function validate(paths) {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
@@ -33,9 +34,31 @@ function createPreferences(directory) {
       }
     }
   }
-  function commit(prepare) {
+  // A client that dies while saving leaves its lock behind. Moving it aside
+  // before deleting it means that, of two clients clearing the same lock, only
+  // one succeeds. A slow writer notices in ownsLock() and saves nothing.
+  function clearAbandoned() {
+    const stat = path => fs.lstatSync(path, { bigint: true, throwIfNoEntry: false })
+    const seen = stat(lock)
+    // The absolute difference also covers a clock that was set back.
+    if (!seen?.isFile() || Math.abs(Date.now() - Number(seen.mtimeMs)) < ABANDONED) return false
+    const aside = lock + "." + randomUUID()
+    try { fs.renameSync(lock, aside) } catch { return false }
+    const moved = stat(aside)
+    const same = moved && moved.dev === seen.dev && moved.ino === seen.ino && moved.mtimeNs === seen.mtimeNs
+    // Someone else cleared it first and this is their new lock: give it back.
+    if (!same) try { fs.linkSync(aside, lock) } catch {}
+    fs.unlinkSync(aside)
+    return same
+  }
+  function acquire() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    try { return fs.openSync(lock, "wx", 0o600) }
+    catch (error) { if (error.code !== "EEXIST" || !clearAbandoned()) throw error }
+    return fs.openSync(lock, "wx", 0o600)
+  }
+  function commit(prepare) {
+    const fd = acquire()
     let owner
     function ownsLock() {
       const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
@@ -85,8 +108,7 @@ function createPreferences(directory) {
   }
   // Holds the same lock without saving the list, for Tidy's own side files.
   function exclusive(operation) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    const fd = acquire()
     let owner
     try {
       owner = fs.fstatSync(fd, { bigint: true })
@@ -96,18 +118,6 @@ function createPreferences(directory) {
       const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
-  }
-  // Off unless the file says exactly true, so damage never allows more.
-  function remoteChanges() {
-    try { return JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChanges === true } catch { return false }
-  }
-  function setRemoteChanges(allowed) {
-    exclusive(() => {
-      const temp = settings + "." + randomUUID()
-      fs.writeFileSync(temp, JSON.stringify({ remoteChanges: allowed }) + "\n", {flag:"wx",mode:0o600})
-      try { fs.renameSync(temp, settings) }
-      catch (error) { fs.unlinkSync(temp); throw error }
-    })
   }
   function recover() {
     return commit(() => {
@@ -125,10 +135,10 @@ function createPreferences(directory) {
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
-    for (const path of [file, settings]) fs.watchFile(path, { persistent: false, interval: 800 }, changed)
-    return () => { for (const path of [file, settings]) fs.unwatchFile(path, changed) }
+    fs.watchFile(file, { persistent: false, interval: 800 }, changed)
+    return () => fs.unwatchFile(file, changed)
   }
-  return { directory: dir, read, change, watch, recover, retry, exclusive, remoteChanges, setRemoteChanges }
+  return { directory: dir, read, change, watch, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }

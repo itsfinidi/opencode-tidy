@@ -4,6 +4,7 @@ const fs = require("node:fs")
 const { join, isAbsolute } = require("node:path")
 const { randomUUID } = require("node:crypto")
 const core = require("./core.cjs")
+const { plainName } = require("./names.cjs")
 
 // Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
 const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
@@ -25,7 +26,7 @@ function createCatalog(directory, now = Date.now) {
       if (!item || !absolute(item.path)) return undefined
       projects.push({
         path: item.path,
-        name: typeof item.name === "string" ? item.name : "",
+        name: typeof item.name === "string" ? plainName(item.name) : "",
         lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
       })
     }
@@ -41,7 +42,7 @@ function createCatalog(directory, now = Date.now) {
       const path = core.normalize(entry.path)
       if (!absolute(path)) continue
       const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
-      const name = typeof entry.name === "string" ? entry.name : ""
+      const name = typeof entry.name === "string" ? plainName(entry.name) : ""
       const known = byPath.get(path)
       if (!known) byPath.set(path, { path, name, lastUsed })
       else {

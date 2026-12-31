@@ -66,6 +66,23 @@ module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
+const { plainName } = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Project names are data from elsewhere that an agent reads and a person sees:
+// one short line, without control, direction-changing or invisible characters.
+const UNSAFE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\u2060\uFEFF\u{E0000}-\u{E007F}]+/gu
+const NAME = 100
+function plainName(name) {
+  const text = [...name.replace(UNSAFE, " ").replace(/\s+/g, " ").trim()]
+  return text.length > NAME ? text.slice(0, NAME).join("") + "…" : text.join("")
+}
+
+module.exports = { plainName }
+
+return module.exports
+})()
 const previews = (() => {
 const module = { exports: {} }
 "use strict"
@@ -116,7 +133,8 @@ function createPreviews(directory, now = Date.now) {
     if (entry) save(entries.filter(item => item !== entry))
     return entry
   }
-  return { issue, take, valid: token => typeof token === "string" && TOKEN.test(token) }
+  const peek = token => load().find(item => item.id === digest(token))
+  return { issue, take, peek, valid: token => typeof token === "string" && TOKEN.test(token) }
 }
 
 module.exports = { createPreviews, LIFETIME }
@@ -281,10 +299,11 @@ function resolveTarget(action, target, projects, hidden) {
   if (typeof target !== "string" || !target.trim() || /[/\\\0]/.test(target) || target === "." || target === "..") {
     return result("invalid")
   }
+  const wanted = plainName(target)
   let matches = new Set()
   for (const { worktree, name } of projects) {
     if (worktree === "/" || !absolute(worktree) || (hide && unc(worktree))) continue
-    if (name === target || basename(worktree) === target) matches.add(normalize(worktree))
+    if ((wanted && name && plainName(name) === wanted) || basename(worktree) === target) matches.add(normalize(worktree))
   }
   if (action === "restore") {
     for (const path of hidden) {
@@ -483,7 +502,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     const shown = value.projects.filter(({ path }) => !hidden.has(path))
       .sort((a, b) => a.lastUsed - b.lastUsed || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     return result("projects", shown.map(({ path }) => path), { saved: iso(value.saved),
-      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || basename(path), lastUsed: lastUsed ? iso(lastUsed) : null })) })
+      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || plainName(basename(path)), lastUsed: lastUsed ? iso(lastUsed) : null })) })
   }
 
   function select(operation, request, previous, hidden, includeGlobal) {
@@ -538,15 +557,29 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     }))
   }
 
+  // What a token would change, for a host that asks the person before applying
+  // it. Nothing for a token that would fail anyway: nobody is asked in vain.
+  function review(token) {
+    const store = pending()
+    try {
+      const entry = store.valid(token) && store.peek(token)
+      if (!entry || now() > entry.expires || !same(preferences.read(), entry.expected)
+        || !OPERATIONS.includes(entry.operation) || !Array.isArray(entry.targets) || !entry.targets.every(stored)) return
+      return { hide: ADDS.has(entry.operation), paths: entry.targets, entry: JSON.stringify(entry) }
+    } catch {}
+  }
+
   // Everything is checked again under the preferences lock. Any difference
-  // spends the token and writes nothing.
-  async function confirm(token) {
+  // spends the token and writes nothing. `approved` is the review the person
+  // answered: a preview file edited meanwhile never applies something else.
+  async function confirm(token, approved) {
     const store = pending()
     if (!store.valid(token)) return result("invalid")
     let outcome
     await preferences.retry(() => preferences.change({ plan(previous) {
       const entry = store.take(token)
       if (!entry) throw coded("TIDY_UNKNOWN")
+      if (approved && JSON.stringify(entry) !== approved.entry) throw coded("TIDY_STALE")
       if (now() > entry.expires) throw coded("TIDY_EXPIRED")
       const { operation, targets } = entry
       if (!same(previous, entry.expected) || !previous.every(stored) || !OPERATIONS.includes(operation)
@@ -586,13 +619,13 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     return { status: "backups", paths: [], count: entries.length, backups: entries }
   }
 
-  async function run(request) {
+  async function run(request, approved) {
     const value = request && typeof request === "object" ? request : {}
     try {
       switch (value.action) {
         case "list": case "hide": case "restore": return await apply(value.action, value.target)
         case "preview": return await preview(value)
-        case "apply": return await confirm(value.token)
+        case "apply": return await confirm(value.token, approved)
         case "cancel": return await cancel(value.token)
         case "projects": return listProjects()
         case "diagnose": return diagnose(current())
@@ -605,7 +638,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
       return result(STATUS[error.code] ?? "storage-error")
     }
   }
-  return { run }
+  return { run, review }
 }
 
 module.exports = { createVisibility }
@@ -616,6 +649,8 @@ const storage = (() => {
 const module = { exports: {} }
 "use strict"
 
+const ABANDONED = 60 * 1000 // Tidy holds its lock for milliseconds.
+
 // Shared by local clients and the visibility engine.
 function createPreferences(directory) {
   const fs = node_fs
@@ -624,7 +659,6 @@ function createPreferences(directory) {
   const file = join(dir, "projects.json")
   const lock = file + ".lock"
   const backup = file + ".bak"
-  const settings = join(dir, "settings.json")
   const { randomUUID } = node_crypto
   function validate(paths) {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === "string" && p)) {
@@ -649,9 +683,31 @@ function createPreferences(directory) {
       }
     }
   }
-  function commit(prepare) {
+  // A client that dies while saving leaves its lock behind. Moving it aside
+  // before deleting it means that, of two clients clearing the same lock, only
+  // one succeeds. A slow writer notices in ownsLock() and saves nothing.
+  function clearAbandoned() {
+    const stat = path => fs.lstatSync(path, { bigint: true, throwIfNoEntry: false })
+    const seen = stat(lock)
+    // The absolute difference also covers a clock that was set back.
+    if (!seen?.isFile() || Math.abs(Date.now() - Number(seen.mtimeMs)) < ABANDONED) return false
+    const aside = lock + "." + randomUUID()
+    try { fs.renameSync(lock, aside) } catch { return false }
+    const moved = stat(aside)
+    const same = moved && moved.dev === seen.dev && moved.ino === seen.ino && moved.mtimeNs === seen.mtimeNs
+    // Someone else cleared it first and this is their new lock: give it back.
+    if (!same) try { fs.linkSync(aside, lock) } catch {}
+    fs.unlinkSync(aside)
+    return same
+  }
+  function acquire() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    try { return fs.openSync(lock, "wx", 0o600) }
+    catch (error) { if (error.code !== "EEXIST" || !clearAbandoned()) throw error }
+    return fs.openSync(lock, "wx", 0o600)
+  }
+  function commit(prepare) {
+    const fd = acquire()
     let owner
     function ownsLock() {
       const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
@@ -701,8 +757,7 @@ function createPreferences(directory) {
   }
   // Holds the same lock without saving the list, for Tidy's own side files.
   function exclusive(operation) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const fd = fs.openSync(lock, "wx", 0o600)
+    const fd = acquire()
     let owner
     try {
       owner = fs.fstatSync(fd, { bigint: true })
@@ -712,18 +767,6 @@ function createPreferences(directory) {
       const current = fs.lstatSync(lock, { bigint: true, throwIfNoEntry: false })
       if (owner && current && owner.dev === current.dev && owner.ino === current.ino) fs.unlinkSync(lock)
     }
-  }
-  // Off unless the file says exactly true, so damage never allows more.
-  function remoteChanges() {
-    try { return JSON.parse(fs.readFileSync(settings, "utf8"))?.remoteChanges === true } catch { return false }
-  }
-  function setRemoteChanges(allowed) {
-    exclusive(() => {
-      const temp = settings + "." + randomUUID()
-      fs.writeFileSync(temp, JSON.stringify({ remoteChanges: allowed }) + "\n", {flag:"wx",mode:0o600})
-      try { fs.renameSync(temp, settings) }
-      catch (error) { fs.unlinkSync(temp); throw error }
-    })
   }
   function recover() {
     return commit(() => {
@@ -741,10 +784,10 @@ function createPreferences(directory) {
   function watch(callback) {
     // watchFile reports a missing file on subscription. It is not a user reset.
     const changed = (stat, previous) => { if (stat.nlink || previous.nlink) callback() }
-    for (const path of [file, settings]) fs.watchFile(path, { persistent: false, interval: 800 }, changed)
-    return () => { for (const path of [file, settings]) fs.unwatchFile(path, changed) }
+    fs.watchFile(file, { persistent: false, interval: 800 }, changed)
+    return () => fs.unwatchFile(file, changed)
   }
-  return { directory: dir, read, change, watch, recover, retry, exclusive, remoteChanges, setRemoteChanges }
+  return { directory: dir, read, change, watch, recover, retry, exclusive }
 }
 
 module.exports = { createPreferences }
@@ -802,6 +845,23 @@ module.exports = { normalize, unused, createUndo }
 
 return module.exports
 })()
+const { plainName } = (() => {
+const module = { exports: {} }
+"use strict"
+
+// Project names are data from elsewhere that an agent reads and a person sees:
+// one short line, without control, direction-changing or invisible characters.
+const UNSAFE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\u2060\uFEFF\u{E0000}-\u{E007F}]+/gu
+const NAME = 100
+function plainName(name) {
+  const text = [...name.replace(UNSAFE, " ").replace(/\s+/g, " ").trim()]
+  return text.length > NAME ? text.slice(0, NAME).join("") + "…" : text.join("")
+}
+
+module.exports = { plainName }
+
+return module.exports
+})()
 
 // Absolute on this system, or a normalized Windows identity such as `c:` or `//host/share`.
 const absolute = path => typeof path === "string" && path !== "" && path !== "/" &&
@@ -823,7 +883,7 @@ function createCatalog(directory, now = Date.now) {
       if (!item || !absolute(item.path)) return undefined
       projects.push({
         path: item.path,
-        name: typeof item.name === "string" ? item.name : "",
+        name: typeof item.name === "string" ? plainName(item.name) : "",
         lastUsed: Number.isFinite(item.lastUsed) ? item.lastUsed : 0,
       })
     }
@@ -839,7 +899,7 @@ function createCatalog(directory, now = Date.now) {
       const path = core.normalize(entry.path)
       if (!absolute(path)) continue
       const lastUsed = Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0
-      const name = typeof entry.name === "string" ? entry.name : ""
+      const name = typeof entry.name === "string" ? plainName(entry.name) : ""
       const known = byPath.get(path)
       if (!known) byPath.set(path, { path, name, lastUsed })
       else {

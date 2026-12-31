@@ -3,7 +3,7 @@
 // terminal configuration. No dependencies and no network access. It edits only
 // the "plugins" array, keeps comments and formatting, writes a backup next to
 // each changed file and rolls every file back if a later write fails.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -207,6 +207,13 @@ function checkOtherClient(configDir, plugin, client) {
   }
 }
 
+// The file to write. Dotfiles are often links: edit what they point to, since
+// renaming over the link would replace it and leave the real file behind.
+function targetOf(file) {
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) return file
+  try { return realpathSync.native(file) } catch { fail("this link points to a missing file") }
+}
+
 // Reads the configuration and describes every change without writing.
 export function planInstall(configDir, pluginDir, clients) {
   const plugin = resolve(pluginDir)
@@ -225,13 +232,14 @@ export function planInstall(configDir, pluginDir, clients) {
         file = join(configDir, "cli.json")
       } else fail(`unknown client "${client}"`)
       if (selected.size === 1) checkOtherClient(configDir, entry, client)
+      const target = targetOf(file)
       const before = existsSync(file) ? readFileSync(file) : null
       const text = before ? before.toString("utf8") : ""
       const schema = client === "desktop" ? `\n  "$schema": "https://opencode.ai/config.json",` : ""
       const result = before ? edit(text, configDir, entry) :
         { action: "create", text: `{${schema}\n  "plugins": [${JSON.stringify(entry)}]\n}\n` }
       if (result.action !== "none") parse(result.text)
-      plan.changes.push({ client, file, before, after: result.text, action: result.action, previous: result.previous })
+      plan.changes.push({ client, file, target, before, after: result.text, action: result.action, previous: result.previous })
     } catch (error) {
       if (!(error instanceof InstallError)) throw error
       plan.errors.push(`${file || client}: ${error.message}`)
@@ -250,7 +258,7 @@ export function applyInstall(plan, io = { rename: renameSync }) {
   for (const change of pending) {
     const current = existsSync(change.file) ? readFileSync(change.file) : null
     const unchanged = current === null ? change.before === null : change.before !== null && current.equals(change.before)
-    if (!unchanged) fail(`${change.file} changed after the preview; run the installer again`)
+    if (!unchanged || targetOf(change.file) !== change.target) fail(`${change.file} changed after the preview; run the installer again`)
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-")
   const done = []
@@ -261,10 +269,10 @@ export function applyInstall(plan, io = { rename: renameSync }) {
         copyFileSync(change.file, change.backup)
       }
       if (change.before === null) mkdirSync(dirname(change.file), { recursive: true })
-      const temp = `${change.file}.${randomUUID()}.tmp`
+      const temp = `${change.target}.${randomUUID()}.tmp`
       writeFileSync(temp, change.after, { flag: "wx", mode: 0o600 })
       try {
-        io.rename(temp, change.file)
+        io.rename(temp, change.target)
       } catch (error) {
         try { unlinkSync(temp) } catch {}
         throw error
@@ -277,9 +285,9 @@ export function applyInstall(plan, io = { rename: renameSync }) {
         try { unlinkSync(change.file) } catch {}
         continue
       }
-      const temp = `${change.file}.${randomUUID()}.tmp`
+      const temp = `${change.target}.${randomUUID()}.tmp`
       writeFileSync(temp, change.before, { flag: "wx", mode: 0o600 })
-      renameSync(temp, change.file)
+      renameSync(temp, change.target)
     }
     throw error
   }
@@ -334,7 +342,7 @@ Adds this folder to OpenCode's "plugins" list. Without --desktop or
     console.log(`\nOpenCode Tidy: ${plan.pluginDir}`)
     for (const change of plan.changes) {
       const detail = change.previous ? ` (${change.previous})` : ""
-      console.log(`  ${change.client.padEnd(8)} ${change.file}\n           ${labels[change.action]}${detail}`)
+      console.log(`  ${change.client.padEnd(8)} ${change.file}${change.target === change.file ? "" : ` → ${change.target}`}\n           ${labels[change.action]}${detail}`)
     }
     if (plan.errors.length) {
       console.error(`\nNothing was changed:\n  ${plan.errors.join("\n  ")}\nFix the file or follow the manual steps in README.md.`)

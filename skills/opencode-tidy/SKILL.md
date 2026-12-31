@@ -42,7 +42,8 @@ changes on screen** below before describing what Desktop will show.
 
 Both accept the same requests and return one JSON object with `status`,
 `paths` and `count`. They share pending previews, so a preview made with one
-can be applied with the other.
+can be applied with the other. Never use the helper to apply a preview after
+the person refused it or the tool answered `no-confirmation`.
 
 ## Requests
 
@@ -107,7 +108,10 @@ Read-only and copies:
    exact preview, counts. A confirmation given before the preview (such as
    "do it directly, I don't need to see the list") does not count: show the
    preview and ask anyway.
-4. On yes, call `apply` with that token, once. On no, or if the person changes
+4. On yes, call `apply` with that token, once. The native tool then makes
+   OpenCode ask the person for permission (`tidy_hide` or `tidy_show`). Tell
+   them to expect it: it does not replace your question, nor your question it.
+   If they refuse, nothing changed and the token is spent. On no, or if the person changes
    the selection, call `cancel` and make a new preview if needed.
 5. Report the change only after an `applied` result, quoting its `paths`.
    Never say something was hidden, restored or imported before that.
@@ -152,7 +156,7 @@ restore the added paths (with a preview).
 
 ## Local copy
 
-Desktop with a writable local list and the terminal save `~/.opencode-tidy/catalog.json`: the path, name
+Desktop (never while remote access is on) and the terminal save `~/.opencode-tidy/catalog.json`: the path, name
 and last use of each local project (never Global, archived, remote or workspace
 projects) and the date of the copy. Desktop refreshes it when it fetches
 projects, including at startup and on opening Settings; the terminal on start
@@ -182,9 +186,6 @@ Only these exist. Name them only for what they do:
   last hide made in that client, not hides made with this tool.
 - `/recover-tidy` (terminal), or the recovery button that appears in the
   page: restore damaged preferences from Tidy's automatic copy.
-- `/tidy-remote` (terminal): the person allows, or stops allowing, changes
-  from Desktop while OpenCode's remote access is on. It never applies to
-  this tool, and only the person can run it.
 
 Desktop and the terminal have no command to import, export, list copies,
 check missing folders or confirm previews. Those exist only through this
@@ -207,6 +208,7 @@ tool or helper. Never invent other commands, menus or buttons.
 | `nothing-to-change` | Nothing to do; say why using `unchanged` or `duplicates`. |
 | `applied` | The exact `paths` changed (and `snapshot` for imports). |
 | `cancelled` | Nothing changed. |
+| `no-confirmation` | Nothing changed. This OpenCode cannot ask the person for permission. Suggest updating OpenCode or using **Manage projects** or `/manage-projects`. |
 | `stale`, `expired`, `unknown-preview` | Nothing changed. Make a new preview and ask again. |
 | `projects` | The visible projects with last use, oldest first, and the date of the copy (`saved`). If empty, say none are known. |
 | `no-catalog`, `stale-catalog` | Nothing changed. Ask the person to open Desktop or run `/manage-projects` so the local copy is refreshed, then retry. Never guess. |
@@ -215,7 +217,7 @@ tool or helper. Never invent other commands, menus or buttons.
 | `backups` | The copy names with their `kind` and `count`; `null` means unreadable or invalid. |
 | `invalid-backup` | The copy is damaged or invalid for this computer; nothing was imported. |
 | `storage-error` | Tidy's preferences or copies could not be read or saved; nothing changed. For damaged preferences suggest `/recover-tidy` in the terminal or the recovery button on Desktop's **Manage projects** page. |
-| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's local-only background service or a terminal's own server outside SSH. The helper refuses over SSH. Desktop is read-only with remote access on, unless the person allowed changes with `/tidy-remote`. Suggest `/manage-projects` in a local terminal on the intended computer. |
+| `unsupported-host` | Nothing was read or changed. Never fall back to the helper or any other way to change preferences (see Rules). The native tool works only in OpenCode's local-only background service or a terminal's own server outside SSH. The helper refuses over SSH. Suggest `/manage-projects` in a local terminal on the intended computer, or **Manage projects** in Desktop if only OpenCode's remote access is on. |
 
 ## Rules
 

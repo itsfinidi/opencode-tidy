@@ -46,7 +46,8 @@ function createPreviews(directory, now = Date.now) {
     if (entry) save(entries.filter(item => item !== entry))
     return entry
   }
-  return { issue, take, valid: token => typeof token === "string" && TOKEN.test(token) }
+  const peek = token => load().find(item => item.id === digest(token))
+  return { issue, take, peek, valid: token => typeof token === "string" && TOKEN.test(token) }
 }
 
 module.exports = { createPreviews, LIFETIME }

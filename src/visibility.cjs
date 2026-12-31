@@ -3,6 +3,7 @@
 const fs = require("node:fs")
 const { basename, dirname, isAbsolute } = require("node:path")
 const { normalize, unused } = require("./core.cjs")
+const { plainName } = require("./names.cjs")
 const previews = require("./previews.cjs")
 const backups = require("./backups.cjs")
 
@@ -41,10 +42,11 @@ function resolveTarget(action, target, projects, hidden) {
   if (typeof target !== "string" || !target.trim() || /[/\\\0]/.test(target) || target === "." || target === "..") {
     return result("invalid")
   }
+  const wanted = plainName(target)
   let matches = new Set()
   for (const { worktree, name } of projects) {
     if (worktree === "/" || !absolute(worktree) || (hide && unc(worktree))) continue
-    if (name === target || basename(worktree) === target) matches.add(normalize(worktree))
+    if ((wanted && name && plainName(name) === wanted) || basename(worktree) === target) matches.add(normalize(worktree))
   }
   if (action === "restore") {
     for (const path of hidden) {
@@ -243,7 +245,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     const shown = value.projects.filter(({ path }) => !hidden.has(path))
       .sort((a, b) => a.lastUsed - b.lastUsed || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     return result("projects", shown.map(({ path }) => path), { saved: iso(value.saved),
-      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || basename(path), lastUsed: lastUsed ? iso(lastUsed) : null })) })
+      projects: shown.map(({ path, name, lastUsed }) => ({ path, name: name || plainName(basename(path)), lastUsed: lastUsed ? iso(lastUsed) : null })) })
   }
 
   function select(operation, request, previous, hidden, includeGlobal) {
@@ -298,15 +300,29 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     }))
   }
 
+  // What a token would change, for a host that asks the person before applying
+  // it. Nothing for a token that would fail anyway: nobody is asked in vain.
+  function review(token) {
+    const store = pending()
+    try {
+      const entry = store.valid(token) && store.peek(token)
+      if (!entry || now() > entry.expires || !same(preferences.read(), entry.expected)
+        || !OPERATIONS.includes(entry.operation) || !Array.isArray(entry.targets) || !entry.targets.every(stored)) return
+      return { hide: ADDS.has(entry.operation), paths: entry.targets, entry: JSON.stringify(entry) }
+    } catch {}
+  }
+
   // Everything is checked again under the preferences lock. Any difference
-  // spends the token and writes nothing.
-  async function confirm(token) {
+  // spends the token and writes nothing. `approved` is the review the person
+  // answered: a preview file edited meanwhile never applies something else.
+  async function confirm(token, approved) {
     const store = pending()
     if (!store.valid(token)) return result("invalid")
     let outcome
     await preferences.retry(() => preferences.change({ plan(previous) {
       const entry = store.take(token)
       if (!entry) throw coded("TIDY_UNKNOWN")
+      if (approved && JSON.stringify(entry) !== approved.entry) throw coded("TIDY_STALE")
       if (now() > entry.expires) throw coded("TIDY_EXPIRED")
       const { operation, targets } = entry
       if (!same(previous, entry.expected) || !previous.every(stored) || !OPERATIONS.includes(operation)
@@ -346,13 +362,13 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
     return { status: "backups", paths: [], count: entries.length, backups: entries }
   }
 
-  async function run(request) {
+  async function run(request, approved) {
     const value = request && typeof request === "object" ? request : {}
     try {
       switch (value.action) {
         case "list": case "hide": case "restore": return await apply(value.action, value.target)
         case "preview": return await preview(value)
-        case "apply": return await confirm(value.token)
+        case "apply": return await confirm(value.token, approved)
         case "cancel": return await cancel(value.token)
         case "projects": return listProjects()
         case "diagnose": return diagnose(current())
@@ -365,7 +381,7 @@ function createVisibility({ preferences, projects: known = [], catalog, now = Da
       return result(STATUS[error.code] ?? "storage-error")
     }
   }
-  return { run }
+  return { run, review }
 }
 
 module.exports = { createVisibility }
